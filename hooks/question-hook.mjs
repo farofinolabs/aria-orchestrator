@@ -37,11 +37,15 @@ import { looksLikeApproval, matchApprovalTemplate, noLabel, yesLabel } from "../
 
 // The main session's payload shape. A key outside this list (`agent_id`,
 // `agent_type`, or anything new from the harness) never approves.
+// `model` and `context_window` arrived with Claude Code 2.1.346: session
+// metadata, not a subagent marker (those are checked first, below).
 const PAYLOAD_KEYS = new Set([
+	"context_window",
 	"cwd",
 	"duration_ms",
 	"effort",
 	"hook_event_name",
+	"model",
 	"permission_mode",
 	"prompt_id",
 	"scratchpad_dir",
