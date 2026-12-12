@@ -1,6 +1,6 @@
 {
   "name": "aria-orchestrator",
-  "version": "0.2.7",
+  "version": "0.2.8",
   "description": "Spec-driven SDLC orchestration for Claude Code, with approval, territory and evidence rules enforced by code.",
   "author": {
     "name": "Leandro A. Siqueira"

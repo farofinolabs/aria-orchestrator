@@ -24,6 +24,7 @@
 import { createHash } from "node:crypto";
 import { readFileSync, realpathSync } from "node:fs";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { isDeepStrictEqual } from "node:util";
 import {
 	APPROVAL_SOURCE,
 	appendApproval,
@@ -120,7 +121,11 @@ export function decidePost(payload, { commonDir, entrypoint, hookDigest }) {
 	if (!keysWithin(input, ANSWERED_KEYS) || !keysWithin(response, ANSWERED_KEYS)) {
 		return reject("unknown_payload_shape");
 	}
-	if (JSON.stringify(input.questions) !== JSON.stringify(response.questions)) {
+	// Same questions, compared by structure: the harness echoes them with the
+	// keys in its own order (`multiSelect` after `options`), so a serialized
+	// comparison would refuse every real click. Values and array order still
+	// have to match exactly.
+	if (!isDeepStrictEqual(input.questions, response.questions)) {
 		return reject("unknown_payload_shape");
 	}
 	const template = matchApprovalTemplate(response);

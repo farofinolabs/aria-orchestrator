@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 0.2.8 — 2026-12-11
+
+- Fix: the approval question hook compares the questions Claude Code echoes
+  back with the ones asked by structure, not by serialized text. The harness
+  returns `multiSelect` after `options`, so every real click was refused as
+  `unknown_payload_shape` and `aria run record-approval` found no approval.
+
 ## 0.2.7 — 2026-12-09
 
 Ships spec 0015.

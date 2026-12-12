@@ -1,6 +1,6 @@
 {
   "name": "aria-orchestrator",
-  "version": "0.2.7",
+  "version": "0.2.8",
   "private": true,
   "description": "Spec-driven SDLC orchestration for Claude Code, with approval, territory and evidence rules enforced by code.",
   "license": "MIT",

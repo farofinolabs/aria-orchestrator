@@ -126,6 +126,33 @@ test("pre then post: the owner's yes records an approval with the hook digest", 
 	assert.equal(readRegistry(commonDir).approvals.length, 1);
 });
 
+test("post: the harness echoing the questions with keys reordered still approves", (t) => {
+	const commonDir = resolveCommonDir(workspace(t));
+	assert.equal(decidePre(payload("PreToolUse"), { commonDir }), null);
+	// Claude Code returns `multiSelect` after `options`, and the option keys
+	// may come back in any order: the same questions, not a different shape.
+	const { question: text, header, multiSelect, options } = question();
+	const reordered = {
+		question: text,
+		header,
+		options: options.map(({ label, description }) => ({ description, label })),
+		multiSelect,
+	};
+	const response = { questions: [reordered], answers: { [text]: options[0].label }, annotations: {} };
+	const line = decidePost(payload("PostToolUse", { response }), POST(commonDir));
+	assert.equal(line?.approves, PREFIX, `rejected: ${line?.rejected}`);
+});
+
+test("post: questions in the response that differ from the input are refused", (t) => {
+	const commonDir = resolveCommonDir(workspace(t));
+	decidePre(payload("PreToolUse"), { commonDir });
+	const changed = { ...question(), header: "Approval " };
+	const response = { questions: [changed], answers: { [changed.question]: question().options[0].label } };
+	const line = decidePost(payload("PostToolUse", { response }), POST(commonDir));
+	assert.equal(line?.rejected, "unknown_payload_shape");
+	assert.equal(readRegistry(commonDir).approvals.length, 0);
+});
+
 test("post: the pt-BR yes approves too", (t) => {
 	const commonDir = resolveCommonDir(workspace(t));
 	const q = question("pt-BR");
