@@ -143,6 +143,25 @@ test("post: the harness echoing the questions with keys reordered still approves
 	assert.equal(line?.approves, PREFIX, `rejected: ${line?.rejected}`);
 });
 
+test("pre then post: the Claude Code 2.1.346 payload (model, context_window) approves", (t) => {
+	const commonDir = resolveCommonDir(workspace(t));
+	// The top-level keys the harness actually sent, recorded on 2026-12-12.
+	const harness = {
+		scratchpad_dir: "/tmp/scratch",
+		prompt_id: "prompt-1",
+		effort: "high",
+		model: "claude-opus-5-5",
+		context_window: 200000,
+	};
+	assert.equal(decidePre(payload("PreToolUse", { extra: harness }), { commonDir }), null);
+	const response = { ...answered(question().options[0].label), annotations: {} };
+	const line = decidePost(
+		payload("PostToolUse", { input: response, response, extra: { ...harness, duration_ms: 1200 } }),
+		POST(commonDir),
+	);
+	assert.equal(line?.approves, PREFIX, `rejected: ${line?.rejected}`);
+});
+
 test("post: questions in the response that differ from the input are refused", (t) => {
 	const commonDir = resolveCommonDir(workspace(t));
 	decidePre(payload("PreToolUse"), { commonDir });

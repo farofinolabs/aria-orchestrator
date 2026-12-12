@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+## 0.2.9 — 2026-12-12
+
+- Fix: the approval question hook accepts the `model` and `context_window`
+  payload keys that Claude Code 2.1.346 added to every hook call. Its key
+  allow-list refused them as `unknown_payload_shape`, so no owner click
+  could approve a plan. This was the real cause of the refusals 0.2.8 set
+  out to fix; 0.2.8's key-order change stays, but did not unblock approval.
+
 ## 0.2.8 — 2026-12-11
 
 - Fix: the approval question hook compares the questions Claude Code echoes
