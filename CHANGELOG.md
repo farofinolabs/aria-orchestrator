@@ -2,10 +2,32 @@
 
 ## Unreleased
 
+## 0.2.10 — 2026-12-13
+
+Ships spec 0016.
+
 ### Fixed
 
 - A task owned by `lead` is accepted in the execution graph, and the spec and
-  orchestrate skills say how it runs (#82).
+  orchestrate skills say how it runs (#82). A `lead` task must declare its own
+  `allowed_paths` and `verification`, outside every agent's territory and the
+  sensitive set, normalised and in printable ASCII. `lead` is a reserved
+  agent name, and a subagent typed `lead` never acts as the main session.
+
+## 0.2.9 — 2026-12-12
+
+- Fix: the approval question hook accepts the `model` and `context_window`
+  payload keys that Claude Code 2.1.346 added to every hook call. Its key
+  allow-list refused them as `unknown_payload_shape`, so no owner click
+  could approve a plan. This was the real cause of the refusals 0.2.8 set
+  out to fix; 0.2.8's key-order change stays, but did not unblock approval.
+
+## 0.2.8 — 2026-12-11
+
+- Fix: the approval question hook compares the questions Claude Code echoes
+  back with the ones asked by structure, not by serialized text. The harness
+  returns `multiSelect` after `options`, so every real click was refused as
+  `unknown_payload_shape` and `aria run record-approval` found no approval.
 
 ## 0.2.7 — 2026-12-09
 
