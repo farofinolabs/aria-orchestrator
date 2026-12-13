@@ -1,7 +1,7 @@
 # Design: `lead` as a task owner
 
 **Spec ID:** 0016
-**Status:** Draft
+**Status:** Implemented (R1.1 to R5.3, v0.2.10); the R1.1 end-to-end check in a scratch repo is pending until the 0.2.10 plugin is installed
 
 ## 1. Approach
 

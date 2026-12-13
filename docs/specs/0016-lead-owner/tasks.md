@@ -1,9 +1,9 @@
 # Tasks: `lead` as a task owner
 
 **Spec ID:** 0016
-**Status:** Draft
+**Status:** Implemented (R1.1 to R5.3, v0.2.10); the R1.1 end-to-end check in a scratch repo is pending until the 0.2.10 plugin is installed
 
-- [ ] **T1** Write the failing tests (`test`) → R1.1, R1.2, R1.3, R1.4, R2.1, R2.2, R2.3, R2.4, R2.5, R2.6, R2.7, R3.1, R3.2, R4.1, R4.2, R4.3, R4.4, R4.5, R4.6, R5.1, R5.2, R5.3
+- [x] **T1** Write the failing tests (`test`) → R1.1, R1.2, R1.3, R1.4, R2.1, R2.2, R2.3, R2.4, R2.5, R2.6, R2.7, R3.1, R3.2, R4.1, R4.2, R4.3, R4.4, R4.5, R4.6, R5.1, R5.2, R5.3 — landed in 07acfe8, accepted in run 20261213T015901Z-0828bd
 
   Write the tests in the files listed in `design.md` §5. Fixture specs
   and configs are built at run time in an `mkdtemp` directory, as the
@@ -55,7 +55,7 @@
     - node --check test/contracts.test.mjs
   ```
 
-- [ ] **T2** Skill wording for `lead` (`content`) → R5.1, R5.2, R5.3
+- [x] **T2** Skill wording for `lead` (`content`) → R5.1, R5.2, R5.3 — landed in 07acfe8, accepted in run 20261213T015901Z-0828bd
 
   - `skills/spec/SKILL.md`, the `tasks.md` section: the owner bullet and
     the `task-meta` bullet, as R5.1 and R5.3 say. Change nothing else in the
@@ -80,7 +80,7 @@
     - node bin/aria.mjs validate contracts
   ```
 
-- [ ] **T3** Accept `lead` in the graph and reserve the name (`engine`) → R1.1, R1.2, R1.3, R1.4, R2.1, R2.2, R2.3, R2.4, R2.5, R2.6, R2.7, R3.1, R3.2, R4.1, R4.2, R4.3, R4.4, R4.5, R4.6
+- [x] **T3** Accept `lead` in the graph and reserve the name (`engine`) → R1.1, R1.2, R1.3, R1.4, R2.1, R2.2, R2.3, R2.4, R2.5, R2.6, R2.7, R3.1, R3.2, R4.1, R4.2, R4.3, R4.4, R4.5, R4.6 — landed in d76003b, accepted in run 20261213T015901Z-0828bd
 
   As in `design.md` §1. Make T1's tests green without editing them. A
   test that looks wrong goes back to `test`. In `hooks/tool-guard.mjs`
@@ -109,7 +109,7 @@
     - npm test
   ```
 
-- [ ] **T4** Align the two R4.3 accept assertions with `aria run accept`'s findings (`test`) → R4.3
+- [x] **T4** Align the two R4.3 accept assertions with `aria run accept`'s findings (`test`) → R4.3 — landed in d76003b, accepted in run 20261213T015901Z-0828bd
 
   Run `20261210T223728Z-24773d` blocked here. Two tests in
   `test/run-cli.test.mjs` call `aria run accept` but expect the wording
@@ -139,7 +139,7 @@
     - node --check test/run-cli.test.mjs
   ```
 
-- [ ] **T5** Tests for glob forms that reach the config or a sensitive name (`test`) → R2.8, R2.9
+- [x] **T5** Tests for glob forms that reach the config or a sensitive name (`test`) → R2.8, R2.9 — landed in 223fe0a, accepted in run 20261213T015901Z-0828bd
 
   The final security review of run `20261211T114838Z-aa91fd` found two
   gaps in the sensitive-set rule, now R2.8 and R2.9 (SEC-0016-F1, F2). Add failing tests to
@@ -172,7 +172,7 @@
     - node --check test/run-cli.test.mjs
   ```
 
-- [ ] **T6** Glob-aware config and segment checks (`engine`) → R2.8, R2.9
+- [x] **T6** Glob-aware config and segment checks (`engine`) → R2.8, R2.9 — landed in 565a5a4, accepted in run 20261213T015901Z-0828bd
 
   In `lib/execution-graph.mjs` only. Refuse a `lead` path when
   `path === CONFIG_FILE` or `pathFitsTerritory(CONFIG_FILE, [path])`,
@@ -199,7 +199,7 @@
     - node --test test/validate.test.mjs test/run-cli.test.mjs
   ```
 
-- [ ] **T7** Read the refused path from `run create`'s JSON, not the raw text (`test`) → R2.9
+- [x] **T7** Read the refused path from `run create`'s JSON, not the raw text (`test`) → R2.9 — landed in dd2d091, accepted in run 20261213T015901Z-0828bd
 
   Run `20261211T134213Z-6ce13e` stopped here. The R2.9 refusal tests in
   `test/run-cli.test.mjs` look for `"<path>"` in stdout, but the output
@@ -221,7 +221,7 @@
     - node --check test/run-cli.test.mjs
   ```
 
-- [ ] **T8** Tests for lead paths outside printable ASCII (`test`) → R2.10, R2.11
+- [x] **T8** Tests for lead paths outside printable ASCII (`test`) → R2.10, R2.11 — landed in 36ed4e9, accepted in run 20261213T015901Z-0828bd
 
   The final security review of run `20261211T223748Z-8ab45f` found that
   a `lead` path written with `\u017F` (U+017F) passes every check and, on
@@ -252,7 +252,7 @@
     - node --check test/run-cli.test.mjs
   ```
 
-- [ ] **T9** Refuse lead paths outside printable ASCII (`engine`) → R2.10, R2.11
+- [x] **T9** Refuse lead paths outside printable ASCII (`engine`) → R2.10, R2.11 — landed in 36ed4e9, accepted in run 20261213T015901Z-0828bd
 
   In `lib/execution-graph.mjs` only. Refuse a `lead` path that holds any
   character outside U+0020 to U+007E, before the overlap and sensitive
@@ -306,19 +306,19 @@
 
 ## Done criteria
 
-- [ ] `npm test` green.
-- [ ] Every R#.# verified by `npm test`, or by the manual check above.
-- [ ] `security` reviewed the plan before dispatch and the change before
+- [x] `npm test` green (700 of 700 after merging main).
+- [ ] Every R#.# verified by `npm test`, or by the manual check above. Open: every R#.# passes `npm test`; the R1.1 manual end-to-end check waits for the 0.2.10 release.
+- [x] `security` reviewed the plan before dispatch and the change before
   done (`lib/**`, `hooks/**`, `schema/**`, `skills/**`).
-- [ ] Follow-up issue opened for the case-sensitive `SENSITIVE_WRITE`
+- [x] Follow-up issue opened (#100) for the case-sensitive `SENSITIVE_WRITE`
   and `.git` checks of the tool guard (SEC-0016-P2).
-- [ ] Follow-up issue opened for an impact rule on `site/**`
+- [x] Follow-up issue opened (#101) for an impact rule on `site/**`
   (SEC-0016-D7).
-- [ ] Follow-up issue opened to read a running `lead` task's
+- [x] Follow-up issue opened (#102) to read a running `lead` task's
   `allowed_paths` from the approved plan, not from `tasks.md`
   (SEC-0016-T5, accepted risk until then).
-- [ ] After `aria run close`: `aria usage` table in the pull request,
+- [x] After `aria run close`: `aria usage` table in the pull request,
   version bumped and CHANGELOG section written (`CLAUDE.md`), `Status:`
   updated in the three files.
-- [ ] Issue #82 closed by the pull request.
-- [ ] The draft pull request marked ready for review.
+- [ ] Issue #82 closed by the pull request. Open: PR #92 says `Fixes #82`, so it closes on merge.
+- [x] The draft pull request marked ready for review.
