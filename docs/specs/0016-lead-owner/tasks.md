@@ -79,16 +79,16 @@
   change only `actorOf` (R4.5) and the node filter in `actorTerritory`
   (R4.6).
 
-  Run `20261210T223728Z-24773d` blocked on two T1 assertions (see T4)
-  after T3's implementation was complete. That implementation is kept
-  at `.aria/handoffs/0016-T3-attempt.patch`. Apply it with
-  `git apply .aria/handoffs/0016-T3-attempt.patch`, then check it
-  against this task and the Lead checks before handing off. Do not touch `acceptCommand` or
-  `workflows/`.
+  T3's implementation is committed (d76003b). Confirm that the tree
+  holds it, check it against this task and the Lead checks, and hand
+  off with no change if nothing is missing. Do not apply any patch from
+  `.aria/handoffs/` (SEC-0016-R4, S1). Do not touch `acceptCommand` or
+  `workflows/`. T3 depends on T9 so that its `npm test` is the full-suite
+  gate after every change to `lib/` (SEC-0016-S2).
 
   ```yaml task-meta
   id: T3
-  depends_on: [T1, T2, T4, T6]
+  depends_on: [T1, T2, T4, T6, T9]
   allowed_paths:
     - lib/execution-graph.mjs
     - lib/validate.mjs
@@ -167,13 +167,12 @@
   (SEC-0016-F2). `.eslintrc**` must stay accepted. Make T5's tests
   green without editing them.
 
-  Run `20261211T134213Z-6ce13e` refused this task only on a T5 assertion
-  (see T7) after the implementation was complete. It is kept at
-  `.aria/handoffs/0016-T6-attempt.patch`. Apply it with
-  `git apply .aria/handoffs/0016-T6-attempt.patch` and check it against
-  this task before handing off. T6 does not depend on T3 and does not
-  run the whole suite: T3's implementation is committed (d76003b), and
-  T3, which depends on T6, reruns `npm test` after it.
+  T6's implementation is committed (565a5a4). Confirm that the tree
+  holds it, check it against this task, and hand off with no change if
+  nothing is missing. Do not apply any patch from `.aria/handoffs/`
+  (SEC-0016-R4, S1). T6 does not depend on T3 and does not run the
+  whole suite: T3, which depends on T6 and T9, reruns `npm test` after
+  them.
 
   ```yaml task-meta
   id: T6
@@ -239,7 +238,10 @@
   character outside U+0020 to U+007E, before the overlap and sensitive
   checks, with the message
   `<task>: lead path "<path>" holds a character outside printable ASCII`
-  (`design.md` §1). `run plan` already reports every graph problem, so
+  (`design.md` §1). Run the check on the original path, before any
+  case folding: the Kelvin sign U+212A lower-cases to ASCII `k`, so a
+  check on the folded path would miss it (SEC-0016-S3). Change only
+  `leadTaskProblems` (SEC-0016-S4). `run plan` already reports every graph problem, so
   R2.11 needs no change outside this file. Do not start from a patch
   kept in `.aria/handoffs/` (SEC-0016-R4). Make T8's tests green without
   editing them.
@@ -265,6 +267,12 @@
   sensitive snapshot are unchanged, and `workflows/` and `acceptCommand`
   are untouched, and `planContract` adds `owner_problems` only when the
   list is not empty.
+- T8 (SEC-0016-S3): the Kelvin case in the source is the escape
+  `K`, not an ASCII `K`, and the red run fails on the R2.10 and
+  R2.11 assertions.
+- T9 (SEC-0016-S4): the diff is limited to `leadTaskProblems` in
+  `lib/execution-graph.mjs`, and the ASCII check reads the unfolded
+  path.
 
 ## Manual/external verification
 
