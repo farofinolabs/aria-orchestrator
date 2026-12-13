@@ -2,6 +2,7 @@
 // project's forbidden claims, and the plugin's own agents and skills.
 
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { contractFindings, parseFrontmatter } from "../lib/contracts.mjs";
@@ -155,4 +156,55 @@ test("the plugin's own agents and skills follow the model policy", (t) => {
 		'skills/orchestrate/SKILL.md: effort "high" differs from the model policy for orchestrate (medium)',
 		'skills/spec/SKILL.md: effort "(none)" differs from the model policy for spec (high)',
 	]);
+});
+
+// --- Spec 0016: what the skills say about the `lead` owner -----------------------
+
+// The `tasks.md` section of the spec skill, whitespace collapsed.
+function specTasksSection() {
+	const source = readFileSync(join(PLUGIN_ROOT, "skills", "spec", "SKILL.md"), "utf8");
+	const start = source.indexOf("## `tasks.md`");
+	assert.ok(start >= 0, "the spec skill has a `tasks.md` section");
+	const end = source.indexOf("\n## ", start + 1);
+	return source.slice(start, end < 0 ? undefined : end).replace(/\s+/g, " ");
+}
+
+test("R5.1 (0016): the spec skill says lead owns only unowned, non-sensitive paths, declares its own paths and verification, and never the config", () => {
+	const section = specTasksSection();
+	assert.match(section, /`lead`/);
+	assert.match(section, /outside every agent['’]s territory/);
+	assert.match(section, /outside the sensitive set/);
+	assert.match(section, /declare[^.]*`allowed_paths`[^.]*`verification`/);
+	assert.match(section, /`aria\.config\.json`[^.]*never[^.]*`lead`|`lead`[^.]*never[^.]*`aria\.config\.json`|never[^.]*`aria\.config\.json`/);
+	// The old wording gave `lead` no rule at all.
+	assert.doesNotMatch(section, /an agent of `aria\.config\.json` or `lead` for the main session, and cites/);
+});
+
+test("R5.2 (0016): the orchestrate skill's steps 5-10 row says how the Lead runs a lead task", () => {
+	const source = readFileSync(join(PLUGIN_ROOT, "skills", "orchestrate", "SKILL.md"), "utf8");
+	const cell = source.split("\n").find((line) => line.startsWith("| 5–10 |"))?.replace(/\s+/g, " ");
+	assert.ok(cell, "the table has a row for steps 5–10");
+	assert.match(cell, /`lead`/);
+	assert.match(cell, /`aria run start`/);
+	assert.match(cell, /only its `allowed_paths`|its `allowed_paths` only|only[^.]*`allowed_paths`/);
+	assert.match(cell, /`agent: "lead"`/);
+	assert.match(cell, /`aria run accept`/);
+});
+
+test("R5.3 (0016): the spec skill sends a lead governance path to security before dispatch, and orders the tasks that depend on what lead can change", () => {
+	const section = specTasksSection();
+	assert.match(section, /`GOVERNANCE_PATH_PATTERNS`/);
+	assert.match(section, /`lib\/impact\.mjs`/);
+	assert.match(section, /`package\.json`/);
+	assert.match(section, /`\.github\/workflows\/\*\*`/);
+	assert.match(section, /`security` reviews the plan before dispatch/);
+	assert.match(section, /`npm test`/);
+	assert.match(section, /depends on that `lead` task/);
+	// A lead task's own verification is not a script it can change.
+	assert.match(section, /never runs a script or a config inside its own `allowed_paths`/);
+	assert.match(section, /release-version\.mjs check/);
+	// Instruction files.
+	assert.match(section, /`CLAUDE\.md`/);
+	assert.match(section, /`AGENTS\.md`/);
+	assert.match(section, /every later agent task depends on that `lead` task/);
 });

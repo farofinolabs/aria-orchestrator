@@ -101,8 +101,21 @@ skipped and matter most:
 ## `tasks.md`
 
 - `T1..Tn` in execution order. Each task names its owner in parentheses
-  after the title, an agent of `aria.config.json` or `lead` for the main
-  session, and cites the `R#.#` it satisfies: `- [ ] **T2** Title (`backend`) → R1.1`.
+  after the title, either an agent named in `aria.config.json` or `lead` (the
+  main session), and cites the `R#.#` it satisfies: `- [ ] **T2** Title (`backend`) → R1.1`.
+  A `lead` task owns only paths outside every agent's territory and outside
+  the sensitive set. Its `task-meta` must declare `allowed_paths` and
+  `verification`, and never lists `aria.config.json` among its paths. WHEN a
+  `lead` path is a governance path (`GOVERNANCE_PATH_PATTERNS` of
+  `lib/impact.mjs`, for example `package.json` or `.github/workflows/**`),
+  `security` reviews the plan before dispatch. Every task whose verification
+  runs a script that the `lead` task can change (for example `npm test` with
+  `package.json`) depends on that `lead` task. A `lead` task's own
+  verification never runs a script or a config inside its own
+  `allowed_paths` without a check it cannot change (for example
+  `node .github/scripts/release-version.mjs check` with the script outside
+  its paths). WHEN a `lead` path is an instruction file (`CLAUDE.md`,
+  `AGENTS.md`), every later agent task depends on that `lead` task.
 - Each task has a `task-meta` block with `depends_on`, `allowed_paths` (inside
   the owner's territory, or `[]` for no writes), `verification` and, when it
   needs one, `exclusive_resources` (a port, a shared database).

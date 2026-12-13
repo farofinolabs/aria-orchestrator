@@ -155,3 +155,38 @@ test("the starter template is valid", () => {
 	assert.ok(Object.keys(config.agents).length > 0);
 	assert.deepEqual(ownerTerritories(config).security, []);
 });
+
+test("R3.1 (0016): an agent named lead is refused, at agents.lead, with the reason", () => {
+	assert.throws(
+		() => normalizeConfig(withAgents({ lead: writer })),
+		(error) => {
+			assert.ok(error instanceof ConfigError);
+			assert.ok(
+				error.problems.includes('agents.lead: the name "lead" is reserved for the main session'),
+				error.problems.join(" | "),
+			);
+			return true;
+		},
+	);
+});
+
+test("R3.1 (0016): the reservation holds for a read-only agent and next to valid agents, and only for the exact name", () => {
+	const auditor = { mode: "read-only", category: "audit", allowedPaths: [], defaultVerification: [] };
+	assert.throws(() => normalizeConfig(withAgents({ lead: auditor })), /agents\.lead: the name "lead" is reserved for the main session/);
+	assert.throws(
+		() => normalizeConfig(withAgents({ api: writer, lead: writer })),
+		(error) => {
+			assert.deepEqual(error.problems, ['agents.lead: the name "lead" is reserved for the main session']);
+			return true;
+		},
+	);
+	for (const name of ["leader", "lead2", "mislead", "lead-dev"]) {
+		assert.doesNotThrow(() => normalizeConfig(withAgents({ [name]: writer })), name);
+	}
+});
+
+test("R3.1 (0016): loadConfig fails on a file with an agent named lead", (t) => {
+	const root = workspace(t);
+	writeFileSync(join(root, "aria.config.json"), JSON.stringify(withAgents({ lead: writer })));
+	assert.throws(() => loadConfig(root), /agents\.lead: the name "lead" is reserved for the main session/);
+});

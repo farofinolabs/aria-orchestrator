@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -655,3 +655,75 @@ test("R1.6 (0014): a later approval of the same run replaces approved-plan.json 
 	assert.notEqual(after, before);
 	assert.equal(planDigest(JSON.parse(after)), digest);
 });
+
+// --- Spec 0016: `lead` as a task owner ---------------------------------------------
+
+const leadTask = (id, paths, verification = ["node tools/check.mjs"]) => `- [ ] **${id}** Lead task (\`lead\`) → R1.1
+
+  \`\`\`yaml task-meta
+  id: ${id}
+  depends_on: []
+${paths.length ? `  allowed_paths:\n${paths.map((path) => `    - ${path}`).join("\n")}` : "  allowed_paths: []"}
+${verification.length ? `  verification:\n${verification.map((command) => `    - ${command}`).join("\n")}` : "  verification: []"}
+  \`\`\`
+`;
+const leadTasks = (...blocks) => `# Tasks\n\n**Spec ID:** 0001\n**Status:** Approved\n\n${blocks.join("\n")}`;
+
+// The digest of the fixture plan (agents only), computed on `main` before spec
+// 0016 changed the graph. It must not move: a plan without a `lead` task gains
+// no key, so an approved plan keeps its digest.
+const AGENTS_ONLY_DIGEST = "d3390b807db493568ca4d22abe0224a66e25a0a92ffed127da50d5921c73f149";
+
+test("R1.4 (0016): the digest of an agents-only plan is the one recorded before this spec", (t) => {
+	const root = workspace(t);
+	const contract = planContract(root, SPEC);
+	assert.equal(planDigest(contract), AGENTS_ONLY_DIGEST);
+	for (const node of contract.nodes) assert.equal(Object.hasOwn(node, "owner_problems"), false, node.id);
+});
+
+test("R1.2 (0016): a plan with a lead task creates the run, and the node holds the task-meta paths and verification", (t) => {
+	const root = workspace(t, { tasks: leadTasks(leadTask("T1", [".github/**", "package.json"], ["node tools/check.mjs"])) });
+	const manifest = newRun(root);
+	assert.equal(manifest.state, "planned");
+	const contract = planContract(root, SPEC);
+	assert.deepEqual(graphProblems(contract), []);
+	const [node] = contract.nodes;
+	assert.equal(node.owner, "lead");
+	assert.equal(node.unknown_owner, false);
+	assert.deepEqual(node.allowed_paths, [".github/**", "package.json"]);
+	assert.deepEqual(node.verification, ["node tools/check.mjs"]);
+	assert.equal(Object.hasOwn(node, "owner_problems"), false);
+});
+
+// Each case: a lead task that breaks one rule of R2.
+const REFUSED_LEAD_TASKS = {
+	"R2.1 no allowed_paths": leadTasks(leadTask("T1", [])),
+	"R2.2 no verification": leadTasks(leadTask("T1", [".github/**"], [])),
+	"R2.3 overlaps an agent's territory": leadTasks(leadTask("T1", ["src/lib/x.mjs"])),
+	"R2.3 case variant of a territory": leadTasks(leadTask("T1", ["SRC/LIB/**"])),
+	"R2.4 sensitive path": leadTasks(leadTask("T1", [".aria/**"])),
+	"R2.4 the config file": leadTasks(leadTask("T1", ["aria.config.json"])),
+	"R2.5 absolute path": leadTasks(leadTask("T1", ["/x"])),
+	"R2.5 unnormalised path": leadTasks(leadTask("T1", ["a/../b"])),
+};
+
+for (const [name, tasks] of Object.entries(REFUSED_LEAD_TASKS)) {
+	test(`R2.6 (0016): run plan refuses the run and creates no state: ${name}`, async (t) => {
+		const root = workspace(t, { tasks });
+		const { graphFindings } = await import("../lib/validate.mjs");
+		const { buildExecutionGraph } = await import("../lib/execution-graph.mjs");
+		const config = loadConfig(root);
+		const expected = graphFindings(buildExecutionGraph(join(root, "specs"), SPEC, config), config).filter((finding) => finding.startsWith("T1:") && !/is not an agent/.test(finding));
+		assert.ok(expected.length > 0, "validate graph reports the problem");
+		assert.throws(
+			() => newRun(root),
+			(error) => {
+				assert.match(error.message, /^invalid graph: /);
+				for (const message of expected) assert.ok(error.problems.includes(message), `${message} is missing from: ${error.problems.join(" | ")}`);
+				assert.equal(error.problems.some((problem) => /unknown owner/.test(problem)), false);
+				return true;
+			},
+		);
+		assert.equal(existsSync(join(root, ".aria", "runs")) ? readdirSync(join(root, ".aria", "runs")).length : 0, 0);
+	});
+}

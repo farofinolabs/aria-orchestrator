@@ -18,6 +18,7 @@
     "agents": {
       "description": "The project's agents, by name. Each write agent owns a territory of paths; read-only agents audit and own none.",
       "type": "object",
+      "propertyNames": { "not": { "const": "lead" } },
       "additionalProperties": { "$ref": "#/$defs/agent" }
     },
     "impactRules": {

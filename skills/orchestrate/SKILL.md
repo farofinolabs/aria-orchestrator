@@ -266,7 +266,7 @@ the opt-in the tool requires.
 |---|---|
 | 1–3 | `Workflow({ name: "aria-orchestrator:aria-plan", args: { spec } })`: reality check, impact, graph, `security` pre-review on high impact, run created and plan presented. It never implements. |
 | 4 | Present the plan and ask `approval_question`; **stop**. After the click, `aria run record-approval <run-id>`. |
-| 5–10 | Open the draft PR (step 5), then `Workflow({ name: "aria-orchestrator:aria-execute", args: { run, tokenLimit } })`. Tasks owned by `lead` come back to this session: run them with `aria run start` and `accept` yourself. |
+| 5–10 | Open the draft PR (step 5), then `Workflow({ name: "aria-orchestrator:aria-execute", args: { run, tokenLimit } })`. Tasks owned by `lead` come back to this session: run one with `aria run start`, write only its `allowed_paths`, write its handoff with `agent: "lead"`, and run `aria run accept`. |
 | 11 | Commit the accepted change first: the review reads the committed diff, and `aria-review` stops when the tree has uncommitted changes. Then `Workflow({ name: "aria-orchestrator:aria-review", args: { run, checks } })` with the project's closing commands, then step 12 here. |
 
 Fall back to the manual protocol only on an **observed** missing

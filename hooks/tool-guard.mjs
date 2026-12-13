@@ -44,7 +44,9 @@ const PLUGIN_SCOPE = "aria-orchestrator:";
 export function actorOf(payload) {
 	if (!payload.agent_id) return "lead";
 	const type = String(payload.agent_type ?? "unknown");
-	return type.startsWith(PLUGIN_SCOPE) ? type.slice(PLUGIN_SCOPE.length) : type;
+	const name = type.startsWith(PLUGIN_SCOPE) ? type.slice(PLUGIN_SCOPE.length) : type;
+	// A subagent never acts as the main session, whatever it calls itself.
+	return name.toLowerCase() === "lead" ? "subagent:lead" : name;
 }
 
 // --- Run state --------------------------------------------------------------
@@ -98,6 +100,7 @@ function actorTerritory(root, config, actor, running) {
 			continue;
 		}
 		const node = graph.tasks.find((candidate) => candidate.id === task.task_id);
+		if (node && node.ownerProblems?.length > 0) continue;
 		if (node && node.owner === actor) territory.push(...node.allowed_paths);
 	}
 	if (actor === "lead") {

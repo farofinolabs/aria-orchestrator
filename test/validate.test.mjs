@@ -144,6 +144,193 @@ ${meta("T2", "performance", `depends_on: ${dependsOn}\nallowed_paths:\n  - src/l
 	assert.deepEqual(graph(root, parallel("[T1]")), []);
 });
 
+// --- Graph: `lead` as a task owner (spec 0016) -----------------------------------
+
+// Territories of this block: engine and docs are writers, security reads only.
+// docs carries exclusions, so R2.3 and R2.7 have something to be inside of.
+const LEAD_CONFIG = {
+	version: 1,
+	agents: {
+		engine: {
+			mode: "write",
+			category: "implementation",
+			allowedPaths: ["lib/**", "schema/**", "skills/**"],
+			defaultVerification: ["node tools/check.mjs"],
+		},
+		docs: {
+			mode: "write",
+			category: "content",
+			allowedPaths: ["docs/**", "!docs/CODEOWNERS", "!docs/gen/**"],
+			defaultVerification: ["node tools/check.mjs"],
+		},
+		security: { mode: "read-only", category: "audit", allowedPaths: [], defaultVerification: [] },
+	},
+};
+const CHECK_LINE = "verification:\n  - node tools/check.mjs";
+
+// One workspace per test; `at(taskMeta)` rewrites T1 (owner `lead`) and
+// returns the findings and the graph node.
+function leadWorkspace(t) {
+	const root = workspace(t, { config: LEAD_CONFIG });
+	const at = (taskMeta) => {
+		writeFile(root, `specs/${SPEC}/tasks.md`, `# Tasks\n\n${header()}\n${meta("T1", "lead", `depends_on: []\n${taskMeta}`)}`);
+		const config = loadConfig(root);
+		const built = buildExecutionGraph(join(root, "specs"), SPEC, config);
+		return { findings: graphFindings(built, config), node: built.tasks[0] };
+	};
+	const paths = (...list) => at(`allowed_paths:\n${list.map((path) => `  - ${path}`).join("\n")}\n${CHECK_LINE}`).findings;
+	// The findings that name T1 and the given path.
+	const refused = (path) => paths(path).filter((finding) => finding.startsWith("T1:") && finding.includes(`"${path}"`));
+	return { root, at, paths, refused };
+}
+
+test("R1.1, R1.3 (0016): a lead task with its own paths and verification is accepted, and its node carries exactly those", (t) => {
+	const { at } = leadWorkspace(t);
+	const { findings, node } = at(`allowed_paths:\n  - .github/**\n  - package.json\n${CHECK_LINE}`);
+	assert.deepEqual(findings, []);
+	assert.equal(node.owner, "lead");
+	assert.equal(node.unknownOwner, false);
+	assert.deepEqual(node.allowed_paths, [".github/**", "package.json"]);
+	assert.deepEqual(node.verification, ["node tools/check.mjs"]);
+});
+
+test("R1.3 (0016): nothing from an agent's config reaches a lead node", (t) => {
+	const { at } = leadWorkspace(t);
+	// docs/CODEOWNERS lies inside docs' exclusion: allowed, and docs' other patterns stay out.
+	const { findings, node } = at("allowed_paths:\n  - docs/CODEOWNERS\nverification:\n  - node scripts/own-check.mjs");
+	assert.deepEqual(findings, []);
+	assert.deepEqual(node.allowed_paths, ["docs/CODEOWNERS"]);
+	assert.deepEqual(node.verification, ["node scripts/own-check.mjs"]);
+});
+
+test("R2.1 (0016): a lead task with no allowed_paths key, or an empty one, is a finding naming the task", (t) => {
+	const { at } = leadWorkspace(t);
+	for (const body of [CHECK_LINE, `allowed_paths: []\n${CHECK_LINE}`, `allowed_paths:\n${CHECK_LINE}`]) {
+		const { findings, node } = at(body);
+		assert.ok(findings.some((finding) => finding.startsWith("T1:") && !/is not an agent/.test(finding)), `no finding for: ${body}`);
+		assert.deepEqual(node.allowed_paths, [], "no territory is inherited from the config");
+	}
+});
+
+test("R2.2 (0016): a lead task with no verification, or an empty one, is a finding naming the task, and no default is added", (t) => {
+	const { at } = leadWorkspace(t);
+	for (const body of ["allowed_paths:\n  - .github/**", "allowed_paths:\n  - .github/**\nverification: []"]) {
+		const { findings, node } = at(body);
+		assert.ok(findings.some((finding) => finding.startsWith("T1:") && !/is not an agent/.test(finding)), `no finding for: ${body}`);
+		assert.deepEqual(node.verification, [], "FALLBACK_VERIFICATION is never added");
+	}
+});
+
+test("R2.1, R2.2 (0016): both omissions are reported", (t) => {
+	const { at } = leadWorkspace(t);
+	const found = at("depends_on: []").findings.filter((finding) => finding.startsWith("T1:") && !/is not an agent/.test(finding));
+	assert.ok(found.length >= 2, found.join(" | "));
+});
+
+test("R2.3 (0016): a lead path that overlaps an agent's territory names the task, the path and the agent", (t) => {
+	const { refused } = leadWorkspace(t);
+	for (const path of ["lib/**", "lib/sub/**", "lib/a.mjs", "skills/spec/SKILL.md", "docs/**", "docs/guide.md", "**"]) {
+		assert.ok(refused(path).length > 0, `${path} is not refused`);
+	}
+	assert.match(refused("lib/**")[0], /^T1: lead path "lib\/\*\*" overlaps the territory of "engine" \(lib\/\*\*\)/);
+	assert.ok(refused("docs/guide.md").every((finding) => finding.includes('"docs"')));
+});
+
+test("R2.3 (0016): case variants overlap the territory", (t) => {
+	const { refused } = leadWorkspace(t);
+	for (const path of ["LIB/**", "Lib/a.mjs", "SKILLS/spec/**", "Docs/guide.md"]) {
+		assert.ok(refused(path).length > 0, `${path} is not refused`);
+	}
+});
+
+test("R2.3, R2.7 (0016): a lead path inside an agent's exclusion is allowed", (t) => {
+	const { paths } = leadWorkspace(t);
+	for (const path of ["docs/CODEOWNERS", "docs/gen/**", "docs/gen/x/**", "docs/gen/a.md"]) {
+		assert.deepEqual(paths(path), [], path);
+	}
+});
+
+test("R2.7 (0016): the prefix of an exclusion is not inside it", (t) => {
+	const { refused } = leadWorkspace(t);
+	for (const path of ["docs/CODEOWNERS.bak", "docs/CODEOWNERS/**", "docs/CODEOWNERS/x", "docs/generated/**", "docs/gen"]) {
+		assert.ok(refused(path).some((finding) => finding.includes('"docs"')), `${path} is not refused`);
+	}
+});
+
+test("R2.3 (0016): one bad path of several refuses the task, and only that path is named", (t) => {
+	const { paths } = leadWorkspace(t);
+	const found = paths(".github/**", "lib/x.mjs").filter((finding) => finding.startsWith("T1:"));
+	assert.equal(found.length, 1);
+	assert.ok(found[0].includes('"lib/x.mjs"') && found[0].includes('"engine"'));
+});
+
+// The sensitive set, written out here on purpose: the test never reads the
+// constant of lib/ it checks (SEC-0016-D4).
+const SENSITIVE = [
+	".aria/**", ".aria/runs/x/manifest.json", ".aria",
+	".git/**", ".git/hooks/pre-commit", ".git/config",
+	".claude/**", ".claude/settings.json", ".claude/settings.local.json", ".claude/agents/x.md",
+	"node_modules/**", "node_modules/x/index.js",
+	"aria.config.json",
+	".env", ".env.local", ".env*", ".env*/**", "app/.env.production", "app/.env*/x",
+	".dev.vars", ".dev.vars.staging", "worker/.dev.vars", "worker/.dev.vars*",
+	"certs/server.pem", "certs/*.pem", "a/b/key.pem", "*.pem", "certs/**/*.pem",
+	"**",
+];
+
+test("R2.4 (0016): every path of the sensitive set is refused, naming the task and the path", (t) => {
+	const { refused } = leadWorkspace(t);
+	for (const path of SENSITIVE) assert.ok(refused(path).length > 0, `${path} is not refused`);
+});
+
+test("R2.4 (0016): each CONTROL_FILES path is refused", async (t) => {
+	const { CONTROL_FILES } = await import("../lib/run-state.mjs");
+	const { refused } = leadWorkspace(t);
+	for (const path of Object.values(CONTROL_FILES)) assert.ok(refused(path).length > 0, `${path} is not refused`);
+});
+
+test("R2.4 (0016): case variants of the sensitive set are refused", (t) => {
+	const { refused } = leadWorkspace(t);
+	const variants = [".ARIA/**", ".Aria/runs/x", ".GIT/hooks/**", ".Git/config", "Aria.config.json", "ARIA.CONFIG.JSON", "Node_modules/**", ".CLAUDE/settings.json", ".ENV", "a/.Env.local", "certs/KEY.PEM"];
+	for (const path of variants) assert.ok(refused(path).length > 0, `${path} is not refused`);
+});
+
+test("R2.4 (0016): paths near the sensitive set but outside it are accepted", (t) => {
+	const { paths } = leadWorkspace(t);
+	const near = [".github/**", ".github/workflows/ci.yml", "package.json", "environment.md", "scripts/envelope.mjs", ".ariadne/x", ".gitignore", ".gitattributes", ".claudette/x", "node_modules_notes/x", "aria.config.json.md", "pem/notes.txt", "certs/server.pem.md"];
+	for (const path of near) assert.deepEqual(paths(path), [], path);
+});
+
+test("R2.5 (0016): an absolute or unnormalised path is refused, naming the task and the path", (t) => {
+	const { refused } = leadWorkspace(t);
+	const bad = [
+		"/x", "/etc/passwd", "./x", "./.github/**", "a//b", ".github//x", "a/./b", "a/../b", ".github/../lib/x",
+		"a\\b", ".github\\workflows\\x.yml",
+		".aria./**", ".git /hooks/**", ".github./x", "tools /x", "a:b", ".github/x:stream", "C:/x",
+	];
+	for (const path of bad) assert.ok(refused(path).length > 0, `${path} is not refused`);
+});
+
+test("R2 (0016): every breach of one task is reported, none hidden by another", (t) => {
+	const { paths } = leadWorkspace(t);
+	const found = paths("lib/**", ".aria/**", "/x");
+	for (const path of ["lib/**", ".aria/**", "/x"]) {
+		assert.ok(found.some((finding) => finding.startsWith("T1:") && finding.includes(`"${path}"`)), path);
+	}
+});
+
+test("R1.1 (0016): an agent task beside a lead task is still held to its owner's territory", (t) => {
+	const { root } = leadWorkspace(t);
+	writeFile(
+		root,
+		`specs/${SPEC}/tasks.md`,
+		`# Tasks\n\n${header()}\n${meta("T1", "lead", `depends_on: []\nallowed_paths:\n  - .github/**\n${CHECK_LINE}`)}\n${meta("T2", "engine", "depends_on: [T1]\nallowed_paths:\n  - docs/x.md")}`,
+	);
+	const config = loadConfig(root);
+	const findings = graphFindings(buildExecutionGraph(join(root, "specs"), SPEC, config), config);
+	assert.deepEqual(findings, ['T2: allowed path "docs/x.md" is outside the territory of "engine"']);
+});
+
 // --- Handoff ---------------------------------------------------------------------
 
 const HANDOFF = {
@@ -223,4 +410,51 @@ test("run: a new run is valid; damage is reported, never repaired", (t) => {
 
 test("the fixture config still has the agents these tests rely on", () => {
 	assert.ok(CONFIG.agents.backend && CONFIG.agents.performance && CONFIG.agents.security);
+});
+
+// --- Spec 0016 R2.8: globs that reach the config or a sensitive name ---------------
+
+const GLOB_REFUSED = [
+	// SEC-0016-F1: can match aria.config.json
+	"aria**", "aria.config.json**", "ARIA**", "Aria.Config.**",
+	// SEC-0016-F2: the text before ** can grow into .env, .dev.vars or *.pem
+	".e**", ".E**", ".dev**", "app/.en**", "key.pe**", "KEY.PE**", "certs/key.p**",
+];
+const GLOB_ACCEPTED = ["aria.config.json.md", "ariadne/**", ".github/**", ".eslintrc**", "docs-site/**"];
+
+test("R2.8 (0016): a glob that can match the config or grow into a sensitive name is refused, naming the task and the path", (t) => {
+	const { refused } = leadWorkspace(t);
+	for (const path of GLOB_REFUSED) assert.ok(refused(path).length > 0, `${path} is not refused`);
+});
+
+test("R2.8 (0016): near-miss globs and names stay accepted", (t) => {
+	const { paths } = leadWorkspace(t);
+	for (const path of GLOB_ACCEPTED) assert.deepEqual(paths(path), [], path);
+});
+
+// --- Spec 0016 R2.10: lead paths outside printable ASCII --------------------------
+// Every non-ASCII character is a \u escape in the source (SEC-0016-S3).
+
+const NON_ASCII_PATHS = [
+	"aria.config.jſon",
+	"teſt/**",
+	"site/.dev.varſ",
+	"Keys/x", // Kelvin sign
+	"a b/x", // no-break space
+	"café/x",
+	"é/x", // combining accent
+];
+
+test("R2.10 (0016): a lead path outside printable ASCII is refused, naming the task and the path", (t) => {
+	const { refused } = leadWorkspace(t);
+	for (const path of NON_ASCII_PATHS) {
+		const found = refused(path);
+		assert.ok(found.length > 0, `${JSON.stringify(path)} is not refused`);
+		assert.ok(found.some((finding) => /outside printable ASCII/.test(finding)), `${JSON.stringify(path)}: ${found.join(" | ")}`);
+	}
+});
+
+test("R2.10 (0016): plain ASCII lead paths stay accepted", (t) => {
+	const { paths } = leadWorkspace(t);
+	for (const path of [".github/workflows/ci.yml", "scripts/release.sh"]) assert.deepEqual(paths(path), [], path);
 });

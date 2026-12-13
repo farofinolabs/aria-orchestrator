@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+## 0.2.10 — 2026-12-13
+
+Ships spec 0016.
+
+### Fixed
+
+- A task owned by `lead` is accepted in the execution graph, and the spec and
+  orchestrate skills say how it runs (#82). A `lead` task must declare its own
+  `allowed_paths` and `verification`, outside every agent's territory and the
+  sensitive set, normalised and in printable ASCII. `lead` is a reserved
+  agent name, and a subagent typed `lead` never acts as the main session.
+
 ## 0.2.9 — 2026-12-12
 
 - Fix: the approval question hook accepts the `model` and `context_window`

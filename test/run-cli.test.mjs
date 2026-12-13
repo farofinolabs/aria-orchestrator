@@ -1429,3 +1429,123 @@ test("R3.4 (0014): a task carried by run create --carry passes the re-check, als
 	assert.equal(run(first.root, ["plan", created.run.run_id]).code, 0);
 	assert.equal(readyState(first.root, created.run.run_id, "T1"), "completed");
 });
+
+// --- Spec 0016: a task owned by `lead` goes through start and accept --------------------
+
+const LEAD_ONLY_TASKS = `# Tasks - Run fixture
+
+**Spec ID:** 0001
+**Status:** Approved
+
+- [ ] **T1** Lead task (\`lead\`) → R1.1
+
+  \`\`\`yaml task-meta
+  id: T1
+  depends_on: []
+  allowed_paths:
+    - .github/**
+    - package.json
+  verification:
+    - node tools/check.mjs
+  \`\`\`
+`;
+
+const HANDOFF_LEAD = {
+	task: "T1",
+	agent: "lead",
+	status: "completed",
+	changed_files: [".github/workflows/ci.yml"],
+	requirements: { "R1.1": "ok" },
+	evidence: { "R1.1": "node tools/check.mjs" },
+};
+
+async function startedLeadTask(t) {
+	const root = workspace(t, { tasks: LEAD_ONLY_TASKS });
+	const runId = await approvedRun(root);
+	const started = run(root, ["start", runId, "T1"]);
+	assert.equal(started.code, 0, started.stdout + started.stderr);
+	return { root, runId };
+}
+
+test("R4.4 (0016): the handoff and the real change match the lead task's paths and its verification passes: accept completes it", async (t) => {
+	const { root, runId } = await startedLeadTask(t);
+	writeFile(root, ".github/workflows/ci.yml", "name: ci\n");
+	const accepted = run(root, ["accept", runId, "T1", handoff(root, "t1-lead.json", HANDOFF_LEAD)]);
+	assert.equal(accepted.code, 0, accepted.stdout + accepted.stderr);
+	assert.deepEqual(accepted.json().delta, [".github/workflows/ci.yml"]);
+	assert.deepEqual(accepted.json().findings, []);
+	assert.equal(accepted.json().verification.passed, true);
+	assert.equal(run(root, ["ready", runId]).json().tasks.find((task) => task.id === "T1").state, "completed");
+});
+
+test("R4.3 (0016): a handoff that names a changed file outside the lead task's paths is refused", async (t) => {
+	const { root, runId } = await startedLeadTask(t);
+	writeFile(root, ".github/workflows/ci.yml", "name: ci\n");
+	writeFile(root, "src/lib/extra.txt", "x\n");
+	const named = { ...HANDOFF_LEAD, changed_files: [".github/workflows/ci.yml", "src/lib/extra.txt"] };
+	const refused = run(root, ["accept", runId, "T1", handoff(root, "t1-lead.json", named)]);
+	assert.equal(refused.code, 1, refused.stdout);
+	assert.equal(refused.json().ok, false);
+	assert.ok(
+		refused.json().findings.some((finding) => /change outside the allowed_paths of T1: src\/lib\/extra\.txt/.test(finding)),
+		refused.json().findings.join(" | "),
+	);
+	assert.notEqual(refused.json().verification?.passed, true);
+	const state = JSON.parse(readFileSync(join(root, ".aria/runs", runId, "tasks/T1.json"), "utf8"));
+	assert.notEqual(state.state, "completed");
+});
+
+test("R4.3 (0016): a change outside the paths that the handoff leaves out is refused too", async (t) => {
+	const { root, runId } = await startedLeadTask(t);
+	writeFile(root, ".github/workflows/ci.yml", "name: ci\n");
+	writeFile(root, "src/lib/hidden.txt", "x\n");
+	const refused = run(root, ["accept", runId, "T1", handoff(root, "t1-lead.json", HANDOFF_LEAD)]);
+	assert.equal(refused.code, 1, refused.stdout);
+	assert.ok(refused.json().findings.includes("changed file missing from the handoff: src/lib/hidden.txt"), refused.json().findings.join(" | "));
+});
+
+test("R4.3 (0016): the handoff of a lead task must come from agent lead", async (t) => {
+	const { root, runId } = await startedLeadTask(t);
+	writeFile(root, ".github/workflows/ci.yml", "name: ci\n");
+	const refused = run(root, ["accept", runId, "T1", handoff(root, "t1-lead.json", { ...HANDOFF_LEAD, agent: "backend" })]);
+	assert.equal(refused.code, 1, refused.stdout);
+	assert.ok(refused.json().findings.some((finding) => /handoff\.agent "backend" differs from the owner "lead"/.test(finding)), refused.json().findings.join(" | "));
+});
+
+// --- Spec 0016 R2.8, R2.9: run create refuses globs that reach the config or a sensitive name
+
+const leadTasksWithPath = (path) => LEAD_ONLY_TASKS.replace("    - package.json\n", `    - ${path}\n`);
+
+for (const path of ["aria**", "aria.config.json**", "ARIA**", "Aria.Config.**", ".e**", ".E**", ".dev**", "app/.en**", "key.pe**", "KEY.PE**", "certs/key.p**"]) {
+	test(`R2.9 (0016): run create refuses a lead path "${path}" and names it`, (t) => {
+		const root = workspace(t, { tasks: leadTasksWithPath(path) });
+		const refused = run(root, ["create", SPEC]);
+		assert.notEqual(refused.code, 0, refused.stdout);
+		const { problems } = refused.json();
+		assert.ok(Array.isArray(problems) && problems.some((problem) => problem.includes(`"${path}"`)), refused.stdout + refused.stderr);
+		const runs = join(root, ".aria", "runs");
+		assert.equal(existsSync(runs) ? readdirSync(runs).length : 0, 0);
+	});
+}
+
+for (const path of ["aria.config.json.md", "ariadne/**", ".eslintrc**"]) {
+	test(`R2.9 (0016): run create still accepts a lead path "${path}"`, (t) => {
+		const root = workspace(t, { tasks: leadTasksWithPath(path) });
+		const created = run(root, ["create", SPEC]);
+		assert.equal(created.code, 0, created.stdout + created.stderr);
+	});
+}
+
+// --- Spec 0016 R2.11: run create refuses lead paths outside printable ASCII
+
+for (const path of ["aria.config.jſon", "teſt/**"]) {
+	test(`R2.11 (0016): run create refuses the lead path ${JSON.stringify(path)} and names it`, (t) => {
+		const root = workspace(t, { tasks: leadTasksWithPath(path) });
+		const refused = run(root, ["create", SPEC]);
+		assert.notEqual(refused.code, 0, refused.stdout);
+		const { problems } = refused.json();
+		assert.ok(Array.isArray(problems) && problems.some((problem) => problem.includes(path)), refused.stdout + refused.stderr);
+		const runs = join(root, ".aria", "runs");
+		assert.equal(existsSync(runs) ? readdirSync(runs).length : 0, 0);
+	});
+}

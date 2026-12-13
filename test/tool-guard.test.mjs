@@ -10,7 +10,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { resolveCommonDir } from "../lib/approval-registry.mjs";
-import { ARIA_VALUE_OPTIONS, decide, decideStop } from "../hooks/tool-guard.mjs";
+import { ARIA_VALUE_OPTIONS, actorOf, decide, decideStop } from "../hooks/tool-guard.mjs";
 import { SPEC, workspace, writeFile } from "./helpers/workspace.mjs";
 
 const HOOK = fileURLToPath(new URL("../hooks/tool-guard.mjs", import.meta.url));
@@ -615,4 +615,106 @@ test("R4.8 (0014), SEC-0014-R3: aria words inside quoted text are data, not comm
 		const reason = reasonOf(root, bash(command, general));
 		assert.ok(reason === null || !/main session/.test(reason), `${command}: ${reason}`);
 	}
+});
+
+// --- Spec 0016: a running task owned by `lead` --------------------------------------
+
+// T1 is owned by `lead` with the given paths, or without a verification. The
+// paths are written straight into tasks.md, as the Lead edits it, so a test
+// can put a refused path there.
+function startLeadTask(root, paths = [".github/**", "package.json"], { verification = true } = {}) {
+	startTask(root);
+	writeFile(
+		root,
+		`specs/${SPEC}/tasks.md`,
+		`# Tasks\n\n**Spec ID:** 0001\n**Status:** Approved\n\n- [ ] **T1** Lead task (\`lead\`) → R1.1
+
+  \`\`\`yaml task-meta
+  id: T1
+  depends_on: []
+  allowed_paths:
+${paths.map((path) => `    - ${path}`).join("\n")}
+${verification ? "  verification:\n    - node tools/check.mjs\n" : ""}  \`\`\`
+`,
+	);
+}
+
+const leadWrites = [".github/workflows/ci.yml", ".github/CODEOWNERS", "package.json"];
+
+test("R4.1 (0016): while a lead task runs, the main session writes inside its allowed_paths, and only there", (t) => {
+	const root = workspace(t);
+	startLeadTask(root);
+	check(root, [
+		...leadWrites.map((path) => [`main session writes ${path}`, write(path), false]),
+		["main session edits a workflow", { tool_name: "Edit", tool_input: { file_path: ".github/workflows/ci.yml" } }, false],
+		["main session redirects into the paths", bash("echo x > .github/workflows/ci.yml"), false],
+		["worker code stays denied", write("src/lib/a.mjs"), true],
+		["a path of no task stays denied", write("README.md"), true],
+		["the config stays denied", write("aria.config.json"), true],
+		["run state stays denied", write(`.aria/runs/${RUN}/manifest.json`), true],
+		["the spec stays writable", write(`specs/${SPEC}/tasks.md`), false],
+	]);
+});
+
+test("R4.2 (0016): while a lead task runs, a subagent is denied its allowed_paths outside its own territory", (t) => {
+	const root = workspace(t);
+	startLeadTask(root);
+	const frontend = { agent_id: "a4", agent_type: "frontend" };
+	const checks = [];
+	for (const actor of [backend, frontend, pr, { agent_id: "a5", agent_type: "aria-orchestrator:backend" }]) {
+		for (const path of leadWrites) checks.push([`${actor.agent_type} writes ${path}`, write(path, actor), true]);
+		checks.push([`${actor.agent_type} redirects into the paths`, bash("echo x > .github/workflows/ci.yml", actor), true]);
+	}
+	check(root, checks);
+});
+
+test("R4.5 (0016): a subagent whose agent_type is lead, plain or plugin-scoped, is not the main session", (t) => {
+	const root = workspace(t);
+	startLeadTask(root);
+	assert.equal(actorOf({}), "lead");
+	for (const agent_type of ["lead", "aria-orchestrator:lead"]) {
+		const subagent = { agent_id: "a9", agent_type };
+		assert.notEqual(actorOf(subagent), "lead", agent_type);
+		const checks = [];
+		for (const path of leadWrites) checks.push([`${agent_type} writes ${path}`, write(path, subagent), true]);
+		checks.push([`${agent_type} edits a workflow`, { ...subagent, tool_name: "Edit", tool_input: { file_path: ".github/workflows/ci.yml" } }, true]);
+		checks.push([`${agent_type} redirects into the paths`, bash("echo x > package.json", subagent), true]);
+		checks.push([`${agent_type} writes the spec the main session may write`, write(`specs/${SPEC}/tasks.md`, subagent), true]);
+		checks.push([`${agent_type} runs opaque node`, bash("node -e 1", subagent), true]);
+		check(root, checks);
+	}
+});
+
+test("R4.5 (0016): a subagent named lead is denied while a task of an agent runs", (t) => {
+	const root = workspace(t);
+	startTask(root);
+	check(root, [["subagent lead writes worker code", write("src/lib/a.mjs", { agent_id: "a9", agent_type: "lead" }), true]]);
+});
+
+test("R4.6 (0016): a running lead task whose task-meta no longer passes R2 grants the main session nothing", (t) => {
+	const root = workspace(t);
+	// [refused path written in task-meta, a concrete file the Lead would write]
+	const stale = [
+		["src/lib/**", "src/lib/x.txt"],
+		["src/lib/a.mjs", "src/lib/a.mjs"],
+		["SRC/LIB/**", "src/lib/x.txt"],
+		["aria.config.json", "aria.config.json"],
+		["a/../b", "b"],
+	];
+	for (const [path, file] of stale) {
+		startLeadTask(root, [".github/**", path]);
+		check(root, [
+			[`stale path ${path}: the refused path`, write(file), true],
+			[`stale path ${path}: the valid path of the same task`, write(".github/workflows/ci.yml"), true],
+		]);
+	}
+	// Control: the same task with only valid paths is writable.
+	startLeadTask(root, [".github/**"]);
+	check(root, [["valid task-meta", write(".github/workflows/ci.yml"), false]]);
+});
+
+test("R4.6 (0016): a running lead task that loses its verification grants nothing either", (t) => {
+	const root = workspace(t);
+	startLeadTask(root, [".github/**"], { verification: false });
+	check(root, [["no verification", write(".github/workflows/ci.yml"), true]]);
 });

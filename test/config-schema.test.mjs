@@ -24,7 +24,7 @@ const template = readJson("templates/aria.config.json");
 const SUPPORTED = new Set([
 	"$schema", "$id", "$defs", "$ref", "title", "description", "default",
 	"type", "const", "enum", "required", "properties", "additionalProperties",
-	"items", "minLength", "maxItems", "pattern", "not", "if", "then",
+	"items", "minLength", "maxItems", "pattern", "not", "if", "then", "propertyNames",
 ]);
 
 function typeOf(value) {
@@ -49,6 +49,7 @@ function valid(node, value) {
 	if (node.items && !value.every((item) => valid(node.items, item))) return false;
 	if (typeOf(value) === "object") {
 		if (node.required && !node.required.every((key) => key in value)) return false;
+		if (node.propertyNames && !Object.keys(value).every((key) => valid(node.propertyNames, key))) return false;
 		for (const [key, item] of Object.entries(value)) {
 			const property = node.properties?.[key];
 			if (property) {
@@ -127,7 +128,14 @@ const INVALID = {
 	"forbidden claim with an empty pattern": withKey({ contracts: { forbidden: [{ pattern: "", reason: "x" }] } }),
 	"unknown forbidden claim key": withKey({ contracts: { forbidden: [{ pattern: "x", reason: "y", flags: "i" }] } }),
 	"unknown contracts key": withKey({ contracts: { allow: [] } }),
+	// R3.1, R3.2 (0016): `lead` is the main session's name.
+	"an agent named lead": withKey({ agents: { lead: writer } }),
+	"a read-only agent named lead": withKey({ agents: { lead: auditor } }),
+	"lead next to valid agents": withKey({ agents: { api: writer, security: auditor, lead: writer } }),
 };
+
+// R3.2 (0016): only the exact name is reserved.
+const NEAR_LEAD = ["leader", "lead2", "mislead", "lead-dev"];
 
 // Rules the schema cannot express; only the loader checks them.
 const LOADER_ONLY = {
@@ -146,6 +154,14 @@ for (const [name, config] of Object.entries(INVALID)) {
 	test(`schema and loader both reject: ${name}`, () => {
 		assert.equal(valid(schema, config), false, "schema");
 		assert.equal(loaderAccepts(config), false, "loader");
+	});
+}
+
+for (const name of NEAR_LEAD) {
+	test(`R3.2 (0016): schema and loader both accept an agent named ${name}`, () => {
+		const config = withKey({ agents: { [name]: writer } });
+		assert.equal(valid(schema, config), true, "schema");
+		assert.equal(loaderAccepts(config), true, "loader");
 	});
 }
 
