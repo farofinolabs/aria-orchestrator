@@ -81,8 +81,8 @@ names an NTFS alternate stream.
 
 **Printable ASCII only (R2.10, R2.11; SEC-0016-R1).** The final review
 of run `20261211T223748Z-8ab45f` found that `toLowerCase()` folds less
-than APFS does: `ſ` (U+017F) opens `s`, so `aria.config.jſon` reached
-`aria.config.json` and `teſt/**` reached `test`'s territory while
+than APFS does: `\u017F` (U+017F) opens `s`, so `aria.config.j\u017Fon` reached
+`aria.config.json` and `te\u017Ft/**` reached `test`'s territory while
 passing every check above. Refuse a `lead` path that holds any
 character outside U+0020 to U+007E, before the overlap and sensitive
 checks, with the message
@@ -164,7 +164,7 @@ upgrade. No known config has one, and the error names the fix.
   `.pe` or `.pem`, so this is the same residual as `certs/**`, and the
   guard blocks the concrete write.
 - **Unicode case folding instead of refusing non-ASCII (SEC-0016-R1).**
-  `toUpperCase().toLowerCase()`, as the tool guard does, covers `ſ` but
+  `toUpperCase().toLowerCase()`, as the tool guard does, covers `\u017F` but
   not every file system's folding (the Kelvin sign, NFD forms). Refusing
   non-ASCII is a closed rule, and no legitimate `lead` path in this
   repository needs it.

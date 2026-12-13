@@ -30,6 +30,10 @@
   run in the handoff, listing the tests that pass before T2 and T3.
   (SEC-0016-P7: it is T3, not T2, that opens run creation for `lead`.)
 
+  This task's change is committed (07acfe8). Confirm that the tree holds
+  it and hand off with no change if nothing is missing. Do not rewrite
+  or recompute an existing assertion or constant (SEC-0016-T2).
+
   ```yaml task-meta
   id: T1
   depends_on: []
@@ -59,6 +63,10 @@
   - `skills/orchestrate/SKILL.md`, the steps 5–10 row of the table, as
     R5.2 says. Change nothing else in the file.
   - `CHANGELOG.md`: a `### Fixed` entry under `## Unreleased` naming #82.
+
+  This task's change is committed (07acfe8). Confirm that the tree holds
+  it and hand off with no change if nothing is missing. Do not rewrite
+  or recompute an existing assertion or constant (SEC-0016-T2).
 
   ```yaml task-meta
   id: T2
@@ -118,6 +126,10 @@
   are the same for every owner, and are not changed by this spec. Change
   nothing else in the file.
 
+  This task's change is committed (d76003b). Confirm that the tree holds
+  it and hand off with no change if nothing is missing. Do not rewrite
+  or recompute an existing assertion or constant (SEC-0016-T2).
+
   ```yaml task-meta
   id: T4
   depends_on: [T1]
@@ -144,6 +156,10 @@
     `docs/**` stay accepted.
 
   Record the red run in the handoff. Change no existing test.
+
+  This task's change is committed (223fe0a). Confirm that the tree holds
+  it and hand off with no change if nothing is missing. Do not rewrite
+  or recompute an existing assertion or constant (SEC-0016-T2).
 
   ```yaml task-meta
   id: T5
@@ -192,6 +208,10 @@
   graph check writes it (`lead path "aria**"`). Change nothing else in
   the file.
 
+  This task's change is committed (dd2d091). Confirm that the tree holds
+  it and hand off with no change if nothing is missing. Do not rewrite
+  or recompute an existing assertion or constant (SEC-0016-T2).
+
   ```yaml task-meta
   id: T7
   depends_on: [T5]
@@ -204,26 +224,26 @@
 - [ ] **T8** Tests for lead paths outside printable ASCII (`test`) → R2.10, R2.11
 
   The final security review of run `20261211T223748Z-8ab45f` found that
-  a `lead` path written with `ſ` (U+017F) passes every check and, on
+  a `lead` path written with `\u017F` (U+017F) passes every check and, on
   APFS, opens the ASCII name (SEC-0016-R1). Add failing tests to
   `test/validate.test.mjs` and `test/run-cli.test.mjs` only. Write each
   non-ASCII character as a `\u` escape in the source.
 
   - `aria validate graph` (through `graphFindings`) refuses each of these
     with a finding that names the task and the path:
-    `aria.config.jſon`, `teſt/**`, `site/.dev.varſ`,
-    `Keys/x` (Kelvin sign), `a b/x` (no-break space),
-    `café/x` and `é/x` (a combining accent).
+    `aria.config.j\u017Fon`, `te\u017Ft/**`, `site/.dev.var\u017F`,
+    `\u212Aeys/x` (Kelvin sign), `a\u00A0b/x` (no-break space),
+    `caf\u00E9/x` and `e\u0301/x` (a combining accent).
   - `.github/workflows/ci.yml` and `scripts/release.sh` stay accepted.
-  - `aria run plan` (`run create`, R2.11) refuses `aria.config.jſon`
-    and `teſt/**`. Parse stdout as JSON, as T7 does, and assert that
+  - `aria run plan` (`run create`, R2.11) refuses `aria.config.j\u017Fon`
+    and `te\u017Ft/**`. Parse stdout as JSON, as T7 does, and assert that
     some entry of `problems` includes the path.
 
   Record the red run in the handoff. Change no existing test.
 
   ```yaml task-meta
   id: T8
-  depends_on: [T7]
+  depends_on: [T6, T7]
   allowed_paths:
     - test/validate.test.mjs
     - test/run-cli.test.mjs
@@ -257,9 +277,12 @@
 
 ## Lead checks before accepting
 
-- T1: run the new tests on T1's tree. The red run fails on assertions,
-  not on syntax or fixtures, and the R1.4 constant was computed before
-  any change to `lib/`.
+- T1, T2, T4, T5, T7 (SEC-0016-T2): each delta is empty, and
+  `AGENTS_ONLY_DIGEST` in `test/run-state.test.mjs` equals its value at
+  07acfe8.
+- T3 (SEC-0016-T4): in this run the delta is empty. A non-empty delta
+  under `hooks/` or `lib/run-state.mjs` goes back to `security` before
+  accept.
 - T3 (SEC-0016-D3): the `hooks/tool-guard.mjs` diff is limited to
   `actorOf` and the node filter in `actorTerritory`; the `lib/run-state.mjs`
   diff to `planContract` and `graphProblems`; the `lib/config.mjs` diff
@@ -268,7 +291,7 @@
   are untouched, and `planContract` adds `owner_problems` only when the
   list is not empty.
 - T8 (SEC-0016-S3): the Kelvin case in the source is the escape
-  `K`, not an ASCII `K`, and the red run fails on the R2.10 and
+  `\u212A`, not an ASCII `K`, and the red run fails on the R2.10 and
   R2.11 assertions.
 - T9 (SEC-0016-S4): the diff is limited to `leadTaskProblems` in
   `lib/execution-graph.mjs`, and the ASCII check reads the unfolded
@@ -291,6 +314,9 @@
   and `.git` checks of the tool guard (SEC-0016-P2).
 - [ ] Follow-up issue opened for an impact rule on `site/**`
   (SEC-0016-D7).
+- [ ] Follow-up issue opened to read a running `lead` task's
+  `allowed_paths` from the approved plan, not from `tasks.md`
+  (SEC-0016-T5, accepted risk until then).
 - [ ] After `aria run close`: `aria usage` table in the pull request,
   version bumped and CHANGELOG section written (`CLAUDE.md`), `Status:`
   updated in the three files.
