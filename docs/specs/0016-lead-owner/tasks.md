@@ -202,6 +202,57 @@
     - node --check test/run-cli.test.mjs
   ```
 
+- [ ] **T8** Tests for lead paths outside printable ASCII (`test`) → R2.10, R2.11
+
+  The final security review of run `20261211T223748Z-8ab45f` found that
+  a `lead` path written with `ſ` (U+017F) passes every check and, on
+  APFS, opens the ASCII name (SEC-0016-R1). Add failing tests to
+  `test/validate.test.mjs` and `test/run-cli.test.mjs` only. Write each
+  non-ASCII character as a `\u` escape in the source.
+
+  - `aria validate graph` (through `graphFindings`) refuses each of these
+    with a finding that names the task and the path:
+    `aria.config.jſon`, `teſt/**`, `site/.dev.varſ`,
+    `Keys/x` (Kelvin sign), `a b/x` (no-break space),
+    `café/x` and `é/x` (a combining accent).
+  - `.github/workflows/ci.yml` and `scripts/release.sh` stay accepted.
+  - `aria run plan` (`run create`, R2.11) refuses `aria.config.jſon`
+    and `teſt/**`. Parse stdout as JSON, as T7 does, and assert that
+    some entry of `problems` includes the path.
+
+  Record the red run in the handoff. Change no existing test.
+
+  ```yaml task-meta
+  id: T8
+  depends_on: [T7]
+  allowed_paths:
+    - test/validate.test.mjs
+    - test/run-cli.test.mjs
+  verification:
+    - node --check test/validate.test.mjs
+    - node --check test/run-cli.test.mjs
+  ```
+
+- [ ] **T9** Refuse lead paths outside printable ASCII (`engine`) → R2.10, R2.11
+
+  In `lib/execution-graph.mjs` only. Refuse a `lead` path that holds any
+  character outside U+0020 to U+007E, before the overlap and sensitive
+  checks, with the message
+  `<task>: lead path "<path>" holds a character outside printable ASCII`
+  (`design.md` §1). `run plan` already reports every graph problem, so
+  R2.11 needs no change outside this file. Do not start from a patch
+  kept in `.aria/handoffs/` (SEC-0016-R4). Make T8's tests green without
+  editing them.
+
+  ```yaml task-meta
+  id: T9
+  depends_on: [T8]
+  allowed_paths:
+    - lib/execution-graph.mjs
+  verification:
+    - node --test test/validate.test.mjs test/run-cli.test.mjs
+  ```
+
 ## Lead checks before accepting
 
 - T1: run the new tests on T1's tree. The red run fails on assertions,

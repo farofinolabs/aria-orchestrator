@@ -82,8 +82,10 @@ and any path with a segment, glob segments included, that starts with
 - **R2.5** IF a path of a `lead` task is absolute, or is not normalised (a `.` or `..` segment, an empty segment, a leading `./`, a backslash, a segment that ends in `.` or a space, or a segment that holds `:`), THEN `aria validate graph` SHALL report a finding naming the task and the path.
 - **R2.6** IF any finding of R2.1 to R2.5 applies, THEN `aria run plan` SHALL refuse to create the run and name the same problems.
 - **R2.7** A `lead` path SHALL lie inside an agent's exclusion only when it equals the exclusion exactly, or the exclusion ends in `/**` and the path's base starts with the exclusion's base.
-- **R2.8** IF a path of a `lead` task is a glob that, compared case-folded, can match `aria.config.json`, or holds a segment with `**` whose text before `**` can still grow into a name that starts with `.env` or `.dev.vars` or ends with `.pem`, THEN `aria validate graph` SHALL report a finding naming the task and the path (SEC-0016-F1, F2).
+- **R2.8** IF a path of a `lead` task is a glob that, compared case-folded, can match `aria.config.json`, or holds a segment with `**` whose case-folded text before `**` can still grow into a name that starts with `.env` or `.dev.vars`, or ends with `.p`, `.pe` or `.pem`, THEN `aria validate graph` SHALL report a finding naming the task and the path (SEC-0016-F1, F2; wording aligned with the implementation for SEC-0016-R2).
 - **R2.9** IF a finding of R2.8 applies, THEN `aria run plan` SHALL refuse to create the run and name the same problem.
+- **R2.10** IF a path of a `lead` task holds a character outside printable ASCII (U+0020 to U+007E), THEN `aria validate graph` SHALL report a finding naming the task and the path (SEC-0016-R1).
+- **R2.11** IF a finding of R2.10 applies, THEN `aria run plan` SHALL refuse to create the run and name the same problem.
 
 ### R3. As the owner, I want `lead` reserved, so that a config agent cannot take the main session's name
 

@@ -79,6 +79,17 @@ segment, a segment that ends in `.` or a space, or a segment that holds
 `:`. Windows rewrites the first two (`.aria./` is `.aria/`), and `:`
 names an NTFS alternate stream.
 
+**Printable ASCII only (R2.10, R2.11; SEC-0016-R1).** The final review
+of run `20261211T223748Z-8ab45f` found that `toLowerCase()` folds less
+than APFS does: `ſ` (U+017F) opens `s`, so `aria.config.jſon` reached
+`aria.config.json` and `teſt/**` reached `test`'s territory while
+passing every check above. Refuse a `lead` path that holds any
+character outside U+0020 to U+007E, before the overlap and sensitive
+checks, with the message
+`<task>: lead path "<path>" holds a character outside printable ASCII`.
+This matches `aria-plan`'s `SAFE_PATH`, which already treats such a
+path as high impact.
+
 **Reserved name (R3).** `checkAgent` in `lib/config.mjs` adds the
 problem `agents.lead: the name "lead" is reserved for the main session`.
 The schema adds `"propertyNames": { "not": { "const": "lead" } }` to
@@ -148,9 +159,24 @@ upgrade. No known config has one, and the error names the fix.
   treats as sensitive but ARIA does not know about (for example
   `.npmrc`). `security` reviews each plan with `lead` paths that touch
   CI or credentials (the `ci-cd` impact rule covers `.github/**`).
+  A `**` segment such as `key**` can still match `key.pem`
+  (SEC-0016-R2). R2.8 refuses only text that already ends in `.p`,
+  `.pe` or `.pem`, so this is the same residual as `certs/**`, and the
+  guard blocks the concrete write.
+- **Unicode case folding instead of refusing non-ASCII (SEC-0016-R1).**
+  `toUpperCase().toLowerCase()`, as the tool guard does, covers `ſ` but
+  not every file system's folding (the Kelvin sign, NFD forms). Refusing
+  non-ASCII is a closed rule, and no legitimate `lead` path in this
+  repository needs it.
+- **Code carried between runs as a patch (SEC-0016-R4).** T6 applied a
+  patch kept in `.aria/handoffs/`, a directory any subagent may write. The
+  content was checked against the commit and is identical. T9 does not
+  start from a kept patch.
 
 ## 5. Verification
 
+- `test/validate.test.mjs`, `test/run-cli.test.mjs`: R2.8 to R2.11
+  (T5, T7, T8).
 - `test/validate.test.mjs`: R1.1, R1.3, R2.1 to R2.5 and R2.7 through
   `graphFindings` and `buildExecutionGraph` on fixture specs.
 - `test/run-state.test.mjs`: R1.2, R1.4 (the digest of an agents-only
