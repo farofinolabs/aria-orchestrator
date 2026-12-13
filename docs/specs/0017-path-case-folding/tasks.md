@@ -1,0 +1,184 @@
+# Tasks: case-insensitive path checks and lead-plan visibility
+
+**Spec ID:** 0017
+**Status:** Draft
+
+## Tasks
+
+- [ ] **T1** Write the failing tests (`test`) → R1.1, R1.2, R1.3, R1.4, R1.5, R2.1, R2.2, R2.3, R2.4, R2.5, R2.6, R3.1, R3.2, R3.3, R3.4, R3.5, R4.1, R4.2, R6.3
+
+  Write the tests in the files listed in `design.md` §5, with the R1
+  cases listed there. Fixture configs and specs are built at run time
+  in an `mkdtemp` directory, as the existing tests in those files do.
+
+  - R2.1 and R2.5: `CLAUDE.md`, `claude.md`, `Agents.md`,
+    `Package.json`, `.GitHub/workflows/release.yml`,
+    `.Claude/settings.json` are governance; `docs/claude.md` is not.
+  - R2.2 and R2.3: a rule `["src/**", "!src/api/**"]` matches
+    `SRC/app/x` and `src/API/x`, and does not match `src/api/x`.
+  - R2.4: `.mcp.json`, `.husky/pre-commit`, `.gitignore`,
+    `site/.gitignore`, `.gitattributes`, `.npmrc`, `.vscode/tasks.json`
+    are governance; `.vscode/settings.json` is not.
+  - R2.6 and R3.3: a plan workflow run (the harness
+    `test/workflows.test.mjs` already uses) whose only task is a `lead`
+    task on `.GitHub/workflows/x.yml` returns `high_impact: true` and
+    runs the security step; an agents-only plan on `docs/x.md` stays
+    low impact.
+  - R3.1: `aria run plan` JSON has `verification` on every task, equal
+    to the task-meta list. R3.5: the digest of an agents-only fixture
+    plan equals a constant you compute on `main` before T2.
+  - R3.4: `skills/orchestrate/SKILL.md` step 4 mentions the tasks'
+    verification commands (a `contracts` test, as spec 0016 did for its skill wording).
+  - R4.1: agents `Lead`, `LEAD` and `lEaD` each fail to load, with the
+    reserved-name problem at `agents.<name>`. R4.2: the schema rejects
+    them; `leader` is accepted.
+  - R6.3: `aria classify` over `site/scripts/build.mjs` with the
+    repository's own `aria.config.json` requires `security` with rule
+    `site-build`. This passes before T2 (the Lead adds the rules before
+    the run); say so in the handoff.
+
+  Record the red run in the handoff, listing the tests that pass before
+  T2 and T3. Change no existing assertion.
+
+  ```yaml task-meta
+  id: T1
+  depends_on: []
+  allowed_paths:
+    - test/tool-guard.test.mjs
+    - test/impact.test.mjs
+    - test/workflows.test.mjs
+    - test/run-cli.test.mjs
+    - test/contracts.test.mjs
+    - test/config.test.mjs
+    - test/config-schema.test.mjs
+  verification:
+    - node --check test/tool-guard.test.mjs
+    - node --check test/impact.test.mjs
+    - node --check test/workflows.test.mjs
+    - node --check test/run-cli.test.mjs
+    - node --check test/contracts.test.mjs
+    - node --check test/config.test.mjs
+    - node --check test/config-schema.test.mjs
+  ```
+
+- [ ] **T2** Fold paths in the guard, impact, config and schema; show verification in the plan (`engine`) → R1.1, R1.2, R1.3, R1.4, R1.5, R2.1, R2.2, R2.3, R2.4, R2.5, R2.6, R3.1, R3.2, R3.3, R3.5, R4.1, R4.2
+
+  Follow `design.md` §1: `foldCase` in `lib/execution-graph.mjs`; the
+  guard's sensitive, `.git`, registry and `settings.json` checks in
+  `hooks/tool-guard.mjs`; `GOVERNANCE_PATH_PATTERNS` and
+  `fileMatchesRule` in `lib/impact.mjs`; `checkAgent` in
+  `lib/config.mjs`; `propertyNames` in the schema; `verification` in
+  the plan output of `lib/run-controller.mjs`; the task schema, prompt
+  and `lead` high-impact rule in `workflows/aria-plan.js`. Leave
+  `pathFitsTerritory`, `CONTROL_FILES` and the approval recording
+  unchanged. Make T1's tests green without editing them.
+
+  ```yaml task-meta
+  id: T2
+  depends_on: [T1, T3]
+  allowed_paths:
+    - lib/execution-graph.mjs
+    - lib/impact.mjs
+    - lib/config.mjs
+    - lib/run-controller.mjs
+    - hooks/tool-guard.mjs
+    - workflows/aria-plan.js
+    - schema/aria.config.schema.json
+  verification:
+    - npm test
+  ```
+
+- [ ] **T3** Orchestrate skill: show the verification when presenting the plan (`content`) → R3.4
+
+  In `skills/orchestrate/SKILL.md` step 4, add one sentence: when the
+  Lead presents the plan, it lists each task's verification commands
+  (from `tasks[].verification`) next to its owner and paths, before
+  the approval question. Also say that a plan with a `lead` task always
+  gets the `security` pre-review. Change nothing else.
+
+  ```yaml task-meta
+  id: T3
+  depends_on: [T1]
+  allowed_paths:
+    - skills/orchestrate/SKILL.md
+  verification:
+    - node --test test/contracts.test.mjs
+    - node bin/aria.mjs validate contracts
+  ```
+
+- [ ] **T4** Escape the printable-ASCII test strings of spec 0016 (`test`) → R5.1
+
+  In the spec 0016 printable-ASCII block of `test/validate.test.mjs`, rewrite each
+  non-ASCII character of `NON_ASCII_PATHS` as its `\u` escape
+  (`ſ`, `K`, ` `, `é`, `́`), keeping the same
+  strings and comments. The Edit tool turns typed escapes into raw
+  characters: write the change with a Node script, and check that the
+  block (from its opening comment to the end of `NON_ASCII_PATHS`) holds no byte outside ASCII. Other tests in the
+  file use `→` and `–` on purpose; leave them. Change nothing else.
+
+  ```yaml task-meta
+  id: T4
+  depends_on: []
+  allowed_paths:
+    - test/validate.test.mjs
+  verification:
+    - node --test test/validate.test.mjs
+  ```
+
+- [ ] **T5** Close-out: rerun the suite and record it (`content`) → R5.1
+
+  Run `npm test` and `node bin/aria.mjs validate contracts`, and record
+  the counts in this file's Done criteria. Add the `## Unreleased`
+  entries to `CHANGELOG.md` (one line each for #100, #101, #103,
+  #104). Do not bump the version: the Lead does that after
+  `aria run close` (`CLAUDE.md`).
+
+  ```yaml task-meta
+  id: T5
+  depends_on: [T2, T3, T4]
+  allowed_paths:
+    - docs/specs/0017-path-case-folding/tasks.md
+    - CHANGELOG.md
+  verification:
+    - npm test
+    - node bin/aria.mjs validate contracts
+  ```
+
+## Lead checks before accepting
+
+- T1: the red run fails on R1 to R4 assertions; the R6.3 test and R5's
+  existing block pass.
+- T2: the `hooks/tool-guard.mjs` diff touches only `SENSITIVE_WRITE`,
+  `RUN_STATE`, the `.git` and registry check, the `settings.json`
+  check and the Bash directory check. `pathFitsTerritory` and
+  `CONTROL_FILES` are unchanged. `fileMatchesRule` does not fold the
+  exclusions. A non-empty diff under `hooks/` goes back to `security`
+  before accept.
+- T4: `sed -n '/Spec 0016 R2.10/,/^];/p' test/validate.test.mjs | grep -nP '[^\x00-\x7F]'`
+  prints nothing, and the Kelvin case is `\u212A`, not an ASCII `K`.
+
+## Manual/external verification
+
+- R6.1, R6.2: the Lead, outside the run, adds the `site-build` and
+  `site` impact rules of `design.md` §1 to `aria.config.json` and
+  commits them on this branch **before** `aria run plan`. The config is
+  the run's governance: a change after the plan voids the approval.
+  `aria classify` over `site/scripts/build.mjs` then requires
+  `security` (rule `site-build`), which T1's R6.3 test proves.
+- R1.1 on a real case-insensitive disk, after release: with the new
+  plugin, the Lead runs a `lead` task on `certs/**` in a scratch repo
+  on APFS and checks that a Write to `certs/KEY.PEM` is denied.
+
+## Done criteria
+
+- [ ] `npm test` green.
+- [ ] Every R#.# verified by `npm test`, or by the manual check above.
+- [ ] `security` reviewed the plan before dispatch and the change
+  before done (`hooks/**`, `lib/**`, `workflows/**`, `schema/**`,
+  `skills/**`).
+- [ ] After `aria run close`: `aria usage` table in the pull request,
+  version bumped and CHANGELOG section moved (`CLAUDE.md`), `Status:`
+  updated in the three files.
+- [ ] The pull request says `Fixes #100`, `Fixes #101`, `Fixes #103`,
+  `Fixes #104`.
+- [ ] The draft pull request marked ready for review.
