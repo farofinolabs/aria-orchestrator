@@ -431,3 +431,30 @@ test("R2.8 (0016): near-miss globs and names stay accepted", (t) => {
 	const { paths } = leadWorkspace(t);
 	for (const path of GLOB_ACCEPTED) assert.deepEqual(paths(path), [], path);
 });
+
+// --- Spec 0016 R2.10: lead paths outside printable ASCII --------------------------
+// Every non-ASCII character is a \u escape in the source (SEC-0016-S3).
+
+const NON_ASCII_PATHS = [
+	"aria.config.jſon",
+	"teſt/**",
+	"site/.dev.varſ",
+	"Keys/x", // Kelvin sign
+	"a b/x", // no-break space
+	"café/x",
+	"é/x", // combining accent
+];
+
+test("R2.10 (0016): a lead path outside printable ASCII is refused, naming the task and the path", (t) => {
+	const { refused } = leadWorkspace(t);
+	for (const path of NON_ASCII_PATHS) {
+		const found = refused(path);
+		assert.ok(found.length > 0, `${JSON.stringify(path)} is not refused`);
+		assert.ok(found.some((finding) => /outside printable ASCII/.test(finding)), `${JSON.stringify(path)}: ${found.join(" | ")}`);
+	}
+});
+
+test("R2.10 (0016): plain ASCII lead paths stay accepted", (t) => {
+	const { paths } = leadWorkspace(t);
+	for (const path of [".github/workflows/ci.yml", "scripts/release.sh"]) assert.deepEqual(paths(path), [], path);
+});

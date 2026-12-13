@@ -1535,3 +1535,17 @@ for (const path of ["aria.config.json.md", "ariadne/**", ".eslintrc**"]) {
 		assert.equal(created.code, 0, created.stdout + created.stderr);
 	});
 }
+
+// --- Spec 0016 R2.11: run create refuses lead paths outside printable ASCII
+
+for (const path of ["aria.config.jſon", "teſt/**"]) {
+	test(`R2.11 (0016): run create refuses the lead path ${JSON.stringify(path)} and names it`, (t) => {
+		const root = workspace(t, { tasks: leadTasksWithPath(path) });
+		const refused = run(root, ["create", SPEC]);
+		assert.notEqual(refused.code, 0, refused.stdout);
+		const { problems } = refused.json();
+		assert.ok(Array.isArray(problems) && problems.some((problem) => problem.includes(path)), refused.stdout + refused.stderr);
+		const runs = join(root, ".aria", "runs");
+		assert.equal(existsSync(runs) ? readdirSync(runs).length : 0, 0);
+	});
+}
