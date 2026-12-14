@@ -28,7 +28,7 @@ import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import { REGISTRY_DIR, resolveCommonDir } from "../lib/approval-registry.mjs";
 import { STATE_DIR, loadConfig } from "../lib/config.mjs";
-import { buildExecutionGraph, pathFitsTerritory } from "../lib/execution-graph.mjs";
+import { buildExecutionGraph, foldCase, pathFitsTerritory } from "../lib/execution-graph.mjs";
 import { feedsInterpreterHeredoc, shellTokens, withoutHeredocBodies } from "../lib/shell-tokens.mjs";
 
 const WRITE_TOOLS = ["Write", "Edit", "MultiEdit", "NotebookEdit"];
@@ -113,7 +113,8 @@ function actorTerritory(root, config, actor, running) {
 
 // --- Paths ------------------------------------------------------------------
 
-const RUN_STATE = new RegExp(`^${RegExp.escape(STATE_DIR)}/(?!handoffs(/|$))`);
+// Every pattern below is lower case and tested against `foldCase(path)`.
+const RUN_STATE = new RegExp(`^${RegExp.escape(foldCase(STATE_DIR))}/(?!handoffs(/|$))`);
 const SENSITIVE_WRITE = [
 	RUN_STATE,
 	/^\.claude\/settings\.local\.json$/,
@@ -199,12 +200,13 @@ export function protectedPathProblem(root, cwd, rawPath) {
 	}
 	const commonDir = resolveCommonDir(realRoot);
 	if (commonDir) {
-		const registry = join(commonDir, REGISTRY_DIR);
-		if (candidates.some((path) => inside(path, registry))) {
+		const registry = foldCase(join(commonDir, REGISTRY_DIR));
+		if (candidates.some((path) => inside(foldCase(path), registry))) {
 			return "shared approval registry: only the approval hooks write it";
 		}
-		const worktrees = join(commonDir, "worktrees");
-		const isPointer = (path) => {
+		const worktrees = foldCase(join(commonDir, "worktrees"));
+		const isPointer = (candidate) => {
+			const path = foldCase(candidate);
 			const parts = relative(worktrees, path).split(sep);
 			return inside(path, worktrees) && parts.length === 2 && ["gitdir", "commondir"].includes(parts[1]);
 		};
@@ -214,7 +216,9 @@ export function protectedPathProblem(root, cwd, rawPath) {
 	// worktree's `.git` would point its common dir at a forged registry.
 	if (
 		candidates.some(
-			(path) => path.split(sep).includes(".git") || path.endsWith(`${sep}approval-events.jsonl`),
+			(path) =>
+				path.split(sep).some((part) => foldCase(part) === ".git") ||
+				foldCase(path).endsWith(`${sep}approval-events.jsonl`),
 		)
 	) {
 		return "`.git` and the approval registry are not written by a tool";
@@ -234,8 +238,9 @@ export function protectedPathProblem(root, cwd, rawPath) {
 
 function writeVerdict(path, territory) {
 	if (path === null) return "path outside the repository root (or a symlink escape)";
-	if (SENSITIVE_WRITE.some((pattern) => pattern.test(path))) return `${path} is in the run's sensitive set`;
-	if (path === ".claude/settings.json" && !territory.includes(path)) {
+	const folded = foldCase(path);
+	if (SENSITIVE_WRITE.some((pattern) => pattern.test(folded))) return `${path} is in the run's sensitive set`;
+	if (folded === ".claude/settings.json" && !territory.some((entry) => foldCase(entry) === folded)) {
 		return ".claude/settings.json is outside the running task's territory";
 	}
 	if (!pathFitsTerritory(path, territory)) {
@@ -682,7 +687,7 @@ const LEAD_ONLY_RUN_WORDS = new Set(["record-approval", "resume", "recover-lock"
 
 function subagentRunStateProblem(root, cwd, tool, input, path, agentType) {
 	if (WRITE_TOOLS.includes(tool)) {
-		return path !== null && RUN_STATE.test(path) ? `${path}: run state is not written by a subagent` : null;
+		return path !== null && RUN_STATE.test(foldCase(path)) ? `${path} is in the run's sensitive set: run state is not written by a subagent` : null;
 	}
 	if (tool !== "Bash") return null;
 	const command = String(input.command ?? "");
@@ -701,7 +706,7 @@ function subagentRunStateProblem(root, cwd, tool, input, path, agentType) {
 	}
 	for (const target of bashWriteTargets(command)) {
 		const resolved = canonicalPath(root, cwd, target);
-		if (resolved !== null && RUN_STATE.test(resolved)) {
+		if (resolved !== null && RUN_STATE.test(foldCase(resolved))) {
 			return `indirect write to ${resolved}: run state is not written by a subagent`;
 		}
 	}
@@ -752,6 +757,9 @@ export function decide(payload, { root }) {
 	const actor = actorOf(payload);
 	const readOnly = config.agents[actor]?.mode === "read-only";
 
+	if (tool === "NotebookEdit" && path !== null && SENSITIVE_WRITE.some((pattern) => pattern.test(foldCase(path)))) {
+		return deny(`${path} is in the run's sensitive set`);
+	}
 	if (tool.startsWith("mcp__") || tool === "NotebookEdit") return deny(`${tool} is denied while a task runs`);
 
 	if (isWrite) {
@@ -781,7 +789,7 @@ export function decide(payload, { root }) {
 		const directories = new Set(mkdirTargets(command));
 		for (const target of bashWriteTargets(command)) {
 			const resolved = canonicalPath(root, cwd, target);
-			if (directories.has(target) && holdsTerritory(resolved, territory) && !SENSITIVE_WRITE.some((pattern) => pattern.test(resolved))) {
+			if (directories.has(target) && holdsTerritory(resolved, territory) && !SENSITIVE_WRITE.some((pattern) => pattern.test(foldCase(resolved)))) {
 				continue;
 			}
 			const problem = writeVerdict(resolved, territory);
