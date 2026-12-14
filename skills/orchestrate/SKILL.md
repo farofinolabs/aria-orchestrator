@@ -103,6 +103,14 @@ the plugin's `controller` agent, which runs every workflow control step
 (`aria-plan`, `aria-execute` and `aria-review`). The tool guard refuses both
 commands to every other subagent, and `aria usage` to every subagent.
 
+When the Lead presents the plan, it lists each task's verification commands
+next to its owner and paths, before it asks the approval question. It reads
+them itself from `aria run plan <run-id> --json` (or the run's `plan.json`),
+not from the workflow's relayed `plan.tasks`. It checks the task owners there
+too: if any owner folds to `lead` and no `security` pre-review ran, it
+requests one before the approval question. Also, a plan with a `lead` task
+always gets the `security` pre-review.
+
 `run plan` returns `approval_prefix` (12 hex of the plan digest) and
 `approval_question`, the exact question in the config's locale. Show the
 plan in text, then call `AskUserQuestion` with `approval_question` **exactly
