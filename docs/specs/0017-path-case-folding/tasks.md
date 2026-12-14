@@ -85,7 +85,10 @@
   the plan output of `lib/run-controller.mjs`; the task schema, prompt
   and `lead` high-impact rule in `workflows/aria-plan.js`. Leave
   `pathFitsTerritory`, `CONTROL_FILES` and the approval recording
-  unchanged. Make T1's tests green without editing them.
+  unchanged. Make T1's tests green without editing them. In the
+  pre-dispatch `security` prompt of `workflows/aria-plan.js`, name
+  `aria run plan <run> --json` (or the run's `plan.json`) as where the
+  reviewer reads the tasks, paths and verification (SEC-0017-Q4).
 
   ```yaml task-meta
   id: T2
@@ -146,10 +149,13 @@
     - node --test test/validate.test.mjs
   ```
 
-- [ ] **T5** Close-out: rerun the suite and record it (`content`) → R5.1
+- [ ] **T5** Close-out: rerun the suite and write the CHANGELOG (`content`) → R5.1
 
-  Run `npm test` and `node bin/aria.mjs validate contracts`, and record
-  the counts in this file's Done criteria. Add the `## Unreleased`
+  Run `npm test` and `node bin/aria.mjs validate contracts`, and report
+  the counts in the handoff; the Lead records them in this file's Done
+  criteria after `aria run close`. This task never writes this spec's
+  files: the guard and `accept` read `tasks.md` live during the run
+  (#102, SEC-0017-Q1). Add the `## Unreleased`
   entries to `CHANGELOG.md` (one line each for #100, #101, #103,
   #104). Do not bump the version: the Lead does that after
   `aria run close` (`CLAUDE.md`).
@@ -158,7 +164,6 @@
   id: T5
   depends_on: [T2, T3, T4]
   allowed_paths:
-    - docs/specs/0017-path-case-folding/tasks.md
     - CHANGELOG.md
   verification:
     - npm test
@@ -168,7 +173,9 @@
 ## Lead checks before accepting
 
 - T1: the red run fails on R1 to R4 assertions; the R6.3 test and R5's
-  existing block pass.
+  existing block pass. `git diff -U0` of the seven test files only adds
+  lines: no existing line is removed or changed, unless the handoff
+  justifies it (SEC-0017-Q2).
 - T2: the `hooks/tool-guard.mjs` diff touches only `SENSITIVE_WRITE`,
   `RUN_STATE`, `subagentRunStateProblem`, the `.git` and registry
   check, the `inside`/`isPointer` tests of `protectedPathProblem`, the
@@ -176,8 +183,9 @@
   `lib/run-controller.mjs` diff only adds `verification` to the plan
   output's task mapping, with no change to the digest or approval
   recording code. The `workflows/aria-plan.js` diff only adds
-  `verification` to the task schema and prompt field list and ORs the
-  `lead`-owner term into `highImpact`. Any other change to these two
+  `verification` to the task schema and prompt field list, ORs the
+  `lead`-owner term into `highImpact`, and names the plan source in the
+  security prompt. Any other change to these two
   files also goes back to `security` before accept. `pathFitsTerritory` and
   `CONTROL_FILES` are unchanged. `fileMatchesRule` does not fold the
   exclusions. A non-empty diff under `hooks/` goes back to `security`
@@ -188,6 +196,8 @@
   and U+0301; the Kelvin case is `\u212A`, not an ASCII `K`.
   `git diff -U0 -- test/validate.test.mjs` changes lines only inside
   the `NON_ASCII_PATHS` block, and no assertion line.
+- T4 accepted risk (SEC-0017-Q3): its verification runs the file it
+  edits; the T4 checks above are what cover it.
 - T1: every R1.5 case (Write and Bash to `.ARIA/runs/...`, `agent_id`
   set, no task running) and both R1.7 cases are present.
 
