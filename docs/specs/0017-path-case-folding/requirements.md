@@ -63,7 +63,8 @@ maps `ſ` and `K` (Kelvin) to `s` and `k`. "The guard's sensitive set" is
 - **R1.2** IF a tool targets a path with a component whose folded form is `.git`, THEN the tool guard SHALL deny it with the same reason it gives for `.git`.
 - **R1.3** IF a tool targets a path whose folded form is `.claude/settings.json` and that path is not in the running task's territory, THEN the tool guard SHALL deny it.
 - **R1.4** IF a Bash command creates a directory whose folded path matches the guard's sensitive set, THEN the tool guard SHALL deny it as it denies the lower-case spelling.
-- **R1.5** WHEN a path matches none of R1.1 to R1.4 after folding, the tool guard SHALL decide it exactly as before this spec.
+- **R1.5** IF a subagent writes, through a write tool or a Bash write target, a path whose folded form is run state under `.aria/` (handoffs excepted), THEN the tool guard SHALL deny it whether or not a task is running.
+- **R1.6** WHEN a path matches none of R1.1 to R1.5 after folding, the tool guard SHALL decide it exactly as before this spec.
 
 ### R2. As the owner, I want governance and impact rules matched regardless of case, so that `.GitHub/workflows/x.yml` gets the review `.github/workflows/x.yml` gets (#103)
 
@@ -79,7 +80,7 @@ maps `ſ` and `K` (Kelvin) to `s` and `k`. "The guard's sensitive set" is
 - **R3.1** WHEN `aria run plan` prints the plan, each entry of `tasks` SHALL carry the task's `verification` list.
 - **R3.2** WHEN the plan workflow returns its result, each entry of `plan.tasks` SHALL carry the task's `verification` list.
 - **R3.3** IF any task of the plan is owned by `lead`, THEN the plan workflow SHALL set `high_impact` to true and run the `security` pre-dispatch review.
-- **R3.4** Step 4 of `skills/orchestrate/SKILL.md` SHALL say that the Lead shows each task's verification commands when it presents the plan, before asking the approval question.
+- **R3.4** Step 4 of `skills/orchestrate/SKILL.md` SHALL say that the Lead shows each task's verification commands when it presents the plan, before asking the approval question, read by the Lead itself from `aria run plan <run-id> --json` (or the run's `plan.json`), not from the workflow's relayed `plan.tasks`.
 - **R3.5** The plan digest of an existing run SHALL be the same before and after this spec.
 
 ### R4. As the owner, I want `lead` reserved in every case, so that no config agent shadows the main session (#104 item 2)
@@ -93,9 +94,9 @@ maps `ſ` and `K` (Kelvin) to `s` and `k`. "The guard's sensitive set" is
 
 ### R6. As the owner, I want changes to the published site's build and dependencies reviewed (#101)
 
-- **R6.1** `aria.config.json` SHALL hold an impact rule `site-build` that requires `security` for `site/package.json`, `site/package-lock.json`, `site/scripts/**` and `site/src/script.js`.
+- **R6.1** `aria.config.json` SHALL hold an impact rule `site-build` that requires `security` for every file under `site/` except Markdown and JSON directly under `site/content/`, PNG directly under `site/public/`, `.woff2` and `.txt` directly under `site/public/fonts/`, JSON directly under `site/src/locales/`, and `site/src/styles.css`: everything that runs in the site's CI job (which holds the deploy token) or is deployed as code.
 - **R6.2** `aria.config.json` SHALL hold an impact rule `site` that recommends `security` for `site/**`.
-- **R6.3** WHEN `aria classify` receives `site/scripts/build.mjs`, it SHALL require `security` with the rule `site-build`.
+- **R6.3** WHEN `aria classify` receives `site/scripts/build.mjs`, `site/worker.mjs` or `site/test/worker.test.mjs`, it SHALL require `security` with the rule `site-build`; WHEN it receives only `site/content/x.md`, it SHALL recommend `security` with the rule `site` and require nothing.
 
 ## 5. Constraints and assumptions
 
@@ -115,5 +116,8 @@ maps `ſ` and `K` (Kelvin) to `s` and `k`. "The guard's sensitive set" is
 ## 6. Open questions
 
 None. R6's split between a required build rule and a recommended site
-rule is the Lead's proposal for #101; the owner confirms it with the
-plan approval or changes it before.
+rule is the Lead's proposal for #101, widened after the pre-dispatch
+security review (SEC-0017-P3: the site's CI job runs `npm test` and
+`wrangler deploy` with the deploy token, so every executable or deployed
+file under `site/` needs a required review). The owner confirms it with
+the plan approval or changes it before.

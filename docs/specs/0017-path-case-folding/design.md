@@ -25,6 +25,11 @@ Unicode-mode escapes.
   `foldCase(STATE_DIR)`, and its `handoffs` exception is tested on
   the folded path too, so `.ARIA/HANDOFFS/x` is a handoff path and
   `.ARIA/runs/x` is run state.
+- `subagentRunStateProblem` tests `RUN_STATE` against `foldCase(path)`
+  for write tools and `foldCase(resolved)` for Bash write targets
+  (R1.5). With no task running, `activeTasks` returns nothing, so this
+  function is the only thing keeping a subagent out of run state
+  (SEC-0017-P1).
 - The `.git` check (`path.split(sep).includes(".git")`) compares
   `foldCase(component) === ".git"`. The approval-registry suffix check
   folds the same way.
@@ -58,7 +63,10 @@ already hold `verification`, so it does not change (R3.5).
 line 153). After the classifier, `highImpact` also becomes true when
 `tasks.some((task) => String(task?.owner).toLowerCase() === "lead")`,
 which needs `owner` in the returned tasks (it is already in the field
-list). The orchestrate skill's step 4 gains one sentence (R3.4).
+list). The orchestrate skill's step 4 gains one sentence (R3.4). The
+workflow's `plan.tasks` is the controller agent's retelling of the
+command output, so the skill tells the Lead to read the verification it
+shows from `aria run plan <run-id> --json` itself (SEC-0017-P4).
 
 **Reserved name (R4).** `checkAgent` compares `foldCase(name)` with
 `"lead"`. The schema's `propertyNames` becomes
@@ -67,25 +75,48 @@ case-insensitive flag, and the Unicode variants are refused by the
 loader (R4.1), which is what runs.
 
 **Test comment (R5).** The R2.10 (0016) array in
-`test/validate.test.mjs` is rewritten with `\u` escapes. The Edit tool
-turns typed `\uXXXX` escapes into raw characters, so the task writes
-the block with a short Node script or checks the result with
-`grep -nP '[^\x00-\x7F]'` on that block.
+`test/validate.test.mjs` is rewritten with `\u` escapes. The tool guard
+denies a subagent `node -e`, node on stdin and interpreter heredocs, so
+the task uses the Edit tool with the escape written as literal text
+(a backslash, `u`, four hex digits) and checks the block with
+`grep -nP '[^\x00-\x7F]'` (SEC-0017-P5).
 
 **Site rules (R6).** Two entries appended to `impactRules` in
 `aria.config.json`:
 
 ```json
 { "agent": "security", "requirement": "required", "rule": "site-build",
-  "match": ["site/package.json", "site/package-lock.json", "site/scripts/**", "site/src/script.js"] },
+  "match": ["site/**", "!site/content/*.md", "!site/content/*.json",
+            "!site/public/*.png", "!site/public/fonts/*.woff2",
+            "!site/public/fonts/*.txt", "!site/src/locales/*.json",
+            "!site/src/styles.css"] },
 { "agent": "security", "requirement": "recommended", "rule": "site",
   "match": ["site/**"] }
 ```
 
-`site-build` covers what runs at build time in CI (`scripts/build.mjs`,
-the dependencies) and the only script shipped to visitors
-(`src/script.js`). The rest of `site/**` is content and markup, so a
-review is recommended, not required.
+`.github/workflows/site.yml` runs `npm ci`, `npm test` (whose `pretest`
+is the Vite SSR build plus `scripts/build.mjs`) and `wrangler deploy` in
+one job that holds `CLOUDFLARE_API_TOKEN`. So everything that runs there
+or ships as code is required: the dependencies, `vite.config.mjs`,
+`worker.mjs`, `wrangler.jsonc`, `scripts/**`, `src/**` code and
+`test/**` (SEC-0017-P3). Only data file types are left to the
+recommended `site` rule: content Markdown and JSON, PNG images, font
+files and their licences, locale JSON and the stylesheet. The
+exclusions name file types, not whole directories, so a script added
+under `content/` or `locales/`, or a `_redirects`, `_headers`, `.js`,
+`.html` or `.svg` under `public/` (copied verbatim to the deployed
+assets), stays required (config review M1, M2).
+
+Accepted risk (config review L1): `styles.css` is inlined into a
+`<style>` element unescaped (`site/src/render.jsx`), and `marked` passes
+HTML in content Markdown through (`site/src/Page.jsx`). Both are markup,
+not inert data, but the site has no sessions or user data, and a
+plain-text edit to `content/setup.md` can already change the install
+command users copy, so they stay recommended. Inputs outside `site/`
+that feed the build (`assets/brand/**`, the root `.nvmrc`) match no
+rule (L2); left to a follow-up issue.
+The rules land as a Lead change, reviewed by `security`, committed
+before `aria run plan`.
 
 ## 2. Interfaces and data
 
@@ -128,7 +159,7 @@ only after the plugin pin is bumped to the release that holds it.
 
 | Requirement | Test file |
 |---|---|
-| R1.1 to R1.5 | `test/tool-guard.test.mjs` |
+| R1.1 to R1.6 | `test/tool-guard.test.mjs` |
 | R2.1 to R2.5 | `test/impact.test.mjs` |
 | R2.6, R3.2, R3.3 | `test/workflows.test.mjs` |
 | R3.1, R3.5 | `test/run-cli.test.mjs` |
@@ -140,6 +171,9 @@ only after the plugin pin is bumped to the release that holds it.
 
 R1 cases: `certs/KEY.PEM`, `.ENV`, `.Dev.Vars`, `.GIT/hooks/x`,
 `.ARIA/runs/x` (denied), `.ARIA/HANDOFFS/x` (handoff rule), `x.Pem`,
+with no task running and a subagent payload (`agent_id` set): Write to
+`.ARIA/runs/x/manifest.json` and `echo x > .ARIA/runs/x/events.jsonl`
+denied, `.ARIA/HANDOFFS/x` decided as the lower-case handoff path,
 `Node_Modules/x`, `.Claude/Settings.json` outside the territory,
 `docs/ENV.md` (allowed), and a path with `ſ` such as `.ENſ` that folds
 to `.ens` (not sensitive: proves the fold, not a false positive).
