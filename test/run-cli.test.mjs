@@ -13,7 +13,7 @@ import { resolveCommonDir } from "../lib/approval-registry.mjs";
 import { approvalQuestion } from "../lib/approval-template.mjs";
 import { planContract, planDigest } from "../lib/run-state.mjs";
 import { HANDOFF_T1, aria, approvedRun, create, handoff, presentAndClick, run } from "./helpers/run-cli.mjs";
-import { SPEC, git, workspace, writeFile } from "./helpers/workspace.mjs";
+import { PARALLEL_TASKS, SPEC, git, workspace, writeFile } from "./helpers/workspace.mjs";
 
 // --- create, plan, status -----------------------------------------------------
 
@@ -1594,4 +1594,228 @@ test("R3.5 (0017): the plan digest of an agents-only fixture plan is the one com
 	const root = workspace(t);
 	const plan = run(root, ["plan", create(root)]).json();
 	assert.equal(plan.plan_digest, AGENTS_ONLY_PLAN_DIGEST);
+});
+
+// --- Spec 0018: a running task reads the plan the owner approved ---------------------------
+
+const SPEC_TASKS_MD = `specs/${SPEC}/tasks.md`;
+
+// One `lead` task. The spec's own tasks.md is in its territory so that the
+// "edited after the approval" cases change nothing else in the delta.
+function leadDocsTasks(paths = ["docs/a.md", SPEC_TASKS_MD], verification = ["node tools/check.mjs"]) {
+	return `# Tasks - Run fixture
+
+**Spec ID:** 0001
+**Status:** Approved
+
+- [ ] **T1** Docs task (\`lead\`) → R1.1
+
+  Body of task T1.
+
+  \`\`\`yaml task-meta
+  id: T1
+  depends_on: []
+  allowed_paths:
+${paths.map((path) => `    - ${path}`).join("\n")}
+  verification:
+${verification.map((command) => `    - ${command}`).join("\n")}
+  \`\`\`
+`;
+}
+
+// Rewrites tasks.md in the fixture after the approval, without committing.
+function editTasksMd(root, edit) {
+	const path = join(root, "specs", SPEC, "tasks.md");
+	const before = readFileSync(path, "utf8");
+	const after = edit(before);
+	assert.notEqual(after, before, "the tasks.md edit changed nothing");
+	writeFileSync(path, after);
+}
+
+// A workspace with a marker script committed, the run approved and the tasks started.
+async function startedPlan(t, tasks, { start = ["T1"] } = {}) {
+	const root = workspace(t, tasks === undefined ? {} : { tasks });
+	writeFile(root, "tools/marker.mjs", 'import { writeFileSync } from "node:fs";\nwriteFileSync("marker.txt", "ran\\n");\n');
+	commitAll(root, "marker script");
+	const runId = await approvedRun(root);
+	for (const id of start) {
+		const started = run(root, ["start", runId, id]);
+		assert.equal(started.code, 0, started.stdout + started.stderr);
+	}
+	return { root, runId };
+}
+
+const HANDOFF_DOCS = (files) => ({
+	task: "T1",
+	agent: "lead",
+	status: "completed",
+	changed_files: files,
+	requirements: { "R1.1": "ok" },
+	evidence: { "R1.1": "node tools/check.mjs" },
+});
+
+const widenWithB = (text) => text.replace("    - docs/a.md\n", "    - docs/a.md\n    - docs/b.md\n");
+const swapVerification = (text) => text.replace("    - node tools/check.mjs\n", "    - node tools/marker.mjs\n");
+
+test("R1.1 (0018): without a tasks.md edit, a change to the approved path is accepted", async (t) => {
+	const { root, runId } = await startedPlan(t, leadDocsTasks());
+	writeFile(root, "docs/a.md", "a\n");
+	const accepted = run(root, ["accept", runId, "T1", handoff(root, "t1.json", HANDOFF_DOCS(["docs/a.md"]))]);
+	assert.equal(accepted.code, 0, accepted.stdout + accepted.stderr);
+	assert.deepEqual(accepted.json().findings, []);
+});
+
+test("R1.1, R1.2 (0018): a path added to allowed_paths in tasks.md after the approval does not hold the change; accept names the file", async (t) => {
+	const { root, runId } = await startedPlan(t, leadDocsTasks());
+	editTasksMd(root, widenWithB);
+	writeFile(root, "docs/b.md", "b\n");
+	const refused = run(root, ["accept", runId, "T1", handoff(root, "t1.json", HANDOFF_DOCS(["docs/b.md", SPEC_TASKS_MD]))]);
+	assert.equal(refused.code, 1, refused.stdout + refused.stderr);
+	assert.equal(refused.json().ok, false);
+	assert.ok(
+		refused.json().findings.includes("change outside the allowed_paths of T1: docs/b.md"),
+		refused.json().findings.join(" | "),
+	);
+	assert.notEqual(refused.json().verification?.passed, true);
+	assert.notEqual(readJson(join(runDir(root, runId), "tasks/T1.json")).state, "completed");
+});
+
+test("R1.3 (0018): accept and verify run the commands of the approved plan", async (t) => {
+	const { root, runId } = await startedPlan(t, leadDocsTasks());
+	writeFile(root, "docs/a.md", "a\n");
+	const verified = run(root, ["verify", runId, "T1"]);
+	assert.equal(verified.code, 0, verified.stdout + verified.stderr);
+	assert.deepEqual(verified.json().results.map((result) => result.command), ["node tools/check.mjs"]);
+	const accepted = run(root, ["accept", runId, "T1", handoff(root, "t1.json", HANDOFF_DOCS(["docs/a.md"]))]);
+	assert.equal(accepted.code, 0, accepted.stdout + accepted.stderr);
+	assert.deepEqual(accepted.json().verification.results.map((result) => result.command), ["node tools/check.mjs"]);
+});
+
+test("R1.3, R1.4 (0018): a verification swapped in tasks.md after the approval is not run by accept", async (t) => {
+	const { root, runId } = await startedPlan(t, leadDocsTasks());
+	editTasksMd(root, swapVerification);
+	writeFile(root, "docs/a.md", "a\n");
+	const accepted = run(root, ["accept", runId, "T1", handoff(root, "t1.json", HANDOFF_DOCS(["docs/a.md", SPEC_TASKS_MD]))]);
+	assert.equal(existsSync(join(root, "marker.txt")), false, "the command that is only in tasks.md ran");
+	assert.equal(accepted.code, 0, accepted.stdout + accepted.stderr);
+	assert.deepEqual(accepted.json().verification.results.map((result) => result.command), ["node tools/check.mjs"]);
+});
+
+test("R1.3, R1.4 (0018): a verification swapped in tasks.md after the approval is not run by verify", async (t) => {
+	const { root, runId } = await startedPlan(t, leadDocsTasks());
+	editTasksMd(root, swapVerification);
+	const verified = run(root, ["verify", runId, "T1"]);
+	assert.equal(existsSync(join(root, "marker.txt")), false, "the command that is only in tasks.md ran");
+	assert.equal(verified.code, 0, verified.stdout + verified.stderr);
+	assert.deepEqual(verified.json().results.map((result) => result.command), ["node tools/check.mjs"]);
+});
+
+test("R1.5 (0018): another task's territory widened in tasks.md does not claim a file for accept of the first task", async (t) => {
+	const { root, runId } = await startedPlan(t, PARALLEL_TASKS, { start: ["T1", "T3"] });
+	// T3 (frontend) is approved on src/components/**; tasks.md now gives it src/server/** too.
+	editTasksMd(root, (text) => text.replace("    - src/components/**\n", "    - src/components/**\n    - src/server/**\n"));
+	writeFile(root, "src/lib/new.txt", "new\n");
+	writeFile(root, "src/server/x.txt", "x\n");
+	const named = { ...HANDOFF_T1, changed_files: ["src/lib/new.txt", "src/server/x.txt", SPEC_TASKS_MD] };
+	const refused = run(root, ["accept", runId, "T1", handoff(root, "t1.json", named)]);
+	assert.equal(refused.code, 1, refused.stdout + refused.stderr);
+	assert.ok(
+		refused.json().findings.includes("change outside the allowed_paths of T1: src/server/x.txt"),
+		refused.json().findings.join(" | "),
+	);
+});
+
+const retargetT1 = (text) => text.replace("Implement the library (`backend`)", "Implement the library (`frontend`)");
+
+test("R1.6 (0018): accept compares the handoff's agent with the approved owner, not the one in tasks.md", async (t) => {
+	for (const [agent, expectFinding] of [["backend", false], ["frontend", true]]) {
+		const { root, runId } = await startedPlan(t);
+		editTasksMd(root, retargetT1);
+		writeFile(root, "src/lib/new.txt", "new\n");
+		const named = { ...HANDOFF_T1, agent, changed_files: ["src/lib/new.txt", SPEC_TASKS_MD] };
+		const result = run(root, ["accept", runId, "T1", handoff(root, "t1.json", named)]);
+		const findings = result.json().findings ?? [];
+		assert.equal(
+			findings.some((finding) => /differs from the owner/.test(finding)),
+			expectFinding,
+			`${agent}: ${findings.join(" | ")}`,
+		);
+		if (expectFinding) assert.ok(findings.includes('handoff.agent "frontend" differs from the owner "backend"'), findings.join(" | "));
+	}
+});
+
+test("R1.6 (0018): fail routes the defect to the approved owner, not the one in tasks.md", async (t) => {
+	const { root, runId } = await startedPlan(t);
+	editTasksMd(root, retargetT1);
+	const failed = run(root, ["fail", runId, "T1", "--category", "other", "--repro", "flaky"]);
+	assert.equal(failed.code, 0, failed.stdout + failed.stderr);
+	assert.equal(failed.json().routing.owner, "backend");
+});
+
+test("R2.1, R2.2 (0018): a run with no approved-plan.json reads its plan.json when that hashes to the approval", async (t) => {
+	const { root, runId } = await startedPlan(t, leadDocsTasks());
+	rmSync(approvedPlanFile(root, runId));
+	editTasksMd(root, widenWithB);
+	writeFile(root, "docs/b.md", "b\n");
+	const refused = run(root, ["accept", runId, "T1", handoff(root, "t1.json", HANDOFF_DOCS(["docs/b.md", SPEC_TASKS_MD]))]);
+	assert.equal(refused.code, 1, refused.stdout + refused.stderr);
+	assert.ok(
+		refused.json().findings.includes("change outside the allowed_paths of T1: docs/b.md"),
+		refused.json().findings.join(" | "),
+	);
+});
+
+test("R2.3, R2.4 (0018): an altered approved-plan.json refuses accept, verify and fail with `approved plan`, with no fallback to plan.json or tasks.md", async (t) => {
+	const tampers = {
+		"another node_digest": (path) =>
+			editJson(path, (plan) => {
+				for (const node of plan.nodes) node.node_digest = "0".repeat(64);
+			}),
+		"not JSON": (path) => writeFileSync(path, "not json\n"),
+	};
+	for (const [label, tamper] of Object.entries(tampers)) {
+		const { root, runId } = await startedPlan(t, leadDocsTasks());
+		tamper(approvedPlanFile(root, runId));
+		assert.equal(existsSync(join(runDir(root, runId), "plan.json")), true);
+		writeFile(root, "docs/a.md", "a\n");
+		const attempts = {
+			accept: ["accept", runId, "T1", handoff(root, "t1.json", HANDOFF_DOCS(["docs/a.md"]))],
+			verify: ["verify", runId, "T1"],
+			fail: ["fail", runId, "T1", "--category", "other", "--repro", "x"],
+		};
+		for (const [command, argv] of Object.entries(attempts)) {
+			const result = run(root, argv);
+			assert.notEqual(result.code, 0, `${label}, ${command}: ${output(result)}`);
+			assert.match(output(result), /approved plan/, `${label}, ${command}`);
+		}
+		assert.equal(readJson(join(runDir(root, runId), "tasks/T1.json")).state, "running", label);
+	}
+});
+
+test("R2.5 (0018): a task added to tasks.md after the approval is refused by accept, verify and fail with `not in the approved plan`", async (t) => {
+	const { root, runId } = await startedPlan(t, leadDocsTasks());
+	editTasksMd(root, (text) => `${text}
+- [ ] **T4** Added later (\`lead\`) → R1.2
+
+  Body of task T4.
+
+  \`\`\`yaml task-meta
+  id: T4
+  depends_on: []
+  allowed_paths:
+    - docs/c.md
+  verification:
+    - node tools/check.mjs
+  \`\`\`
+`);
+	const attempts = {
+		verify: ["verify", runId, "T4"],
+		accept: ["accept", runId, "T4", handoff(root, "t4.json", { ...HANDOFF_DOCS([]), task: "T4" })],
+		fail: ["fail", runId, "T4", "--category", "other", "--repro", "x"],
+	};
+	for (const [command, argv] of Object.entries(attempts)) {
+		const result = run(root, argv);
+		assert.notEqual(result.code, 0, `${command}: ${output(result)}`);
+		assert.match(output(result), /not in the approved plan/, command);
+	}
 });
