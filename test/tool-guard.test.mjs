@@ -12,6 +12,9 @@ import { fileURLToPath } from "node:url";
 import { resolveCommonDir } from "../lib/approval-registry.mjs";
 import { ARIA_VALUE_OPTIONS, actorOf, decide, decideStop } from "../hooks/tool-guard.mjs";
 import { SPEC, workspace, writeFile } from "./helpers/workspace.mjs";
+import { mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { createWorkspace, git } from "./helpers/workspace.mjs";
 
 const HOOK = fileURLToPath(new URL("../hooks/tool-guard.mjs", import.meta.url));
 const RUN = "20261127T120000Z-abcdef";
@@ -717,4 +720,156 @@ test("R4.6 (0016): a running lead task that loses its verification grants nothin
 	const root = workspace(t);
 	startLeadTask(root, [".github/**"], { verification: false });
 	check(root, [["no verification", write(".github/workflows/ci.yml"), true]]);
+});
+
+// --- Spec 0017: the guard folds case before it compares paths ----------------------
+
+// Each case: [name, payload, pattern the denial reason must match].
+function checkReasons(root, cases) {
+	for (const [name, payload, pattern] of cases) {
+		const reason = reasonOf(root, payload);
+		assert.ok(reason !== null, `${name}: allowed, expected a denial`);
+		assert.match(reason, pattern, name);
+	}
+}
+
+const SENSITIVE = /is in the run's sensitive set/;
+const GIT_REASON = /`\.git` and the approval registry are not written by a tool/;
+
+test("R1.1, R1.2 (0017): a writer in its territory is denied the case variants of the sensitive set, naming the path", (t) => {
+	const root = workspace(t);
+	startTask(root);
+	const variants = [
+		"src/lib/KEY.PEM",
+		"src/lib/x.Pem",
+		"src/lib/.ENV",
+		"src/lib/.Dev.Vars",
+		"src/lib/.Env.local",
+		// U+212A (Kelvin) folds to "k": the fold, not an ASCII-only comparison.
+		"src/lib/Key.pem",
+		// The root-anchored members, written in another case.
+		".ARIA/runs/x/manifest.json",
+		".Aria/Runs/x/events.jsonl",
+		".Claude/Settings.Local.json",
+		".CLAUDE/ſettings.local.json",
+		"Node_Modules/x/index.js",
+	];
+	for (const path of variants) {
+		for (const tool_name of ["Write", "Edit"]) {
+			const payload = { ...backend, tool_name, tool_input: { file_path: path } };
+			checkReasons(root, [[`${tool_name} ${path}`, payload, SENSITIVE]]);
+			assert.ok(reasonOf(root, payload).includes(path), `the denial of ${path} names it`);
+		}
+	}
+	checkReasons(root, [
+		["NotebookEdit of a key", { ...backend, tool_name: "NotebookEdit", tool_input: { notebook_path: "src/lib/KEY.PEM" } }, SENSITIVE],
+		// R1.2: the same reason as the lower-case `.git`.
+		["a .GIT component", write("src/lib/.GIT/hooks/x", backend), GIT_REASON],
+		["a .Git component", write("src/lib/.Git/config", backend), GIT_REASON],
+		["the lower-case .git, for comparison", write("src/lib/.git/config", backend), GIT_REASON],
+		[".GIT at the root", write(".GIT/hooks/x", backend), GIT_REASON],
+	]);
+});
+
+test("R1.1, R1.2 (0017): the main session of a lead task is denied a case variant of a key, and a .GIT component", (t) => {
+	const root = workspace(t);
+	startLeadTask(root, ["certs/**", "docs/**"]);
+	check(root, [
+		["lead writes an allowed file", write("certs/readme.txt"), false],
+		["lead writes the lower-case key", write("certs/key.pem"), true],
+		["lead writes KEY.PEM", write("certs/KEY.PEM"), true],
+		["lead edits KEY.PEM", { tool_name: "Edit", tool_input: { file_path: "certs/KEY.PEM" } }, true],
+		["lead writes a .ENV", write("docs/.ENV"), true],
+		["lead writes a .GIT component", write("docs/.GIT/hooks/x"), true],
+	]);
+	checkReasons(root, [
+		["KEY.PEM", write("certs/KEY.PEM"), SENSITIVE],
+		["x.Pem", write("certs/x.Pem"), SENSITIVE],
+		["docs/.ENV", write("docs/.ENV"), SENSITIVE],
+		["docs/.GIT", write("docs/.GIT/hooks/x"), GIT_REASON],
+	]);
+});
+
+test("R1.3 (0017): .claude/settings.json in another case is outside the territory, with the same reason", (t) => {
+	const root = workspace(t);
+	startTask(root);
+	const reason = /\.claude\/settings\.json is outside the running task's territory$/;
+	checkReasons(root, [
+		["lower case, for comparison", write(".claude/settings.json", backend), reason],
+		[".Claude/Settings.json", write(".Claude/Settings.json", backend), reason],
+		[".CLAUDE/SETTINGS.JSON", write(".CLAUDE/SETTINGS.JSON", backend), reason],
+	]);
+});
+
+test("R1.4 (0017): mkdir of a directory whose folded path is sensitive is denied as its lower-case spelling is", (t) => {
+	const root = workspace(t);
+	startTask(root);
+	check(root, [
+		["mkdir .env, for comparison", bash("mkdir -p src/lib/.env", backend), true],
+		["mkdir .ENV", bash("mkdir -p src/lib/.ENV", backend), true],
+		["mkdir .Dev.Vars", bash("mkdir src/lib/.Dev.Vars", backend), true],
+		["mkdir a .Pem directory", bash("mkdir -p src/lib/Key.Pem", backend), true],
+		["mkdir .GIT", bash("mkdir -p src/lib/.GIT", backend), true],
+		["mkdir Node_Modules", bash("mkdir -p Node_Modules/x", backend), true],
+		["mkdir an ordinary directory", bash("mkdir -p src/lib/new", backend), false],
+	]);
+	checkReasons(root, [["mkdir .ENV names the sensitive set", bash("mkdir -p src/lib/.ENV", backend), SENSITIVE]]);
+});
+
+test("R1.5 (0017): a subagent never writes run state in any case, with no task running", (t) => {
+	const root = workspace(t);
+	check(root, [
+		["lower case, Write", write(".aria/runs/x/manifest.json", backend), true],
+		["upper case, Write", write(".ARIA/runs/x/manifest.json", backend), true],
+		["mixed case, Write", write(".Aria/Runs/x/tasks/T1.json", security), true],
+		["upper case, Edit", { ...backend, tool_name: "Edit", tool_input: { file_path: ".ARIA/runs/x/manifest.json" } }, true],
+		["lower case, Bash", bash("echo x > .aria/runs/x/events.jsonl", backend), true],
+		["upper case, Bash", bash("echo x > .ARIA/runs/x/events.jsonl", backend), true],
+		["upper case, tee", bash("echo x | tee .ARIA/runs/x/manifest.json", backend), true],
+		["a handoff, lower case", write(".aria/handoffs/T1-backend.json", backend), false],
+		["a handoff, upper case: the exception folds too", write(".ARIA/HANDOFFS/T1-backend.json", backend), false],
+		["a handoff by Bash, upper case", bash("echo x > .ARIA/Handoffs/T1-backend.json", backend), false],
+	]);
+});
+
+test("R1.6 (0017): a path that is sensitive in no case is decided as before", (t) => {
+	const root = workspace(t);
+	startLeadTask(root, ["certs/**", "docs/**"]);
+	check(root, [
+		["docs/ENV.md", write("docs/ENV.md"), false],
+		["a name that only folds near .env", write("docs/ENVIRONMENT.md"), false],
+		["a path with U+017F that folds to .ens", write("docs/.ENſ"), false],
+		["a key-like name without .pem", write("certs/KEY.PEMX"), false],
+		["worker code stays outside the lead's territory", write("src/lib/a.mjs"), true],
+	]);
+	const other = workspace(t);
+	startTask(other);
+	check(other, [
+		["worker code in territory", write("src/lib/Lib.mjs", backend), false],
+		["a directory in territory", bash("mkdir -p src/lib/Sub", backend), false],
+	]);
+});
+
+test("R1.7 (0017): the registry and the worktree pointers are denied in another case, with no .git in the common dir", (t) => {
+	const base = realpathSync(mkdtempSync(join(tmpdir(), "aria-guard-")));
+	t.after(() => rmSync(base, { recursive: true, force: true }));
+	const work = join(base, "work");
+	// A bare repository `<base>/proj.git` and a worktree of it: the common dir
+	// has no `.git` component.
+	const source = createWorkspace();
+	t.after(() => rmSync(source, { recursive: true, force: true }));
+	git(base, ["clone", "-q", "--bare", source, "proj.git"]);
+	git(join(base, "proj.git"), ["worktree", "add", "-q", work, "main"]);
+	assert.equal(resolveCommonDir(work), join(base, "proj.git"), "the fixture's common dir has no .git component");
+	const registry = /shared approval registry/;
+	const pointer = /git worktree pointers are not written by a tool/;
+	checkReasons(work, [
+		["registry, on-disk spelling", write(join(base, "proj.git/aria/x")), registry],
+		["registry, another case", write(join(base, "PROJ.git/aria/x")), registry],
+		["registry, another case below", write(join(base, "proj.git/ARIA/consumed/x.json")), registry],
+		["registry edited by a subagent", { ...backend, tool_name: "Edit", tool_input: { file_path: join(base, "PROJ.git/Aria/x") } }, registry],
+		["pointer, on-disk spelling", write(join(base, "proj.git/worktrees/wt/gitdir")), pointer],
+		["gitdir pointer, another case", write(join(base, "proj.git/WORKTREES/wt/GITDIR")), pointer],
+		["commondir pointer, another case", write(join(base, "PROJ.git/Worktrees/wt/CommonDir")), pointer],
+	]);
 });

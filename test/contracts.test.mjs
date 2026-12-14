@@ -208,3 +208,32 @@ test("R5.3 (0016): the spec skill sends a lead governance path to security befor
 	assert.match(section, /`AGENTS\.md`/);
 	assert.match(section, /every later agent task depends on that `lead` task/);
 });
+
+// --- Spec 0017: what the orchestrate skill shows when it presents the plan -----------
+
+// Step 4 of the orchestrate skill, whitespace collapsed.
+function orchestrateStep4() {
+	const source = readFileSync(join(PLUGIN_ROOT, "skills", "orchestrate", "SKILL.md"), "utf8");
+	const start = source.indexOf("### 4. Plan and approval");
+	assert.ok(start >= 0, "the orchestrate skill has a step 4");
+	const end = source.indexOf("\n### ", start + 1);
+	return source.slice(start, end < 0 ? undefined : end).replace(/\s+/g, " ");
+}
+
+test("R3.4 (0017): step 4 says the Lead lists each task's verification, read from the plan itself, before the approval question", () => {
+	const step = orchestrateStep4();
+	assert.match(step, /verification commands/);
+	assert.match(step, /next to (its|each task's|the) owner/);
+	assert.match(step, /before (it asks )?the approval question/);
+	assert.match(step, /`aria run plan <run-id> --json`/);
+	assert.match(step, /`plan\.json`/);
+	assert.match(step, /not from the workflow['’]s (relayed )?`plan\.tasks`/);
+});
+
+test("R3.3, R3.4 (0017): step 4 sends a plan with a lead task to the security pre-review, owners read case-folded", () => {
+	const step = orchestrateStep4();
+	assert.match(step, /fold[^.]*`lead`/);
+	assert.match(step, /no `security` pre-review/);
+	assert.match(step, /requests one before the approval question/);
+	assert.match(step, /a plan with a `lead` task always gets the `security` pre-review/);
+});

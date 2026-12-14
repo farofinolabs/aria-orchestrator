@@ -3,12 +3,14 @@
 
 import assert from "node:assert/strict";
 import { mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { REQUIRED_WORKFLOWS, workflowProblems } from "../lib/workflow-check.mjs";
 import { aria } from "./helpers/run-cli.mjs";
 import { workspace, writeFile } from "./helpers/workspace.mjs";
+import { runWorkflow } from "./helpers/workflow-runtime.mjs";
 
 const PLUGIN_ROOT = join(import.meta.dirname, "..");
 
@@ -114,4 +116,90 @@ test("every agent() names its model, directly or through a plugin agent", () => 
 	assert.match(workflowProblems("demo", call("{ schema: {} }")).join(), /agent\(\) at line 8 names no model/);
 	assert.match(workflowProblems("demo", call('{ agentType: "Explore" }')).join(), /agent\(\) at line 8 uses the built-in "Explore" without a model/);
 	assert.match(workflowProblems("demo", GOOD.replace('agent("Read the spec", { schema: { type: "object" }, model: "sonnet", effort: "low" })', 'agent("Read the spec")')).join(), /agent\(\) at line 8 names no model/);
+});
+
+// --- Spec 0017: what the plan workflow shows and when it asks for security ----------
+
+const PLAN_RUN = "20261214T000000Z-abcdef";
+
+// Runs aria-plan against simulated agents. The impact agent runs the real
+// `aria classify` in a fixture project; the graph agent reports `tasks`.
+async function planWith(t, tasks) {
+	const root = workspace(t);
+	const agentImpl = (prompt, { label = "", agentType }) => {
+		if (agentType === "Explore") return { status: "pass", divergences: [], high_impact: false };
+		if (label.startsWith("graph:")) {
+			return {
+				graph_ok: true,
+				graph_output: "ok",
+				run_id: PLAN_RUN,
+				state: "awaiting_approval",
+				plan_digest: "0123456789ab".repeat(5).slice(0, 64),
+				approval_prefix: "0123456789ab",
+				approval_question: {},
+				tasks,
+			};
+		}
+		if (label.startsWith("impact:")) {
+			const files = JSON.parse(prompt.match(/printf '%s' '(\[.*\])'/)[1]);
+			const list = join(root, "classify-files.json");
+			writeFileSync(list, JSON.stringify(files));
+			return aria(["classify", "--files", list, "--json"], { cwd: root }).json();
+		}
+		if (label.startsWith("security:")) return { findings: [], blocks_dispatch: false };
+		throw new Error(`unexpected agent call ${label}`);
+	};
+	return runWorkflow("aria-plan", { spec: "0001-fixture" }, agentImpl);
+}
+
+const planTask = (id, owner, allowed_paths) => ({
+	id,
+	owner,
+	depends_on: [],
+	allowed_paths,
+	verification: ["node tools/check.mjs"],
+});
+const ranSecurity = (planned) => planned.calls.some((call) => call.label?.startsWith("security:"));
+
+test("R2.6, R3.3 (0017): a lead task on .GitHub/workflows makes the plan high impact and runs the security step", async (t) => {
+	const planned = await planWith(t, [planTask("T1", "lead", [".GitHub/workflows/x.yml"])]);
+	assert.equal(planned.result.high_impact, true, JSON.stringify(planned.result));
+	assert.equal(ranSecurity(planned), true);
+	assert.ok(planned.phases.includes("Security"));
+	// R2.6: the path goes to the classifier as written, and the classifier requires security.
+	const impact = planned.calls.find((call) => call.label?.startsWith("impact:"));
+	assert.ok(impact.prompt.includes('".GitHub/workflows/x.yml"'), impact.prompt);
+	assert.deepEqual(planned.result.classifier?.required, ["security"]);
+});
+
+test("R2.6 (0017): a non-lead task on a case variant of a governance path is high impact through the classifier alone", async (t) => {
+	const planned = await planWith(t, [planTask("T1", "backend", [".GitHub/workflows/x.yml"])]);
+	assert.deepEqual(planned.result.classifier?.required, ["security"]);
+	assert.equal(planned.result.high_impact, true);
+	assert.equal(ranSecurity(planned), true);
+});
+
+test("R3.3 (0017): a plan with a lead task is always high impact, in any case of the owner", async (t) => {
+	for (const owner of ["lead", "Lead", "LEAD"]) {
+		const planned = await planWith(t, [planTask("T1", "backend", ["src/lib/a.mjs"]), planTask("T2", owner, ["docs/x.md"])]);
+		assert.equal(planned.result.high_impact, true, owner);
+		assert.equal(ranSecurity(planned), true, owner);
+		assert.equal(planned.result.security_missing, false, owner);
+	}
+});
+
+test("R3.3 (0017): an agents-only plan on a documentation path stays low impact", async (t) => {
+	const planned = await planWith(t, [planTask("T1", "backend", ["docs/x.md"]), planTask("T2", "frontend", ["docs/y.md"])]);
+	assert.equal(planned.result.high_impact, false, JSON.stringify(planned.result));
+	assert.equal(ranSecurity(planned), false);
+	assert.deepEqual(planned.phases, ["Reality check", "Graph"]);
+});
+
+test("R3.2 (0017): the plan workflow asks for each task's verification and returns it", async (t) => {
+	const tasks = [planTask("T1", "backend", ["docs/x.md"])];
+	const planned = await planWith(t, tasks);
+	const graph = planned.calls.find((call) => call.label?.startsWith("graph:"));
+	assert.deepEqual(graph.schema.properties.tasks.items.properties.verification, { type: "array", items: { type: "string" } });
+	assert.match(graph.prompt, /tasks \([^)]*verification[^)]*\)/);
+	assert.deepEqual(planned.result.plan.tasks[0].verification, ["node tools/check.mjs"]);
 });
