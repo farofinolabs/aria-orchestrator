@@ -727,3 +727,90 @@ for (const [name, tasks] of Object.entries(REFUSED_LEAD_TASKS)) {
 		assert.equal(existsSync(join(root, ".aria", "runs")) ? readdirSync(join(root, ".aria", "runs")).length : 0, 0);
 	});
 }
+
+// --- Spec 0018: approvedRunPlan reads the plan the owner approved --------------------
+
+// Loaded on demand so that the tests of the other specs in this file still run
+// while the function does not exist.
+async function approvedRunPlanOf() {
+	const { approvedRunPlan } = await import("../lib/run-state.mjs");
+	assert.equal(typeof approvedRunPlan, "function", "lib/run-state.mjs exports approvedRunPlan");
+	return approvedRunPlan;
+}
+
+const readPlanFile = (root, runId, name) => JSON.parse(readFileSync(join(runPath(root, runId), name), "utf8"));
+
+test("R2.1 (0018): approvedRunPlan returns the plan in approved-plan.json, whatever tasks.md says now", async (t) => {
+	const approvedRunPlan = await approvedRunPlanOf();
+	const root = workspace(t);
+	const manifest = await approvedRun(root);
+	const plan = approvedRunPlan(root, manifest);
+	assert.deepEqual(plan, readPlanFile(root, manifest.run_id, "approved-plan.json"));
+	assert.equal(planDigest(plan), manifest.approval.digest);
+	// tasks.md is never read: editing it changes nothing.
+	const path = join(root, "specs", SPEC, "tasks.md");
+	writeFileSync(path, readFileSync(path, "utf8").replace("Body of task T2.", "Another T2."));
+	assert.deepEqual(approvedRunPlan(root, manifest), plan);
+});
+
+test("R2.1 (0018): approvedRunPlan keeps the approved plan after run plan presents another one", async (t) => {
+	const approvedRunPlan = await approvedRunPlanOf();
+	const root = workspace(t);
+	const manifest = await approvedRun(root);
+	const before = approvedRunPlan(root, manifest);
+	replanWithAnotherBody(root, manifest.run_id, "A different T2.");
+	assert.deepEqual(approvedRunPlan(root, manifest), before);
+});
+
+test("R2.2 (0018): with no approved-plan.json, approvedRunPlan returns plan.json when it hashes to the approval", async (t) => {
+	const approvedRunPlan = await approvedRunPlanOf();
+	const root = workspace(t);
+	const manifest = await approvedRun(root);
+	rmSync(approvedPlanPath(root, manifest.run_id));
+	const plan = approvedRunPlan(root, manifest);
+	assert.deepEqual(plan, readPlanFile(root, manifest.run_id, "plan.json"));
+	assert.equal(planDigest(plan), manifest.approval.digest);
+});
+
+test("R2.2 (0018): with no approved-plan.json, approvedRunPlan returns null when plan.json does not hash to the approval", async (t) => {
+	const approvedRunPlan = await approvedRunPlanOf();
+	const root = workspace(t);
+	const manifest = await approvedRun(root);
+	replanWithAnotherBody(root, manifest.run_id, "A different T2.");
+	rmSync(approvedPlanPath(root, manifest.run_id));
+	assert.equal(approvedRunPlan(root, manifest), null);
+});
+
+test("R2.4 (0018): an approved-plan.json that does not hash gives null, even when plan.json does", async (t) => {
+	const approvedRunPlan = await approvedRunPlanOf();
+	const root = workspace(t);
+	const manifest = await approvedRun(root);
+	const plan = readPlanFile(root, manifest.run_id, "approved-plan.json");
+	assert.equal(planDigest(readPlanFile(root, manifest.run_id, "plan.json")), manifest.approval.digest);
+	for (const node of plan.nodes) node.node_digest = "0".repeat(64);
+	writeFileSync(approvedPlanPath(root, manifest.run_id), `${JSON.stringify(plan)}\n`);
+	assert.equal(approvedRunPlan(root, manifest), null);
+});
+
+test("R2.3 (0018): approvedRunPlan returns null for a run with no approval, a non-JSON file and a plan naming another spec", async (t) => {
+	const approvedRunPlan = await approvedRunPlanOf();
+	const root = workspace(t);
+	const manifest = await approvedRun(root);
+	assert.notEqual(approvedRunPlan(root, manifest), null, "control: the approved run has a plan");
+	const { approval, ...withoutApproval } = manifest;
+	assert.equal(approvedRunPlan(root, withoutApproval), null, "no recorded approval");
+	assert.equal(approvedRunPlan(root, { ...manifest, spec: "0002-other" }), null, "a plan naming another spec");
+	writeFileSync(approvedPlanPath(root, manifest.run_id), "not json\n");
+	assert.equal(approvedRunPlan(root, manifest), null, "not JSON");
+	writeFileSync(approvedPlanPath(root, manifest.run_id), "");
+	assert.equal(approvedRunPlan(root, manifest), null, "empty file");
+});
+
+test("R2.3 (0018): approvedRunPlan never throws and never falls back to tasks.md when the run directory is gone", async (t) => {
+	const approvedRunPlan = await approvedRunPlanOf();
+	const root = workspace(t);
+	const manifest = await approvedRun(root);
+	rmSync(approvedPlanPath(root, manifest.run_id));
+	rmSync(join(runPath(root, manifest.run_id), "plan.json"));
+	assert.equal(approvedRunPlan(root, manifest), null);
+});
