@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.2.11 — 2026-12-14
+
+Ships spec 0017.
+
 ### Fixed
 
 - The tool guard refuses case variants of sensitive paths and `.git` paths, so

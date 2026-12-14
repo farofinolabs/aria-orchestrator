@@ -1,11 +1,11 @@
 # Tasks: case-insensitive path checks and lead-plan visibility
 
 **Spec ID:** 0017
-**Status:** Draft
+**Status:** Implemented (R1.1 to R6.3, v0.2.11); the R1.1 end-to-end check on APFS is pending until the 0.2.11 plugin is installed
 
 ## Tasks
 
-- [ ] **T1** Write the failing tests (`test`) → R1.1, R1.2, R1.3, R1.4, R1.5, R1.6, R1.7, R2.1, R2.2, R2.3, R2.4, R2.5, R2.6, R3.1, R3.2, R3.3, R3.4, R3.5, R4.1, R4.2, R6.3
+- [x] **T1** Write the failing tests (`test`) → R1.1, R1.2, R1.3, R1.4, R1.5, R1.6, R1.7, R2.1, R2.2, R2.3, R2.4, R2.5, R2.6, R3.1, R3.2, R3.3, R3.4, R3.5, R4.1, R4.2, R6.3
 
   Write the tests in the files listed in `design.md` §5, with the R1
   cases listed there. Fixture configs and specs are built at run time
@@ -74,7 +74,7 @@
     - node --check test/config-schema.test.mjs
   ```
 
-- [ ] **T2** Fold paths in the guard, impact, config and schema; show verification in the plan (`engine`) → R1.1, R1.2, R1.3, R1.4, R1.5, R1.6, R1.7, R2.1, R2.2, R2.3, R2.4, R2.5, R2.6, R3.1, R3.2, R3.3, R3.5, R4.1, R4.2
+- [x] **T2** Fold paths in the guard, impact, config and schema; show verification in the plan (`engine`) → R1.1, R1.2, R1.3, R1.4, R1.5, R1.6, R1.7, R2.1, R2.2, R2.3, R2.4, R2.5, R2.6, R3.1, R3.2, R3.3, R3.5, R4.1, R4.2
 
   Follow `design.md` §1: `foldCase` in `lib/execution-graph.mjs`; the
   guard's sensitive, `.git`, registry and `settings.json` checks,
@@ -105,7 +105,7 @@
     - npm test
   ```
 
-- [ ] **T3** Orchestrate skill: show the verification when presenting the plan (`content`) → R3.4
+- [x] **T3** Orchestrate skill: show the verification when presenting the plan (`content`) → R3.4
 
   In `skills/orchestrate/SKILL.md` step 4, add one sentence: when the
   Lead presents the plan, it lists each task's verification commands
@@ -127,7 +127,7 @@
     - node bin/aria.mjs validate contracts
   ```
 
-- [ ] **T4** Escape the printable-ASCII test strings of spec 0016 (`test`) → R5.1
+- [x] **T4** Escape the printable-ASCII test strings of spec 0016 (`test`) → R5.1
 
   In the spec 0016 printable-ASCII block of `test/validate.test.mjs`, rewrite each
   non-ASCII character of `NON_ASCII_PATHS` as its `\u` escape
@@ -149,7 +149,7 @@
     - node --test test/validate.test.mjs
   ```
 
-- [ ] **T5** Close-out: rerun the suite and write the CHANGELOG (`content`) → R5.1
+- [x] **T5** Close-out: rerun the suite and write the CHANGELOG (`content`) → R5.1
 
   Run `npm test` and `node bin/aria.mjs validate contracts`, and report
   the counts in the handoff; the Lead records them in this file's Done
@@ -218,16 +218,50 @@
   plugin, the Lead runs a `lead` task on `certs/**` in a scratch repo
   on APFS and checks that a Write to `certs/KEY.PEM` is denied.
 
+## Owner decisions during the run
+
+- T2 attempt 1 failed T1's `NotebookEdit of a key` test: the blanket
+  NotebookEdit denial fired before the sensitive-set check, so the
+  reason did not name the path (R1.1). The owner chose to fix the guard:
+  a NotebookEdit whose folded path is sensitive is denied with the
+  sensitive-set reason before the blanket denial. That line is outside
+  the T2 Lead check's list; `security` reviewed it (SEC-0017-F3: it only
+  denies).
+
+## Accepted risks (final review, run 20261214T001952Z-a70c10)
+
+- SEC-0017-F1 / T2-L2 (Low): the `handoffs` exception of `RUN_STATE` is
+  tested folded, so with no task running a subagent may write
+  `.aria/HANDOFFS/x` or `.aria/handoff\u017F/x`. On a case-insensitive disk
+  that is the handoffs directory; on a case-sensitive one nothing reads
+  it. During a task the territory check still refuses it.
+- SEC-0017-F2 / T2-L1 (Low): the guard folds the `.claude/settings.json`
+  territory lookup, while the controller's planned-edit tolerance
+  (`lib/run-controller.mjs`) compares it exactly. Reachable only through
+  a governance-reviewed config; it fails closed (the approval is voided).
+- T2-L3 (Low): `toUpperCase().toLowerCase()` folds Greek sigma by
+  position, so a future non-ASCII impact rule next to `*` could miss a
+  file. No rule has a non-ASCII character today.
+- SEC-0017-R2 / F4 (Low): the `lead` high-impact term reads the
+  controller's relayed `plan.tasks`; the orchestrate skill's step 4 check
+  is the backstop.
+- Config review L1 (Low): `site/src/styles.css` and content Markdown are
+  inlined as raw markup; they stay recommended.
+- Out of scope, follow-ups proposed: NTFS/Win32 aliases (SEC-0017-D5),
+  `assets/brand/**` and the root `.nvmrc` matching no rule (config
+  review L2), the four Low items above.
+
 ## Done criteria
 
-- [ ] `npm test` green.
-- [ ] Every R#.# verified by `npm test`, or by the manual check above.
-- [ ] `security` reviewed the plan before dispatch and the change
+- [x] `npm test` green (729 of 729; `validate contracts` 24 files, 0
+  findings).
+- [ ] Every R#.# verified by `npm test`, or by the manual check above. Open: every R#.# passes `npm test`; the R1.1 manual end-to-end check on APFS waits for the 0.2.11 release.
+- [x] `security` reviewed the plan before dispatch and the change
   before done (`hooks/**`, `lib/**`, `workflows/**`, `schema/**`,
-  `skills/**`).
-- [ ] After `aria run close`: `aria usage` table in the pull request,
+  `skills/**`); nothing Critical or High at close.
+- [x] After `aria run close`: `aria usage` table in the pull request,
   version bumped and CHANGELOG section moved (`CLAUDE.md`), `Status:`
   updated in the three files.
-- [ ] The pull request says `Fixes #100`, `Fixes #101`, `Fixes #103`,
-  `Fixes #104`.
-- [ ] The draft pull request marked ready for review.
+- [x] The pull request says `Fixes #100`, `Fixes #101`, `Fixes #103`,
+  `Fixes #104` (they close on merge).
+- [x] The draft pull request marked ready for review.

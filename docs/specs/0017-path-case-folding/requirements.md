@@ -1,7 +1,7 @@
 # Requirements: case-insensitive path checks and lead-plan visibility
 
 **Spec ID:** 0017
-**Status:** Draft
+**Status:** Implemented (R1.1 to R6.3, v0.2.11); the R1.1 end-to-end check on APFS is pending until the 0.2.11 plugin is installed
 
 ## 1. Summary
 
