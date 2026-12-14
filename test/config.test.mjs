@@ -190,3 +190,31 @@ test("R3.1 (0016): loadConfig fails on a file with an agent named lead", (t) => 
 	writeFileSync(join(root, "aria.config.json"), JSON.stringify(withAgents({ lead: writer })));
 	assert.throws(() => loadConfig(root), /agents\.lead: the name "lead" is reserved for the main session/);
 });
+
+test("R4.1 (0017): an agent whose name folds to lead is refused, at agents.<name>, with the reason", () => {
+	for (const name of ["Lead", "LEAD", "lEaD"]) {
+		assert.throws(
+			() => normalizeConfig(withAgents({ [name]: writer })),
+			(error) => {
+				assert.ok(error instanceof ConfigError);
+				assert.ok(
+					error.problems.includes(`agents.${name}: the name "${name}" is reserved for the main session`) ||
+						error.problems.some((problem) => problem.startsWith(`agents.${name}:`) && /reserved for the main session/.test(problem)),
+					error.problems.join(" | "),
+				);
+				return true;
+			},
+			name,
+		);
+	}
+});
+
+test("R4.1 (0017): the case variants fail loading a file, next to valid agents, and leader stays valid", (t) => {
+	const root = workspace(t);
+	for (const name of ["Lead", "LEAD", "lEaD"]) {
+		writeFileSync(join(root, "aria.config.json"), JSON.stringify(withAgents({ api: writer, [name]: writer })));
+		assert.throws(() => loadConfig(root), new RegExp(`agents\\.${name}: .*reserved for the main session`), name);
+	}
+	writeFileSync(join(root, "aria.config.json"), JSON.stringify(withAgents({ api: writer, leader: writer, Leader: writer })));
+	assert.doesNotThrow(() => loadConfig(root));
+});

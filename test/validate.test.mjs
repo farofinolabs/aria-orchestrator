@@ -436,13 +436,13 @@ test("R2.8 (0016): near-miss globs and names stay accepted", (t) => {
 // Every non-ASCII character is a \u escape in the source (SEC-0016-S3).
 
 const NON_ASCII_PATHS = [
-	"aria.config.jſon",
-	"teſt/**",
-	"site/.dev.varſ",
-	"Keys/x", // Kelvin sign
-	"a b/x", // no-break space
-	"café/x",
-	"é/x", // combining accent
+	"aria.config.j\u017Fon",
+	"te\u017Ft/**",
+	"site/.dev.var\u017F",
+	"\u212Aeys/x", // Kelvin sign
+	"a\u00A0b/x", // no-break space
+	"caf\u00E9/x",
+	"e\u0301/x", // combining accent
 ];
 
 test("R2.10 (0016): a lead path outside printable ASCII is refused, naming the task and the path", (t) => {

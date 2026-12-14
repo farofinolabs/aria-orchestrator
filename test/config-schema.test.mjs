@@ -132,6 +132,11 @@ const INVALID = {
 	"an agent named lead": withKey({ agents: { lead: writer } }),
 	"a read-only agent named lead": withKey({ agents: { lead: auditor } }),
 	"lead next to valid agents": withKey({ agents: { api: writer, security: auditor, lead: writer } }),
+	// R4.2 (0017): the reservation holds in every case.
+	"an agent named Lead": withKey({ agents: { Lead: writer } }),
+	"an agent named LEAD": withKey({ agents: { LEAD: writer } }),
+	"an agent named lEaD": withKey({ agents: { lEaD: writer } }),
+	"a read-only agent named LEAD": withKey({ agents: { LEAD: auditor } }),
 };
 
 // R3.2 (0016): only the exact name is reserved.

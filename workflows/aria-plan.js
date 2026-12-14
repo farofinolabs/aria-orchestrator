@@ -88,6 +88,7 @@ const PLAN_SCHEMA = {
 					owner: { type: "string" },
 					depends_on: { type: "array", items: { type: "string" } },
 					allowed_paths: { type: "array", items: { type: "string" } },
+					verification: { type: "array", items: { type: "string" } },
 				},
 				required: ["id", "owner"],
 			},
@@ -150,7 +151,7 @@ const plan = await agent(
 1. aria validate graph ${spec} --json
 2. Only if (1) reported ok: aria run create ${spec} --json
 3. Only if (2) returned ok: aria run plan <run.run_id from step 2> --json
-Return graph_ok (true only when step 1 reported ok with no finding), the step 1 output as graph_output, and from step 3: run_id, state, plan_digest, approval_prefix, approval_question and tasks (id, owner, depends_on, allowed_paths). On any refusal, put the command's error text in "error".`,
+Return graph_ok (true only when step 1 reported ok with no finding), the step 1 output as graph_output, and from step 3: run_id, state, plan_digest, approval_prefix, approval_question and tasks (id, owner, depends_on, allowed_paths, verification). On any refusal, put the command's error text in "error".`,
 	{ label: `graph:${spec}`, phase: "Graph", agentType: CONTROLLER, schema: PLAN_SCHEMA },
 );
 
@@ -206,13 +207,16 @@ const classifierValid =
 if (concretePaths.size > 0 && !classifierValid) impactProblems.push("the classifier returned no valid result");
 const classifierMissing = impactProblems.length > 0;
 const highImpact =
-	reality.high_impact === true || (classifierValid && classifier.required.includes("security")) || classifierMissing;
+	reality.high_impact === true ||
+	(classifierValid && classifier.required.includes("security")) ||
+	classifierMissing ||
+	(Array.isArray(plan.tasks) && plan.tasks.some((task) => String(task?.owner).toLowerCase() === "lead"));
 
 let security = null;
 if (highImpact) {
 	phase("Security");
 	security = await agent(
-		`Pre-dispatch security review of the implementation PLAN of spec ${spec}, run ${plan.run_id} (read-only; you never edit). Read the spec and the plan ("aria run status ${plan.run_id} --json"). Focus on what the plan lets each owner write, the commands it relies on, state and evidence, and whether it touches the files that govern the orchestration. Return findings with severity, and whether any Critical or High finding blocks dispatch.`,
+		`Pre-dispatch security review of the implementation PLAN of spec ${spec}, run ${plan.run_id} (read-only; you never edit). Read the spec and the plan: the tasks, their paths and their verification commands are in "aria run plan ${plan.run_id} --json" (or the run's plan.json); the run state is in "aria run status ${plan.run_id} --json". Focus on what the plan lets each owner write, the commands it relies on, state and evidence, and whether it touches the files that govern the orchestration. Return findings with severity, and whether any Critical or High finding blocks dispatch.`,
 		{ label: `security:${spec}`, phase: "Security", agentType: SECURITY, schema: SECURITY_SCHEMA },
 	);
 }

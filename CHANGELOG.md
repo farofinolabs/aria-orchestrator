@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+## 0.2.11 — 2026-12-14
+
+Ships spec 0017.
+
+### Fixed
+
+- The tool guard refuses case variants of sensitive paths and `.git` paths, so
+  a broad `lead` glob cannot overwrite a protected file on a case-insensitive
+  disk (#100).
+- `site/**` now matches an impact rule (#101).
+- Governance and impact rules match paths regardless of case, so
+  `.GitHub/workflows/x.yml` gets the same review as `.github/workflows/x.yml`
+  (#103).
+- The plan the owner approves shows each task's verification commands (#104).
+
 ## 0.2.10 — 2026-12-13
 
 Ships spec 0016.

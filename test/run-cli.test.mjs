@@ -1549,3 +1549,49 @@ for (const path of ["aria.config.jſon", "teſt/**"]) {
 		assert.equal(existsSync(runs) ? readdirSync(runs).length : 0, 0);
 	});
 }
+
+// --- Spec 0017: the plan shows each task's verification; the digest does not move -----
+
+test("R3.1 (0017): run plan --json gives every task its verification, equal to the task-meta list", (t) => {
+	const root = workspace(t);
+	const plan = run(root, ["plan", create(root)]).json();
+	assert.ok(plan.tasks.length > 0);
+	for (const task of plan.tasks) {
+		assert.deepEqual(task.verification, ["node tools/check.mjs"], task.id);
+	}
+});
+
+test("R3.1 (0017): a task with several verification commands lists them in order", (t) => {
+	const tasks = `# Tasks
+
+**Spec ID:** 0001
+**Status:** Approved
+
+- [ ] **T1** Library (\`backend\`) → R1.1
+
+  Body.
+
+  \`\`\`yaml task-meta
+  id: T1
+  depends_on: []
+  allowed_paths:
+    - src/lib/**
+  verification:
+    - node tools/check.mjs
+    - node --check tools/check.mjs
+  \`\`\`
+`;
+	const root = workspace(t, { tasks });
+	const plan = run(root, ["plan", create(root)]).json();
+	assert.deepEqual(plan.tasks.map((task) => task.verification), [["node tools/check.mjs", "node --check tools/check.mjs"]]);
+});
+
+// R3.5: computed on `main` before spec 0017 changed anything, from the
+// fixture project's config and spec. It must not move.
+const AGENTS_ONLY_PLAN_DIGEST = "d3390b807db493568ca4d22abe0224a66e25a0a92ffed127da50d5921c73f149";
+
+test("R3.5 (0017): the plan digest of an agents-only fixture plan is the one computed before this spec", (t) => {
+	const root = workspace(t);
+	const plan = run(root, ["plan", create(root)]).json();
+	assert.equal(plan.plan_digest, AGENTS_ONLY_PLAN_DIGEST);
+});

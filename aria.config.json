@@ -75,6 +75,29 @@
       "match": [
         ".github/**"
       ]
+    },
+    {
+      "agent": "security",
+      "requirement": "required",
+      "rule": "site-build",
+      "match": [
+        "site/**",
+        "!site/content/*.md",
+        "!site/content/*.json",
+        "!site/public/*.png",
+        "!site/public/fonts/*.woff2",
+        "!site/public/fonts/*.txt",
+        "!site/src/locales/*.json",
+        "!site/src/styles.css"
+      ]
+    },
+    {
+      "agent": "security",
+      "requirement": "recommended",
+      "rule": "site",
+      "match": [
+        "site/**"
+      ]
     }
   ],
   "specs": {

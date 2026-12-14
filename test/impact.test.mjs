@@ -10,6 +10,10 @@ import {
 	isGovernancePath,
 } from "../lib/impact.mjs";
 import { git, workspace, writeFile } from "./helpers/workspace.mjs";
+import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { aria } from "./helpers/run-cli.mjs";
 
 const writer = { mode: "write", category: "impl", allowedPaths: ["src/**"], defaultVerification: [] };
 const auditor = { mode: "read-only", category: "audit", allowedPaths: [], defaultVerification: [] };
@@ -117,4 +121,122 @@ test("scope: an unknown ref fails loudly instead of returning no files", (t) => 
 		(error) => error instanceof ScopeError && /refusing to assume an empty change set/.test(error.message),
 	);
 	assert.throws(() => changedScope(root, { base: "main" }, loadConfig(root)), /both --base and --head/);
+});
+
+// --- Spec 0017: case-insensitive governance and impact matching ---------------------
+
+test("R2.1, R2.4 (0017): governance patterns match in any case, and cover the files that feed the tooling", () => {
+	for (const path of [
+		"CLAUDE.md",
+		"claude.md",
+		"Agents.md",
+		"Package.json",
+		".GitHub/workflows/release.yml",
+		".Claude/settings.json",
+		".CLAUDE/Agents/backend.md",
+		".GitHub/CODEOWNERS",
+		"ARIA.CONFIG.JSON",
+		// R2.4
+		".mcp.json",
+		".MCP.json",
+		".husky/pre-commit",
+		".Husky/pre-commit",
+		".gitignore",
+		"site/.gitignore",
+		"a/b/.GitIgnore",
+		".gitattributes",
+		"site/.gitattributes",
+		".npmrc",
+		".NPMRC",
+		".vscode/tasks.json",
+		".VSCode/Tasks.json",
+	]) {
+		assert.ok(isGovernancePath(path), path);
+	}
+	for (const path of [
+		"docs/claude.md",
+		"docs/CLAUDE.md",
+		"packages/a/package.json",
+		".vscode/settings.json",
+		".VSCode/Settings.json",
+		"site/.npmrc",
+		"src/.mcp.json",
+		"src/.husky/pre-commit",
+		"x.gitignore",
+		".gitignored",
+	]) {
+		assert.ok(!isGovernancePath(path), path);
+	}
+});
+
+test("R2.5 (0017): classify requires security for a governance file in another case, naming the file", () => {
+	for (const file of [".GitHub/workflows/x.yml", ".mcp.json", ".husky/pre-commit", "site/.gitignore", ".npmrc", ".vscode/tasks.json", "Agents.md"]) {
+		const result = classifyImpact([file, "src/x.ts"], config);
+		assert.deepEqual(result.required, ["security"], file);
+		assert.deepEqual(
+			result.reasons.filter((reason) => reason.rule === "governance"),
+			[{ agent: "security", rule: "governance", files: [file] }],
+			file,
+		);
+	}
+	assert.deepEqual(classifyImpact([".vscode/settings.json", "docs/claude.md"], config).required, []);
+});
+
+test("R2.2, R2.3 (0017): positive patterns match in any case; exclusions stay as written", () => {
+	const rule = ["src/**", "!src/api/**"];
+	assert.ok(fileMatchesRule("src/app/x", rule));
+	assert.ok(fileMatchesRule("SRC/app/x", rule), "the positive folds");
+	assert.ok(fileMatchesRule("Src/App/X.ts", rule));
+	// R2.3: `src/API/x` is not excluded by `!src/api/**`, so the rule matches it.
+	assert.ok(fileMatchesRule("src/API/x", rule), "the exclusion does not fold");
+	assert.ok(fileMatchesRule("SRC/API/x", rule));
+	assert.ok(!fileMatchesRule("src/api/x", rule), "the exclusion as written still excludes");
+	// A folded pattern with `*` and a character that only folds (U+212A).
+	assert.ok(fileMatchesRule("SRC/USERS/LIST.TS", ["src/*/list.ts"]));
+	assert.ok(fileMatchesRule("src/Key/x", ["src/key/**"]));
+	assert.ok(!fileMatchesRule("SRC/users/admin/list.ts", ["src/*/list.ts"]), "* still stays inside one directory");
+	assert.ok(!fileMatchesRule("SRC/app/x", ["!src/api/**"]), "exclusions alone still match nothing");
+});
+
+test("R2.2 (0017): classify applies a rule to a path in another case", () => {
+	const result = classifyImpact(["SRC/Auth/session.ts", "Src/App/page.tsx"], config);
+	assert.deepEqual(result.required, ["security"]);
+	assert.deepEqual(result.recommended, ["accessibility"]);
+	assert.deepEqual(result.reasons.map(({ agent, rule, files }) => [agent, rule, files]).sort(), [
+		["accessibility", "ui", ["Src/App/page.tsx"]],
+		["security", "auth", ["SRC/Auth/session.ts"]],
+	]);
+});
+
+// --- Spec 0017, R6.3: the repository's own site rules ---------------------------------
+
+const REPOSITORY = join(import.meta.dirname, "..");
+
+function classifyFiles(files) {
+	const dir = realpathSync(mkdtempSync(join(tmpdir(), "aria-classify-")));
+	try {
+		const list = join(dir, "files.json");
+		writeFileSync(list, JSON.stringify(files));
+		const result = aria(["classify", "--files", list, "--json"], { cwd: REPOSITORY });
+		assert.equal(result.code, 0, result.stdout + result.stderr);
+		return result.json();
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
+	}
+}
+
+test("R6.3 (0017): the repository's config requires security, rule site-build, for the site's code and tests", () => {
+	for (const file of ["site/scripts/build.mjs", "site/worker.mjs", "site/test/worker.test.mjs"]) {
+		const result = classifyFiles([file]);
+		assert.ok(result.required.includes("security"), `${file}: ${JSON.stringify(result)}`);
+		const reason = result.reasons.find((entry) => entry.rule === "site-build");
+		assert.deepEqual(reason, { agent: "security", rule: "site-build", files: [file] }, file);
+	}
+});
+
+test("R6.3 (0017): site content alone only recommends security, rule site, and requires nothing", () => {
+	const result = classifyFiles(["site/content/x.md"]);
+	assert.deepEqual(result.required, []);
+	assert.deepEqual(result.recommended, ["security"]);
+	assert.deepEqual(result.reasons, [{ agent: "security", rule: "site", files: ["site/content/x.md"] }]);
 });
