@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.2.12 — 2026-12-14
+
+Ships spec 0018.
+
 ### Fixed
 
 - While a task runs, the tool guard and `aria run accept`, `verify` and

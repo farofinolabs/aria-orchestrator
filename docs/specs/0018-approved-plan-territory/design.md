@@ -1,7 +1,7 @@
 # Design: read a running task's territory from the approved plan
 
 **Spec ID:** 0018
-**Status:** Draft
+**Status:** Implemented (R1.1 to R4.2, v0.2.12; run 20261214T131334Z-69c3fa, 753/753 tests). Accepted risks SEC-0018-P2/T1 and SEC-0018-F1 in tasks.md; R4.2 holds for assertions, with the guard-test helper `startTask` changed (disclosed in T1)
 
 ## 1. Approach
 

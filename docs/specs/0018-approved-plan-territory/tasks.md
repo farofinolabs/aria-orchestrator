@@ -1,11 +1,11 @@
 # Tasks: read a running task's territory from the approved plan
 
 **Spec ID:** 0018
-**Status:** Draft
+**Status:** Implemented (R1.1 to R4.2, v0.2.12; run 20261214T131334Z-69c3fa, 753/753 tests). Accepted risks SEC-0018-P2/T1 and SEC-0018-F1 in tasks.md; R4.2 holds for assertions, with the guard-test helper `startTask` changed (disclosed in T1)
 
 ## Tasks
 
-- [ ] **T1** Write the failing tests (`test`) → R1.1, R1.2, R1.3, R1.4, R1.5, R1.6, R2.1, R2.2, R2.3, R2.4, R2.5, R3.1, R3.2, R3.3, R3.4, R3.5
+- [x] **T1** Write the failing tests (`test`) → R1.1, R1.2, R1.3, R1.4, R1.5, R1.6, R2.1, R2.2, R2.3, R2.4, R2.5, R3.1, R3.2, R3.3, R3.4, R3.5 — landed 5afbbf2
 
   Write the tests in the files of `design.md` §4, with the fixtures of
   §5. Each "edited after the approval" case records the approval,
@@ -69,7 +69,7 @@
     - node --check test/tool-guard.test.mjs
   ```
 
-- [ ] **T2** Read the approved plan in the controller and the guard (`engine`) → R1.1, R1.2, R1.3, R1.4, R1.5, R1.6, R2.1, R2.2, R2.3, R2.4, R2.5, R3.1, R3.2, R3.3, R3.4, R3.5, R4.2
+- [x] **T2** Read the approved plan in the controller and the guard (`engine`) → R1.1, R1.2, R1.3, R1.4, R1.5, R1.6, R2.1, R2.2, R2.3, R2.4, R2.5, R3.1, R3.2, R3.3, R3.4, R3.5, R4.2 — landed e21f2b2 (attempt 3)
 
   Implement `design.md` §1: `approvedRunPlan` in `lib/run-state.mjs`;
   `planTask` and `withoutConcurrentWork` in `lib/run-controller.mjs`;
@@ -88,7 +88,7 @@
     - npm test
   ```
 
-- [ ] **T3** Close-out: rerun the suite and write the CHANGELOG (`content`) → R4.1, R4.2
+- [x] **T3** Close-out: rerun the suite and write the CHANGELOG (`content`) → R4.1, R4.2 — landed 0212957
 
   Run `npm test` and `node bin/aria.mjs validate contracts` and report
   the counts in the handoff; the Lead records them in this file's Done
@@ -130,14 +130,48 @@
   `security` reviews the plan before dispatch and the committed change
   before close.
 
+## Run notes (run 20261214T131334Z-69c3fa)
+
+- T2 attempt 1 was not accepted: the `aria-execute` controller step runs
+  `aria run accept` under a 120 s Bash limit, and `npm test` takes about
+  165 s here, so the accept never finished. From then on the Lead ran
+  `start` and `accept` by hand (manual protocol), with the workers
+  dispatched directly.
+- T2 attempt 2 fixed SEC-0018-P3 (`activeTasks` spreads the task state
+  first; the plan cache is keyed by the manifest's run id). Its handoff
+  was refused for missing evidence entries; attempt 3 resent it with
+  evidence for every requirement, with no code change.
+- `security` reviewed the `hooks/` diff after T2 (blocks: no;
+  SEC-0018-T2 cleared the `startCommand` lookup change) and the whole
+  change before close (blocks: no).
+- R4.2: every spec 0014 and 0016 test assertion is unchanged, but T1
+  changed the guard-test helper `startTask` (and `startLeadTask`) to
+  record a fake approval, since a running task with no approved plan now
+  gets no territory. The handoff disclosed it.
+
+## Accepted risks
+
+- SEC-0018-P2 / SEC-0018-T1 (Low): the guard reads a running task's
+  territory and `owner_problems` from the plan as approved, so a change
+  to `aria.config.json` mid-run reaches the guard only when `close`
+  voids the approval through the governance digest.
+- SEC-0018-F1 (Low): spec 0016 R4.6 now reads "the approved plan's node
+  has owner problems". A path that R2 refuses, added to `tasks.md`
+  mid-run, stays denied, but no longer removes the task's approved
+  territory; `close` still voids the approval. The 0016 R4.6 tests now
+  prove the approved-plan form.
+
 ## Done criteria
 
-- [ ] `npm test` green.
-- [ ] Every R#.# verified by `npm test` or T3's CHANGELOG line.
-- [ ] `security` reviewed the plan before dispatch and the change before
+- [x] `npm test` green (753 of 753 after T3; `aria gate` 4/4,
+  `validate contracts` 0 findings).
+- [x] Every R#.# verified by `npm test` or T3's CHANGELOG line (final
+  security review mapped each one; two R2.3 cases are unit-level only).
+- [x] `security` reviewed the plan before dispatch and the change before
   done.
-- [ ] After `aria run close`: `aria usage` table in the pull request,
+- [x] After `aria run close`: `aria usage` table in the pull request,
   version bumped and CHANGELOG section written (`CLAUDE.md`), `Status:`
   updated in the three files.
-- [ ] Issue #102 closed by the pull request (`Fixes #102`).
-- [ ] The draft pull request marked ready for review.
+- [ ] Issue #102 closed by the pull request. Open: the PR says
+  `Fixes #102`, so it closes on merge.
+- [x] The draft pull request marked ready for review.
