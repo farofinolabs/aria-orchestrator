@@ -44,6 +44,9 @@ follow-up issues of 0016:
 - Changing the agents' territory checks (`pathFitsTerritory`). A case
   variant there fails closed: it lands outside the territory and is
   denied.
+- NTFS/Win32 path aliases: trailing dots or spaces, alternate data
+  streams (`key.pem::$DATA`) and 8.3 short names (SEC-0017-D5). Case
+  folding does not cover them; a follow-up issue tracks them.
 - Unicode normalisation (NFC/NFD) of paths. Spec 0016 R2.10 already
   refuses non-ASCII `lead` paths; the guard's case fold below covers
   case only.
@@ -64,7 +67,9 @@ maps `ſ` and `K` (Kelvin) to `s` and `k`. "The guard's sensitive set" is
 - **R1.3** IF a tool targets a path whose folded form is `.claude/settings.json` and that path is not in the running task's territory, THEN the tool guard SHALL deny it.
 - **R1.4** IF a Bash command creates a directory whose folded path matches the guard's sensitive set, THEN the tool guard SHALL deny it as it denies the lower-case spelling.
 - **R1.5** IF a subagent writes, through a write tool or a Bash write target, a path whose folded form is run state under `.aria/` (handoffs excepted), THEN the tool guard SHALL deny it whether or not a task is running.
-- **R1.6** WHEN a path matches none of R1.1 to R1.5 after folding, the tool guard SHALL decide it exactly as before this spec.
+- **R1.6** WHEN a path matches none of R1.1 to R1.5 and R1.7 after folding, the tool guard SHALL decide it exactly as before this spec.
+
+- **R1.7** IF a tool targets a path whose folded form lies inside the folded shared approval registry, or is a folded worktree pointer (`worktrees/<name>/gitdir` or `commondir`) of the common dir, THEN the tool guard SHALL deny it as it denies the on-disk spelling, including when the common dir has no `.git` component (a bare or `--separate-git-dir` repository).
 
 ### R2. As the owner, I want governance and impact rules matched regardless of case, so that `.GitHub/workflows/x.yml` gets the review `.github/workflows/x.yml` gets (#103)
 

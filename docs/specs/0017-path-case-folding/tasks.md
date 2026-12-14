@@ -5,7 +5,7 @@
 
 ## Tasks
 
-- [ ] **T1** Write the failing tests (`test`) → R1.1, R1.2, R1.3, R1.4, R1.5, R1.6, R2.1, R2.2, R2.3, R2.4, R2.5, R2.6, R3.1, R3.2, R3.3, R3.4, R3.5, R4.1, R4.2, R6.3
+- [ ] **T1** Write the failing tests (`test`) → R1.1, R1.2, R1.3, R1.4, R1.5, R1.6, R1.7, R2.1, R2.2, R2.3, R2.4, R2.5, R2.6, R3.1, R3.2, R3.3, R3.4, R3.5, R4.1, R4.2, R6.3
 
   Write the tests in the files listed in `design.md` §5, with the R1
   cases listed there. Fixture configs and specs are built at run time
@@ -15,6 +15,12 @@
     set), Write to `.ARIA/runs/x/manifest.json` and the Bash command
     `echo x > .ARIA/runs/x/events.jsonl` are denied as run state; the
     lower-case spellings stay denied.
+  - R1.7: in a fixture whose common dir has no `.git` component (a
+    bare repository, or a worktree created with `--separate-git-dir`,
+    such as `<tmp>/proj.git`), a Write to the registry with the common
+    dir's name in another case (`<tmp>/PROJ.git/<registry>/x`) and to
+    `<tmp>/proj.git/WORKTREES/wt/GITDIR` are denied with the registry
+    and pointer reasons.
 
   - R2.1 and R2.5: `CLAUDE.md`, `claude.md`, `Agents.md`,
     `Package.json`, `.GitHub/workflows/release.yml`,
@@ -68,10 +74,11 @@
     - node --check test/config-schema.test.mjs
   ```
 
-- [ ] **T2** Fold paths in the guard, impact, config and schema; show verification in the plan (`engine`) → R1.1, R1.2, R1.3, R1.4, R1.5, R1.6, R2.1, R2.2, R2.3, R2.4, R2.5, R2.6, R3.1, R3.2, R3.3, R3.5, R4.1, R4.2
+- [ ] **T2** Fold paths in the guard, impact, config and schema; show verification in the plan (`engine`) → R1.1, R1.2, R1.3, R1.4, R1.5, R1.6, R1.7, R2.1, R2.2, R2.3, R2.4, R2.5, R2.6, R3.1, R3.2, R3.3, R3.5, R4.1, R4.2
 
   Follow `design.md` §1: `foldCase` in `lib/execution-graph.mjs`; the
-  guard's sensitive, `.git`, registry and `settings.json` checks and
+  guard's sensitive, `.git`, registry and `settings.json` checks,
+  the `inside`/`isPointer` tests of `protectedPathProblem` and
   `subagentRunStateProblem` in `hooks/tool-guard.mjs`; `GOVERNANCE_PATH_PATTERNS` and
   `fileMatchesRule` in `lib/impact.mjs`; `checkAgent` in
   `lib/config.mjs`; `propertyNames` in the schema; `verification` in
@@ -101,7 +108,10 @@
   Lead presents the plan, it lists each task's verification commands
   next to its owner and paths, before the approval question, and that
   it reads them itself from `aria run plan <run-id> --json` (or the
-  run's `plan.json`), not from the workflow's relayed `plan.tasks`. Also say that a plan with a `lead` task always
+  run's `plan.json`), not from the workflow's relayed `plan.tasks`.
+  It checks the task owners there too: if any owner folds to `lead` and
+  no `security` pre-review ran, it requests one before the approval
+  question. Also say that a plan with a `lead` task always
   gets the `security` pre-review. Change nothing else.
 
   ```yaml task-meta
@@ -161,7 +171,14 @@
   existing block pass.
 - T2: the `hooks/tool-guard.mjs` diff touches only `SENSITIVE_WRITE`,
   `RUN_STATE`, `subagentRunStateProblem`, the `.git` and registry
-  check, the `settings.json` check and the Bash directory check. `pathFitsTerritory` and
+  check, the `inside`/`isPointer` tests of `protectedPathProblem`, the
+  `settings.json` check and the Bash directory check. The
+  `lib/run-controller.mjs` diff only adds `verification` to the plan
+  output's task mapping, with no change to the digest or approval
+  recording code. The `workflows/aria-plan.js` diff only adds
+  `verification` to the task schema and prompt field list and ORs the
+  `lead`-owner term into `highImpact`. Any other change to these two
+  files also goes back to `security` before accept. `pathFitsTerritory` and
   `CONTROL_FILES` are unchanged. `fileMatchesRule` does not fold the
   exclusions. A non-empty diff under `hooks/` goes back to `security`
   before accept.
@@ -169,6 +186,10 @@
   prints nothing; `NON_ASCII_PATHS` still has 7 entries, and their
   escaped code points are U+017F (three times), U+212A, U+00A0, U+00E9
   and U+0301; the Kelvin case is `\u212A`, not an ASCII `K`.
+  `git diff -U0 -- test/validate.test.mjs` changes lines only inside
+  the `NON_ASCII_PATHS` block, and no assertion line.
+- T1: every R1.5 case (Write and Bash to `.ARIA/runs/...`, `agent_id`
+  set, no task running) and both R1.7 cases are present.
 
 ## Manual/external verification
 

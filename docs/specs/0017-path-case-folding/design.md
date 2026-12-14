@@ -33,6 +33,13 @@ Unicode-mode escapes.
 - The `.git` check (`path.split(sep).includes(".git")`) compares
   `foldCase(component) === ".git"`. The approval-registry suffix check
   folds the same way.
+- In `protectedPathProblem`, the registry test `inside(path, registry)`
+  and the worktree-pointer test `isPointer` compare folded paths on
+  both sides (`foldCase(path)` against `foldCase(registry)` and
+  `foldCase(worktrees)`), and the pointer file name is compared folded
+  (R1.7). Node's JS `realpathSync` keeps the caller's case, so without
+  this a bare or `--separate-git-dir` common dir (no `.git` component)
+  is reachable as `/repos/PROJ.git/aria/...` on APFS (SEC-0017-D1).
 - The `.claude/settings.json` territory check compares
   `foldCase(path)` with the literal and looks up the territory entry
   folded.
