@@ -69,6 +69,7 @@ existing config is never replaced) and the non-goal "updating an existing
 - **R1.5** IF `agents.config.json` is not valid JSON, or the proposal built from it fails the validation of spec 0005 R1.9, THEN `aria init` SHALL exit 1, SHALL write nothing, and SHALL report the problems under the same redaction rules as a `--from` file (spec 0010 R3.1 to R3.4).
 - **R1.6** The checks of spec 0005 R2.10 and R2.13 and spec 0010 R1.1 and R1.2 SHALL apply to a proposal built from `agents.config.json` before the first file is written.
 - **R1.7** WHEN the proposal comes from `agents.config.json`, the system SHALL NOT create `.claude/agents/<name>.md` for an agent whose file is missing, and `warnings` SHALL name each write agent that has no agent file.
+- **R1.8** IF an adopted agent's `allowedPaths` or `defaultVerification` holds a bidirectional control character (U+202A to U+202E, U+2066 to U+2069), THEN the proposal SHALL be refused as R1.5 refuses an invalid one.
 
 ### R2. As an owner with an `aria.config.json` already written, I want to replace it after seeing the difference, so that a wrong first setup is not permanent
 
@@ -77,7 +78,7 @@ existing config is never replaced) and the non-goal "updating an existing
 - **R2.3** WHEN the system replaces `aria.config.json`, the new file SHALL take `agents` and `impactRules` from the proposal, and every other top-level key (`$schema`, `version`, `locale`, `specs`, `evidence`, `run`, `contracts`) from the current file when the current file has it.
 - **R2.4** IF the current `aria.config.json` cannot be read as JSON, THEN `aria init --replace` SHALL exit 1 naming the file without printing its content, and SHALL write nothing.
 - **R2.5** IF a run under `.aria/runs/` is in a state other than `cancelled`, `failed` or `ready_for_review` (the states `lib/run-state.mjs` already counts as finished), or has a manifest that is missing or cannot be read, THEN `aria init --replace` SHALL exit 1 naming the run, and SHALL write nothing.
-- **R2.6** WHEN `aria init --replace` writes, the system SHALL write `aria.config.json` last, as spec 0010 R2.1 requires, through an open that refuses a symbolic link and a check that the opened file is a regular file, and SHALL NOT change any `.claude/agents/<name>.md` that already exists.
+- **R2.6** WHEN `aria init --replace` writes, the system SHALL write `aria.config.json` last, as spec 0010 R2.1 requires, through an open with `O_NOFOLLOW` and without `O_TRUNC`, then an `fstat` of the handle that requires a regular file with one link whose device and inode equal an `lstat` of the path checked inside the top level, and only then a truncate and the write, and SHALL NOT change any `.claude/agents/<name>.md` that already exists.
 - **R2.7** IF `aria init` is given both `--dry-run` and `--replace`, THEN it SHALL exit 1 and write nothing.
 
 ### R3. As an owner, I want a list of the local assets the plugin duplicates, so that I can see what to remove and why
@@ -89,11 +90,11 @@ existing config is never replaced) and the non-goal "updating an existing
 - **R3.5** The system SHALL list as an `agents` candidate each file `.claude/agents/<name>.md` whose `<name>` is not an agent of `aria.config.json`, with `selected: true` when `<name>` equals an agent of the plugin and `false` otherwise.
 - **R3.6** The system SHALL list as a `workflows` candidate each file under `.claude/workflows/` that contains the path of a `scripts` candidate, and as an `other` candidate each other file under `.claude/` that contains such a path, except `settings.json`, `settings.local.json`, anything under `.claude/agents/` or `.claude/skills/` (owned by R3.4 and R3.5) and any path inside a candidate directory; both with `selected: false`.
 - **R3.7** IF `aria.config.json` exists and `agents.config.json` exists at the git top level, THEN the system SHALL list `agents.config.json` as an `other` candidate with `selected: false`.
-- **R3.8** IF a candidate's file is untracked, modified, staged, a symbolic link, resolves outside the git top level, or has a path with a character outside `A-Z a-z 0-9 . _ - / @ +` ("unsafe file name"), or IF `.claude/settings.json` is untracked for a `hooks` candidate, THEN its `blocked` SHALL name that reason and its `selected` SHALL be `false`.
+- **R3.8** IF a candidate's file is untracked, modified, staged, a symbolic link, resolves outside the git top level, or has a path with a character outside `A-Z a-z 0-9 . _ - / @ +` or a `.` or `..` segment ("unsafe file name"), or is a protected file (`aria.config.json`, `agents.config.json`, `.claude/settings.json`, `.claude/settings.local.json`, `CLAUDE.md`, `AGENTS.md`, `package.json`, anything under `.git/` or `.aria/`, or the path of another candidate; "protected file"), or IF `.claude/settings.json` is untracked for a `hooks` candidate, THEN its `blocked` SHALL name that reason and its `selected` SHALL be `false`.
 - **R3.9** For each candidate with a path, `references` SHALL list every tracked file outside the candidates and outside `<specs.dir>` that contains that path, and every hook of `.claude/settings.json` that is not a candidate and names that path, as `{ path, line, target }`.
 - **R3.10** IF `aria.config.json` is missing, THEN `aria cleanup` SHALL exit 1 naming `/aria-orchestrator:setup`, and SHALL write nothing.
-- **R3.11** The text output of `aria cleanup --dry-run` SHALL group the candidates by category and show each one's `reason`, `blocked` and `command`, with every path, reason, command and warning passed through `escapeControl` (`lib/terminal-text.mjs`).
-- **R3.12** Each candidate's `id` SHALL be `<category>:<12 lowercase hex>`, the hex being the start of a SHA-256 of the category, path and (for a hook) event, matcher and index, so that an id never carries a file name, a matcher or a shell character.
+- **R3.11** The text output of `aria cleanup --dry-run` SHALL group the candidates by category and show each one's `reason`, `blocked` and `command`, with every path, reason, command and warning passed through `escapeControl` (`lib/terminal-text.mjs`); the `--json` output of `aria cleanup` and `aria init` SHALL be printed through `jsonText` from the same module.
+- **R3.12** Each candidate's `id` SHALL be `<category>:<12 lowercase hex>`, the hex being the start of a SHA-256 of the category, the path, the git blob id of a file (or of every file of a directory) and, for a hook, its event, matcher, group index, hook index and command, so that an id denotes the content the owner saw and so that an id never carries a file name, a matcher or a shell character.
 
 ### R4. As an owner, I want cleanup to remove only what I confirmed and what git can restore, so that a wrong click costs one `git restore`
 
@@ -105,7 +106,7 @@ existing config is never replaced) and the non-goal "updating an existing
 - **R4.6** The system SHALL make every check of R4.2 and R4.5, and re-run the checks of R3.8 for each named candidate, before it removes the first one.
 - **R4.7** The system SHALL NOT run a git command that writes the index, a ref or the working tree; it SHALL only delete files and rewrite `.claude/settings.json`.
 - **R4.8** WHEN `aria cleanup --remove` finishes, the output SHALL list the `references` of R3.9 for the removed paths and SHALL name `git restore` as the way back.
-- **R4.9** WHEN the system rewrites `.claude/settings.json`, it SHALL open it with a flag that refuses a symbolic link and check that the opened file is a regular file before writing.
+- **R4.9** WHEN the system rewrites `.claude/settings.json`, it SHALL use the same write as R2.6: an open with `O_NOFOLLOW` and without `O_TRUNC`, then an `fstat` of the handle that requires a regular file with one link whose device and inode equal an `lstat` of the path checked inside the top level, and only then a truncate and the write.
 - **R4.10** The system SHALL run every git command through `hardenedGit` (`lib/run-evidence.mjs`), so that a repository's fsmonitor, hooks, external diff or filters never run during a listing or a removal.
 - **R4.11** IF `aria cleanup --remove` or `aria init --replace` is given a `--root` that is not the git top level of the current directory, THEN it SHALL exit 1 and change nothing, as `requireOwnCheckout` does for approvals.
 
@@ -123,7 +124,7 @@ existing config is never replaced) and the non-goal "updating an existing
 - **R6.2** WHEN the skill runs, it SHALL run `aria cleanup --dry-run --json`; IF it reports that `aria.config.json` is missing, THEN the skill SHALL point to `/aria-orchestrator:setup` and stop; IF it lists no unblocked candidate, THEN the skill SHALL say so, list the blocked ones with their reasons, and stop.
 - **R6.3** The skill SHALL show every candidate grouped by category, with its reason, its `blocked` and the `references`, all from that output and never invented.
 - **R6.4** The skill SHALL ask one single-choice question per category that has an unblocked candidate, with the options "Remove the preselected (N)" (only when N > 0), "Remove all (M)" and "Keep all", where N and M are counts from the output; for `hooks` it SHALL show each candidate's `command`. A typed answer SHALL name the ids to remove, and the skill SHALL use only ids that appear in the output.
-- **R6.5** Before removing, the skill SHALL ask one final question with the options Remove and Cancel, whose Remove `description` lists every id to be removed, and SHALL remove nothing before the owner picks Remove.
+- **R6.5** Before removing, the skill SHALL ask one final question with the options Remove and Cancel, whose Remove `description` lists every id to be removed with its category and path, and for a `hooks` candidate its event, matcher and `command`, all from the dry-run output, and SHALL remove nothing before the owner picks Remove.
 - **R6.6** WHEN the owner picks Remove, the skill SHALL run `aria cleanup --remove` with exactly the confirmed ids, each in single quotes, then show its output and point the owner to `git status`, `git restore` and the references left to fix.
 - **R6.7** The skill's frontmatter SHALL NOT pre-approve `aria cleanup --remove`, so that it keeps Claude Code's permission prompt.
 - **R6.8** WHEN hooks were removed, the skill SHALL tell the owner to restart Claude Code, since the session keeps the hooks it loaded.
@@ -144,6 +145,15 @@ existing config is never replaced) and the non-goal "updating an existing
 - `aria.config.json`, `.claude/agents/**` and `.claude/settings.json` are
   governance paths in a consumer repository; the change cleanup leaves in
   the working tree goes through that repository's review.
+- Accepted risk (S0019-PLAN-25): the `setup` skill can still be started by
+  the model, and on "Clean up now" it follows the cleanup steps, so
+  `disable-model-invocation` on cleanup alone does not stop a model-started
+  cleanup. Every step still waits for an `AskUserQuestion` click, and
+  setup's description keeps its trigger narrow (no `aria.config.json` yet,
+  an `agents.config.json` to adopt, or the owner typing the command).
+- Accepted risk (S0019-PLAN-26): `agents.config.json` feeds the proposal
+  but is not a governance path in `lib/impact.mjs`; the owner still sees
+  `changes` before Replace. Adding it is left to a later spec.
 - Accepted risk (S0019-PLAN-16): the permission prompt of R5.5 and R6.7 is
   not guaranteed. Auto mode or an allow rule such as `Bash(node:*)` skips
   it, and the skill's Remove/Cancel question is enforced by the skill text,

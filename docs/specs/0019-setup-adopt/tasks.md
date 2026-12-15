@@ -5,14 +5,16 @@
 
 ## Tasks
 
-- [ ] **T1** Write the failing tests for adoption and replacement (`test`) → R1.1, R1.2, R1.3, R1.4, R1.5, R1.6, R1.7, R2.1, R2.2, R2.3, R2.4, R2.5, R2.6, R2.7
+- [ ] **T1** Write the failing tests for adoption and replacement (`test`) → R1.1, R1.2, R1.3, R1.4, R1.5, R1.6, R1.7, R1.8, R2.1, R2.2, R2.3, R2.4, R2.5, R2.6, R2.7
 
   Add cases to `test/init-cli.test.mjs` with the fixtures of `design.md`
   §5: an `agents.config.json` holding a `lead` agent, an impact rule for
   `lead` and one unknown top-level key; one that is not JSON; one whose
   agent path has a backtick. For R2: an existing `aria.config.json` with a
   `locale: "pt-BR"` and `specs.dir`, one that does not parse, one that is a
-  symbolic link (the replace is refused), and an impact rule whose
+  symbolic link and one that is a hard link (the replace is refused and
+  the linked file is unchanged), an `agents.config.json` with U+202E in a
+  `defaultVerification` (refused, R1.8), and an impact rule whose
   `requirement` changes (listed under `changes.impactRules.changed`). For
   R2.5, one fake `.aria/runs/<id>/manifest.json` per state: `planned`,
   `awaiting_approval`, `approved`, `running` and `blocked` refuse;
@@ -39,8 +41,14 @@
   after T3 so that its red tests never sit in the tree while T3's `npm
   test` runs. Also cover: one hook removed from a two-command group keeps
   the other; a configured agent file and a protected skill's file that
-  name the script are never listed; `--remove` and `aria init --replace` with `--root` at another
-  repository exits 1 (R4.11); the index digest is taken before any
+  name the script are never listed; `--remove` and `aria init --replace` with `--root` at a second
+  repository under `os.tmpdir()` (never this checkout) exit 1 (R4.11); a
+  hook passing `$CLAUDE_PROJECT_DIR/aria.config.json` and
+  `$CLAUDE_PROJECT_DIR/../x` as arguments makes those paths blocked, never
+  removable; an id taken before a committed change to the file or a
+  reorder of the hook group is refused by `--remove`; a candidate name
+  with `*` does not hide references; a hard-linked `settings.json` is
+  refused on rewrite; the index digest is taken before any
   `git --no-optional-locks status`. Cover: ids match the R3.12 format and carry no
   path or matcher; `--remove` with a malformed id or one holding `$(` or `|`
   exits 1 and removes nothing; the `$(...)` workflow file is blocked as
@@ -64,7 +72,7 @@
     - node --check test/cleanup-cli.test.mjs
   ```
 
-- [ ] **T3** Adopt `agents.config.json` and replace an existing config (`engine`) → R1.1, R1.2, R1.3, R1.4, R1.5, R1.6, R1.7, R2.1, R2.2, R2.3, R2.4, R2.5, R2.6, R2.7
+- [ ] **T3** Adopt `agents.config.json` and replace an existing config (`engine`) → R1.1, R1.2, R1.3, R1.4, R1.5, R1.6, R1.7, R1.8, R2.1, R2.2, R2.3, R2.4, R2.5, R2.6, R2.7
 
   Implement `design.md` §1, Adoption and Replacement: `adoptConfig`,
   `configChanges` and the `replace` and `skipAgentFiles` options in
@@ -109,7 +117,8 @@
   `test/cleanup-skill.test.mjs` for `skills/cleanup/SKILL.md`: the setup
   pointer and the "nothing to remove" stop, the per-category options with
   their counts and "Remove the preselected" only when N > 0, each hook's
-  `command` shown, the final Remove/Cancel question, `aria cleanup
+  `command` shown, the final Remove/Cancel question listing each id with its category and
+  path (and a hook's event, matcher and command), `aria cleanup
   --remove` with the confirmed ids each single-quoted and only ids from the
   output, no `allowed-tools` key at all, `disable-model-invocation: true`
   (R6.10), and the restart note. Add the R6.9 case to `test/help-skill.test.mjs`. This task runs after T4 so that T3's and T4's suites stay

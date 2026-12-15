@@ -51,9 +51,12 @@ agent file becomes a warning in place of a `create`.
   governance digest, which covers `aria.config.json` and voids the
   approval.
 - `writeInit` writes the config last (spec 0010 R2.1). For this one file
-  it opens with `O_WRONLY | O_TRUNC | O_NOFOLLOW` in place of the
-  create-exclusive flag, then `fstat`s the handle and refuses anything but
-  a regular file inside the top level before writing (R2.6).
+  it opens with `O_WRONLY | O_NOFOLLOW | O_NONBLOCK` (no `O_TRUNC`, so a
+  FIFO never hangs and nothing is cut before the check) in place of the
+  create-exclusive flag, then `fstat`s the handle and requires a regular
+  file with `nlink === 1` whose `dev`/`ino` equal an `lstat` of the
+  realpath-checked path, and only then `ftruncate`s and writes (R2.6). A
+  hard link to a file outside the repository is refused.
 
 **Cleanup (R3, R4).** `lib/cleanup.mjs` exports:
 
@@ -69,8 +72,12 @@ from `bin/aria.mjs`. The plugin's skill names are the directory names of
 `<pluginRoot>/hooks/hooks.json` (a missing `matcher` is `""`).
 
 Candidate ids are opaque and shell-safe (R3.12): `<category>:` followed by
-the first 12 hex digits of `sha256(category + "\0" + path)`, with
-`"\0" + event + "\0" + matcher + "\0" + group + "\0" + hook` appended for a hook. They
+the first 12 hex digits of `sha256(category + "\0" + path + "\0" + blob)`,
+where `blob` is the file's blob id from `git ls-files -s` (for a skill
+directory, the sorted blob ids of its files), with `"\0" + event + "\0" +
+matcher + "\0" + group + "\0" + hook + "\0" + command` appended for a hook.
+An id therefore stops matching when the file or the hook changes between
+the dry-run and `--remove` (a pull, a checkout, a reorder). They
 are stable while the tree does not change, and they never carry a file
 name or a matcher, so a Bash command built from them has nothing to
 expand. `--remove` refuses an id that does not match
@@ -87,6 +94,14 @@ preselected (R3.2): an equal event and matcher says the
 hook runs on the same calls, not that it enforces the same rule. Each
 hooks candidate carries its `command`, which the text output and the
 skill show. Scripts follow their hook and are not preselected either.
+
+A scripts candidate is blocked as "protected file" when it is a
+governance or project file (`aria.config.json`, `agents.config.json`,
+`.claude/settings*.json`, `CLAUDE.md`, `AGENTS.md`, `package.json`,
+`.git/**`, `.aria/**`) or another candidate's path, and as "unsafe file
+name" when a segment is `.` or `..` (R3.8): a hook argument such as
+`$CLAUDE_PROJECT_DIR/.claude/settings.json` must never make that file
+removable.
 
 Script paths come from a hook command with one regular expression:
 `\$\{?CLAUDE_PROJECT_DIR\}?/([^"'\s]+)`. A match that is not a regular file
@@ -108,8 +123,9 @@ and unmodified, git-ignored files included (R4.4): git's listings alone
 would miss ignored files that a recursive delete removes for good.
 
 `references` (R3.9) uses `git grep -n -F -z` with one `-e <path>` per
-candidate path, limited by pathspecs that exclude the candidates and
-`<specs.dir>`. Output is parsed, never echoed raw.
+candidate path, limited by `:(exclude,literal)<path>` pathspecs for the
+candidates and `<specs.dir>`, so a `*` or `[` in a name is never read as a
+glob. Output is parsed, never echoed raw.
 
 `removeCandidates` re-runs `cleanupCandidates`, checks every id (R4.2),
 `activeRuns` (R4.5) and the blocked state (R4.6) before the first removal,
@@ -118,7 +134,7 @@ skills. Hook removal parses `.claude/settings.json`, deletes the hooks by
 index from the highest down, prunes groups left with no hook, empty event
 arrays and an empty `hooks`, and
 writes back with two-space indentation and a trailing newline (R4.3),
-through the same `O_NOFOLLOW` open and `fstat` check as the config
+through the same open, `fstat`, `ftruncate` sequence as the config
 replace (R4.9). It never calls git for writing (R4.7).
 
 The text output passes every path, reason, command and warning through
@@ -143,7 +159,12 @@ note. The skill single-quotes each id in the `--remove` command, offers
 "Remove the preselected (N)" only when N > 0, shows each hook's
 `command`, and uses a typed id only when the dry-run output lists it
 (R6.4, R6.6). Its frontmatter sets `disable-model-invocation: true`
-(R6.10). `skills/setup/SKILL.md` keeps its three steps and adds the `source`
+(R6.10). The final Remove question's description lists, for each id, its
+category and path, and for a hook its event, matcher and command, all
+copied from the dry-run output (R6.5). Both `aria init --json` and
+`aria cleanup --json` print through `jsonText`, which escapes bidi and C1
+controls (R3.11), and adoption refuses bidi controls in `allowedPaths`
+and `defaultVerification` (R1.8). `skills/setup/SKILL.md` keeps its three steps and adds the `source`
 line, the Replace/Adjust/Cancel question when the plan says `replace`, and
 a step 4 that offers "Clean up now" or "Later" and, on "now", follows the
 cleanup skill's steps, so the dialogue is written once. Neither
@@ -224,7 +245,7 @@ downgrade; files a cleanup removed come back with `git restore`.
 
 | Requirement | Proof |
 |---|---|
-| R1.1–R1.7 | `test/init-cli.test.mjs`, fixtures with `agents.config.json` |
+| R1.1–R1.8 | `test/init-cli.test.mjs`, fixtures with `agents.config.json` |
 | R2.1–R2.7 | `test/init-cli.test.mjs`, fixtures with an existing config and a fake active run |
 | R3.1–R3.12 | `test/cleanup-cli.test.mjs`, a git fixture holding the bernardo-pet shape |
 | R4.1–R4.11 | `test/cleanup-cli.test.mjs` |
