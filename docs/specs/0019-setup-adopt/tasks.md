@@ -188,6 +188,24 @@
     - node --check test/help-skill.test.mjs
   ```
 
+- [ ] **T7** Give the cleanup skill its model policy entry (`engine`) → R6.1
+
+  `node bin/aria.mjs validate contracts` requires every skill the plugin
+  ships to have an entry in `SKILL_POLICY` (`lib/model-policy.mjs`). Add
+  `cleanup: { effort: "low" }` next to `setup`, with a short comment like
+  its neighbours. Nothing else changes. Found in run
+  20261215T114548Z-1e36bc, where T6's verification failed on it.
+
+  ```yaml task-meta
+  id: T7
+  depends_on: [T5]
+  allowed_paths:
+    - lib/model-policy.mjs
+  verification:
+    - node bin/aria.mjs validate contracts
+    - node --test test/contracts.test.mjs
+  ```
+
 - [ ] **T6** Write the cleanup skill and rewrite setup, help, README and CHANGELOG (`content`) → R5.1, R5.2, R5.3, R5.4, R5.5, R6.1, R6.2, R6.3, R6.4, R6.5, R6.6, R6.7, R6.8, R6.9, R6.10
 
   Create `skills/cleanup/SKILL.md` and update `skills/setup/SKILL.md` per
@@ -197,12 +215,15 @@
   says it can run at any time after setup. Add `aria cleanup` and
   `/aria-orchestrator:cleanup` to the README's Configuration section and
   `/aria-orchestrator:cleanup` to the `help` skill's Start group.
-  Add one `## Unreleased` line to `CHANGELOG.md`. Do not bump the
+  Add one `## Unreleased` line to `CHANGELOG.md`. A version of this task's texts from run
+  20261215T114548Z-1e36bc (all 24 T5 tests green) is kept at
+  `/private/tmp/claude-501/s/369204898094/scratchpad/t6-a1.patch` and
+  `.../t6-skills-cleanup/`; it may be reused. Do not bump the
   version: the Lead does that after `aria run close` (`CLAUDE.md`).
 
   ```yaml task-meta
   id: T6
-  depends_on: [T5]
+  depends_on: [T5, T7]
   allowed_paths:
     - skills/setup/SKILL.md
     - skills/cleanup/SKILL.md
