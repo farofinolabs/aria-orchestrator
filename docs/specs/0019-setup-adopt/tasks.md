@@ -32,6 +32,15 @@
   parse refuse. `--dry-run --replace` exits 1 (R2.7). Record the red run
   in the handoff.
 
+  Fixture rule (from run 20261215T101502Z-a401ed, where T3 was blocked by
+  it): every run fixture with a known state writes a JSON manifest
+  `{ "run_id": <id>, "state": <state> }`; only the unparseable-manifest
+  case writes raw text (`{ nope`), and the unknown-state case writes JSON
+  with an unknown `state`. A refusal case must fail if `activeRuns`
+  ignored the state. Spec 0019 R1.1 and R1.2 add `source` to the
+  `--dry-run --json` output, so the existing spec 0005 R1.2 key-set test
+  expects `source` too.
+
   ```yaml task-meta
   id: T1
   depends_on: []
