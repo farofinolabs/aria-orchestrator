@@ -93,12 +93,18 @@ never calls git for writing (R4.7).
 `--remove` are exclusive; `aria cleanup` with neither behaves as
 `--dry-run`.
 
-**Skill (R5).** `skills/setup/SKILL.md` keeps its three steps and adds:
-the `source` line; the Replace/Adjust/Cancel question when the plan says
-`replace`; a step 4, Cleanup, that lists the candidates, asks one question
-per category (at most four questions per `AskUserQuestion` call, so two
-calls for six categories), then a final Remove/Cancel question listing the
-ids; the restart note. The frontmatter stays without `allowed-tools`.
+**Skills (R5, R6).** A new `skills/cleanup/SKILL.md` holds the whole
+cleanup dialogue: run `aria cleanup --dry-run --json`, stop with a pointer
+to setup or a "nothing to remove" note, list the candidates by category,
+ask one question per category (at most four questions per
+`AskUserQuestion` call, so two calls for six categories), ask the final
+Remove/Cancel question listing the ids, run `--remove`, then the restart
+note. `skills/setup/SKILL.md` keeps its three steps and adds the `source`
+line, the Replace/Adjust/Cancel question when the plan says `replace`, and
+a step 4 that offers "Clean up now" or "Later" and, on "now", follows the
+cleanup skill's steps, so the dialogue is written once. Neither
+frontmatter has `allowed-tools`. `skills/help/SKILL.md` lists cleanup in
+the Start group.
 
 ## 2. Interfaces and data
 
@@ -141,8 +147,8 @@ downgrade; files a cleanup removed come back with `git restore`.
 
 - **Deleting the owner's work.** Mitigated by the tracked-and-unmodified
   rule (R3.8, R4.4), the re-check before the first removal (R4.6), the
-  per-category and final questions (R5.4, R5.5) and the permission prompt
-  (R5.7). Rejected: moving files to an archive folder (leaves clutter the
+  per-category and final questions (R6.4, R6.5) and the permission prompt
+  (R6.7). Rejected: moving files to an archive folder (leaves clutter the
   owner must still delete) and a report only (the owner asked for removal).
 - **A name match removes a tailored project skill.** A local skill named
   like an agent of the config (`security`, `test`, `presenter` in
@@ -152,7 +158,7 @@ downgrade; files a cleanup removed come back with `git restore`.
   covers a config change mid-run.
 - **Removing the old guard leaves a gap.** The plugin's hooks are active
   once the plugin is enabled, which setup requires; removal only takes
-  effect after restart (R5.8), when the plugin's hooks load.
+  effect after restart (R6.8), when the plugin's hooks load.
 - **Field-by-field merge** was rejected by the owner: it keeps generic
   agents such as `code` next to the imported ones.
 - **`git rm`** was rejected (R4.7): staging is the owner's step, and a
@@ -166,7 +172,8 @@ downgrade; files a cleanup removed come back with `git restore`.
 | R2.1–R2.6 | `test/init-cli.test.mjs`, fixtures with an existing config and a fake active run |
 | R3.1–R3.11 | `test/cleanup-cli.test.mjs`, a git fixture holding the bernardo-pet shape |
 | R4.1–R4.8 | `test/cleanup-cli.test.mjs` |
-| R5.1–R5.8 | `test/setup-skill.test.mjs` (skill text) and a manual run in a scratch repository |
+| R5.1–R5.5 | `test/setup-skill.test.mjs` (skill text) and a manual run in a scratch repository |
+| R6.1–R6.9 | `test/cleanup-skill.test.mjs` (skill text), `test/help-skill.test.mjs`, and the same manual run |
 
 **Fixture (cleanup).** A temporary git repository with: `aria.config.json`
 (agents `backend`, `test`, `security`); `agents.config.json`;

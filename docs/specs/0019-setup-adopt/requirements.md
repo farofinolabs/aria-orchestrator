@@ -34,7 +34,8 @@ existing config is never replaced) and the non-goal "updating an existing
   which agents and rules are added, removed or changed, and clicks.
 - After setup, the owner sees every local hook, skill, agent, workflow and
   script the plugin duplicates, with the reason each was listed, and
-  removes them in one confirmed step.
+  removes them in one confirmed step, right after setup or at any later
+  time with `/aria-orchestrator:cleanup`.
 - Cleanup deletes only files git can bring back: tracked, unmodified ones.
   Everything it refuses is listed with the reason.
 - Nothing is written or deleted before the owner's click, as in spec 0005.
@@ -103,16 +104,25 @@ existing config is never replaced) and the non-goal "updating an existing
 - **R4.7** The system SHALL NOT run a git command that writes the index, a ref or the working tree; it SHALL only delete files and rewrite `.claude/settings.json`.
 - **R4.8** WHEN `aria cleanup --remove` finishes, the output SHALL list the `references` of R3.9 for the removed paths and SHALL name `git restore` as the way back.
 
-### R5. As an owner, I want `/aria-orchestrator:setup` to walk me through adoption and cleanup with clicks, so that I approve each step from the dialog
+### R5. As an owner, I want `/aria-orchestrator:setup` to walk me through adoption with clicks, so that I approve each step from the dialog
 
 - **R5.1** WHEN `aria init --dry-run --json` reports `source: "agents.config.json"`, the `setup` skill SHALL say so and show the agents, paths, verification, impact rules and warnings from that output, never invented.
 - **R5.2** WHEN the output reports the config with `action: "replace"`, the skill SHALL show `changes` and ask with `AskUserQuestion`, with the options Replace, Adjust and Cancel; Replace SHALL run `aria init --replace`, with `--from <file>` when adjusted. This replaces spec 0005 R3.7.
-- **R5.3** WHEN a write or a replace succeeds, or WHEN the skill starts and `aria.config.json` already matches the proposal, the skill SHALL run `aria cleanup --dry-run --json` and, if it lists any candidate, SHALL show every candidate grouped by category, with its reason, its `blocked` and the `references`.
-- **R5.4** The skill SHALL ask one single-choice question per category that has an unblocked candidate, with the options "Remove the preselected (N)", "Remove all (M)" and "Keep all", where N and M are counts from the output; a typed answer SHALL name the ids to remove.
-- **R5.5** Before removing, the skill SHALL ask one final question with the options Remove and Cancel, whose Remove `description` lists every id to be removed, and SHALL remove nothing before the owner picks Remove.
-- **R5.6** WHEN the owner picks Remove, the skill SHALL run `aria cleanup --remove` with exactly the confirmed ids, then show its output and point the owner to `git status`, `git restore` and the references left to fix.
-- **R5.7** The skill's frontmatter SHALL NOT pre-approve `aria init --replace` or `aria cleanup --remove`, so that both keep Claude Code's permission prompt.
-- **R5.8** The skill SHALL tell the owner to restart Claude Code after hooks were removed, since the session keeps the hooks it loaded.
+- **R5.3** WHEN a write or a replace succeeds and `aria cleanup --dry-run --json` lists at least one unblocked candidate, the skill SHALL ask with the options "Clean up now" and "Later", and SHALL say that `/aria-orchestrator:cleanup` does it at any time.
+- **R5.4** WHEN the owner picks "Clean up now", the skill SHALL follow the `cleanup` skill's steps (R6.2 to R6.8); WHEN the owner picks "Later", it SHALL remove nothing.
+- **R5.5** The skill's frontmatter SHALL NOT pre-approve `aria init --replace`, so that it keeps Claude Code's permission prompt.
+
+### R6. As an owner who set ARIA up earlier, I want `/aria-orchestrator:cleanup` on its own, so that I can remove the duplicated assets whenever I decide to
+
+- **R6.1** The plugin SHALL ship a `cleanup` skill, so that `/aria-orchestrator:cleanup` runs it without running setup.
+- **R6.2** WHEN the skill runs, it SHALL run `aria cleanup --dry-run --json`; IF it reports that `aria.config.json` is missing, THEN the skill SHALL point to `/aria-orchestrator:setup` and stop; IF it lists no unblocked candidate, THEN the skill SHALL say so, list the blocked ones with their reasons, and stop.
+- **R6.3** The skill SHALL show every candidate grouped by category, with its reason, its `blocked` and the `references`, all from that output and never invented.
+- **R6.4** The skill SHALL ask one single-choice question per category that has an unblocked candidate, with the options "Remove the preselected (N)", "Remove all (M)" and "Keep all", where N and M are counts from the output; a typed answer SHALL name the ids to remove.
+- **R6.5** Before removing, the skill SHALL ask one final question with the options Remove and Cancel, whose Remove `description` lists every id to be removed, and SHALL remove nothing before the owner picks Remove.
+- **R6.6** WHEN the owner picks Remove, the skill SHALL run `aria cleanup --remove` with exactly the confirmed ids, then show its output and point the owner to `git status`, `git restore` and the references left to fix.
+- **R6.7** The skill's frontmatter SHALL NOT pre-approve `aria cleanup --remove`, so that it keeps Claude Code's permission prompt.
+- **R6.8** WHEN hooks were removed, the skill SHALL tell the owner to restart Claude Code, since the session keeps the hooks it loaded.
+- **R6.9** The `help` skill SHALL list `/aria-orchestrator:cleanup` next to `/aria-orchestrator:setup`.
 
 ## 5. Constraints and assumptions
 
@@ -131,6 +141,4 @@ existing config is never replaced) and the non-goal "updating an existing
 
 ## 6. Open questions
 
-- Should `aria cleanup` also be reachable on its own, as
-  `/aria-orchestrator:cleanup`, or only through setup (R5.3)? The draft
-  keeps it inside setup.
+- None. Cleanup is both a step of setup (R5.3) and its own skill (R6), by the owner's decision of 2026-12-14.

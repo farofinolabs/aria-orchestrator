@@ -76,14 +76,17 @@
     - npm test
   ```
 
-- [ ] **T5** Write the failing tests for the setup skill text (`test`) → R5.1, R5.2, R5.3, R5.4, R5.5, R5.6, R5.7, R5.8
+- [ ] **T5** Write the failing tests for the setup and cleanup skill texts (`test`) → R5.1, R5.2, R5.3, R5.4, R5.5, R6.1, R6.2, R6.3, R6.4, R6.5, R6.6, R6.7, R6.8, R6.9
 
-  Add cases to `test/setup-skill.test.mjs` that read
-  `skills/setup/SKILL.md`: the `source` line, the Replace/Adjust/Cancel
-  options, the per-category options with their counts, the final
-  Remove/Cancel question, `aria cleanup --remove` with the confirmed ids,
-  no `allowed-tools` pre-approving `--replace` or `--remove`, and the
-  restart note. This task runs after T4 so that T3's and T4's suites stay
+  Add cases to `test/setup-skill.test.mjs` for `skills/setup/SKILL.md`:
+  the `source` line, the Replace/Adjust/Cancel options, the "Clean up
+  now"/"Later" offer naming `/aria-orchestrator:cleanup`, and no
+  `allowed-tools` pre-approving `--replace`. Create
+  `test/cleanup-skill.test.mjs` for `skills/cleanup/SKILL.md`: the setup
+  pointer and the "nothing to remove" stop, the per-category options with
+  their counts, the final Remove/Cancel question, `aria cleanup --remove`
+  with the confirmed ids, no `allowed-tools` pre-approving `--remove`, and
+  the restart note. Add the R6.9 case to `test/help-skill.test.mjs`. This task runs after T4 so that T3's and T4's suites stay
   green. Record the red run.
 
   ```yaml task-meta
@@ -91,15 +94,21 @@
   depends_on: [T4]
   allowed_paths:
     - test/setup-skill.test.mjs
+    - test/cleanup-skill.test.mjs
+    - test/help-skill.test.mjs
   verification:
     - node --check test/setup-skill.test.mjs
+    - node --check test/cleanup-skill.test.mjs
+    - node --check test/help-skill.test.mjs
   ```
 
-- [ ] **T6** Rewrite the setup skill, help, README and CHANGELOG (`content`) → R5.1, R5.2, R5.3, R5.4, R5.5, R5.6, R5.7, R5.8
+- [ ] **T6** Write the cleanup skill and rewrite setup, help, README and CHANGELOG (`content`) → R5.1, R5.2, R5.3, R5.4, R5.5, R6.1, R6.2, R6.3, R6.4, R6.5, R6.6, R6.7, R6.8, R6.9
 
-  Update `skills/setup/SKILL.md` per `design.md` §1, Skill; its
-  description names adoption and cleanup. Add `aria cleanup` to the
-  README's Configuration section and to the `help` skill's command list.
+  Create `skills/cleanup/SKILL.md` and update `skills/setup/SKILL.md` per
+  `design.md` §1, Skills; setup's description names adoption, cleanup's
+  says it can run at any time after setup. Add `aria cleanup` and
+  `/aria-orchestrator:cleanup` to the README's Configuration section and
+  `/aria-orchestrator:cleanup` to the `help` skill's Start group.
   Add one `## Unreleased` line to `CHANGELOG.md`. Do not bump the
   version: the Lead does that after `aria run close` (`CLAUDE.md`).
 
@@ -108,6 +117,7 @@
   depends_on: [T5]
   allowed_paths:
     - skills/setup/SKILL.md
+    - skills/cleanup/SKILL.md
     - skills/help/SKILL.md
     - README.md
     - CHANGELOG.md
@@ -118,9 +128,10 @@
 
 ## Manual/external verification
 
-- R5.1 to R5.8 end to end: the owner runs `/aria-orchestrator:setup` in a
-  scratch copy of the bernardo-pet shape (the cleanup fixture) and
-  confirms the questions, the permission prompts and the restart note.
+- R5 and R6 end to end: the owner runs `/aria-orchestrator:setup`, picks
+  "Later", then runs `/aria-orchestrator:cleanup` in a scratch copy of the
+  bernardo-pet shape (the cleanup fixture), and confirms the questions,
+  the permission prompts and the restart note.
 - Impact is high (`lib/**`, `bin/**`, `skills/**`, and a command that
   deletes files): `security` reviews the plan before dispatch and the
   committed change before close.
