@@ -109,13 +109,6 @@ test("R3.6: the body states that Cancel writes nothing", () => {
 	assert.match(body, /Cancel[^\n]*(nothing|stop)|(nothing|stop)[^\n]*Cancel/i);
 });
 
-test("R3.7: the body stops when aria.config.json already exists and does not offer to overwrite", () => {
-	const { body } = setup();
-	assert.match(body, /already exists/i);
-	assert.match(body, /stop/i);
-	assert.match(body, /(never|not|no)[^.\n]*(overwrit|replac)/i);
-});
-
 test("R3.8: the frontmatter does not pre-approve aria init without --dry-run", () => {
 	const { frontmatter } = setup();
 	const offending = allowedTools(frontmatter).filter(preApprovesWrite);
@@ -193,6 +186,90 @@ test("R4.1: the Write option's description names each write agent and its paths,
 	assert.match(step, /paths?/i);
 	assert.match(step, /config\.agents|dry-run --json/, "the description is not tied to the dry-run output");
 	assert.match(step, /never invent|do not invent|not invent|only from/i, "the description may be invented");
+});
+
+// Spec 0019, R5.1 to R5.5. R5.2 replaces spec 0005 R3.7 (the stop on an existing config).
+
+const keyNames = (frontmatter) =>
+	frontmatter
+		.split("\n")
+		.map((line) => line.match(/^([A-Za-z][A-Za-z0-9-]*):/)?.[1])
+		.filter(Boolean);
+
+test("R5.1: the body names the source agents.config.json and shows agents, paths, verification, impact rules and warnings from the output", () => {
+	const { body } = setup();
+	assert.match(body, /\bsource\b[^\n]*agents\.config\.json|agents\.config\.json[^\n]*\bsource\b/);
+	for (const word of ["agents", "paths", "verification", "impact rules", "warnings"]) {
+		assert.match(body, new RegExp(word, "i"), `the body never mentions ${word}`);
+	}
+	assert.match(body, /never invent|do not invent|not invent|only from/i);
+});
+
+test("R5.2: the body shows changes, with the impact rules added, removed and changed", () => {
+	const { body } = setup();
+	assert.match(body, /`changes`|\bchanges\b/);
+	assert.match(body, /impact rules?[^\n]*(added|removed|changed)|impactRules/i);
+	for (const word of ["added", "removed", "changed"]) {
+		assert.match(body, new RegExp(`\\b${word}\\b`, "i"), `${word} is not named`);
+	}
+	assert.match(body, /before[^\n]*after|after[^\n]*before/i, "the before and after values are not shown");
+});
+
+test("R5.2: when the action is replace the body asks with AskUserQuestion: Replace, Adjust and Cancel", () => {
+	const { body } = setup();
+	assert.match(body, /action[^\n]*replace|replace[^\n]*action/i);
+	assert.match(body, /AskUserQuestion/);
+	for (const option of ["Replace", "Adjust", "Cancel"]) {
+		assert.match(body, new RegExp(`\\b${option}\\b`), `option ${option} is not named`);
+	}
+	assert.match(body, /aria init --replace/);
+	assert.match(body, /--replace[^\n]*--from|--from[^\n]*--replace/, "Adjust does not combine --replace with --from");
+	assert.match(body, /warnings?/i);
+});
+
+test("R5.2: the body no longer refuses to overwrite an existing aria.config.json", () => {
+	const { body } = setup();
+	assert.doesNotMatch(body, /(never|not|no)[^.\n]*overwrit/i, "the old R3.7 refusal text is still there");
+});
+
+test("R5.3: after a write or replace the body offers Clean up now and Later, naming /aria-orchestrator:cleanup", () => {
+	const { body } = setup();
+	assert.match(body, /aria cleanup --dry-run --json/);
+	assert.match(body, /Clean up now/);
+	assert.match(body, /\bLater\b/);
+	assert.match(body, /unblocked/i);
+	assert.match(body, /\/aria-orchestrator:cleanup/);
+	assert.match(body, /at any time|any time|whenever/i);
+	assert.ok(
+		body.indexOf("aria cleanup --dry-run --json") > body.indexOf("aria validate config"),
+		"the cleanup offer comes before the validation",
+	);
+});
+
+test("R5.4: Clean up now follows the cleanup skill's steps and Later removes nothing", () => {
+	const { body } = setup();
+	assert.match(body, /cleanup skill|skills\/cleanup/i);
+	assert.match(body, /Later[^\n]*(nothing|not remove)|(nothing|remove nothing)[^\n]*Later/i);
+});
+
+test("R5.5: the frontmatter has no allowed-tools key at all", () => {
+	const { frontmatter } = setup();
+	assert.ok(!keyNames(frontmatter).includes("allowed-tools"), "setup has an allowed-tools key");
+	assert.deepEqual(allowedTools(frontmatter), []);
+});
+
+test("R5.5: the description names a repository with no config, an agents.config.json to adopt and the typed command, not cleanup", () => {
+	const { frontmatter } = setup();
+	const lines = frontmatter.split("\n");
+	const at = lines.findIndex((line) => /^description\s*:/.test(line));
+	const rest = lines.slice(at + 1);
+	const end = rest.findIndex((line) => /^\S/.test(line));
+	const description = at < 0 ? "" : [lines[at].replace(/^description\s*:\s*>?-?/, ""), ...(end < 0 ? rest : rest.slice(0, end))].join(" ");
+	assert.ok(description.length > 0, "no description");
+	assert.match(description, /no `?aria\.config\.json`? yet/i);
+	assert.match(description, /agents\.config\.json/);
+	assert.match(description, /\/aria-orchestrator:setup/);
+	assert.doesNotMatch(description, /clean ?up|duplicat/i);
 });
 
 test("R4.2: the Write option's description names the read-only agents as read-only", () => {

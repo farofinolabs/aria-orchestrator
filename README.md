@@ -67,8 +67,15 @@ skills must not make (`contracts.forbidden`). Runtime state goes in
 Run `/aria-orchestrator:setup` to have the config proposed from your
 repository and written once you approve it. It runs `aria init`, which you
 can also call yourself: `aria init --dry-run` shows what it would write,
-`aria init --from <file>` starts from your own config, and it never
-overwrites an existing `aria.config.json`.
+`aria init --from <file>` starts from your own config, and an
+`agents.config.json` in the repository is adopted into the proposal. An
+existing `aria.config.json` is replaced only with `aria init --replace`,
+after you see the changes.
+
+To remove the local copies of hooks, skills and agents that the plugin
+already provides, run `/aria-orchestrator:cleanup` at any time. It runs
+`aria cleanup --dry-run` to list them and `aria cleanup --remove <id>...` to
+delete the ones you confirm; `git restore` brings them back.
 
 To edit by hand, use [`templates/aria.config.json`](templates/aria.config.json)
 as the reference. Its

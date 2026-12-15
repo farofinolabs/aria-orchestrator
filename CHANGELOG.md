@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+## 0.2.13 — 2026-12-15
+
+Ships spec 0019.
+
+### Added
+
+- `/aria-orchestrator:setup` adopts an `agents.config.json` and replaces an existing config after approval, and the new `/aria-orchestrator:cleanup` skill removes duplicated hooks, skills and agents (spec 0019).
+
 ## 0.2.12 — 2026-12-14
 
 Ships spec 0018.

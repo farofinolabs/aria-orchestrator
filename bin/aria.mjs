@@ -6,14 +6,23 @@
 // command or spec, missing argument, unreadable input).
 
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync, readdirSync, realpathSync, statSync } from "node:fs";
+import { existsSync, lstatSync, readFileSync, readdirSync, realpathSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { RUN_ID_PATTERN, scrubGitLocationEnv } from "../lib/approval-registry.mjs";
 import { CONFIG_FILE, ConfigError, loadConfig, normalizeConfig } from "../lib/config.mjs";
 import { buildExecutionGraph, listSpecDirs, resolveSpec } from "../lib/execution-graph.mjs";
+import { CleanupError, cleanupCandidates, removeCandidates } from "../lib/cleanup.mjs";
 import { ScopeError, changedScope, classifyImpact } from "../lib/impact.mjs";
-import { InitWriteError, inferConfig, initWriteProblem, planInit, redactProblems, writeInit } from "../lib/init.mjs";
+import {
+	InitWriteError,
+	adoptConfig,
+	inferConfig,
+	initWriteProblem,
+	planInit,
+	redactProblems,
+	writeInit,
+} from "../lib/init.mjs";
 import {
 	TASK_ID_PATTERN,
 	acceptCommand,
@@ -46,6 +55,7 @@ import { compareHandoffToDelta, hardenedGit, snapshotTree, treeDelta } from "../
 import {
 	DEFECT_CATEGORIES,
 	LOCK_KEY_PATTERN,
+	activeRuns,
 	deadlockProblems,
 	readManifest,
 	runPath,
@@ -81,7 +91,13 @@ Commands:
 
 Setup:
   init [--dry-run] [--from <file>]      Propose and write aria.config.json, the
-                                        .aria/ ignore line and agent files
+       [--replace]                      .aria/ ignore line and agent files; adopts
+                                        agents.config.json; --replace overwrites an
+                                        existing aria.config.json
+  cleanup [--dry-run]                   List the local copies of what the plugin
+                                        provides (hooks, skills, agents, scripts)
+  cleanup --remove <id>...              Delete the listed assets you confirmed;
+                                        git restore brings them back
 
 Gate:
   gate                                  The checks a push must pass: config,
@@ -635,6 +651,16 @@ function jsonPosition(error) {
 	return match ? ` (at position ${match[1]})` : "";
 }
 
+// True for any entry, a dangling symbolic link included.
+function hasEntry(path) {
+	try {
+		lstatSync(path);
+		return true;
+	} catch {
+		return false;
+	}
+}
+
 function init(ctx) {
 	let top;
 	try {
@@ -646,9 +672,21 @@ function init(ctx) {
 	} catch {
 		return refuseInit(ctx, [`${ctx.root} is not inside a git repository`]);
 	}
+	const replace = ctx.options.replace === true;
+	const dryRun = ctx.options["dry-run"] === true;
+	if (replace && dryRun) return refuseInit(ctx, ["--dry-run and --replace cannot be used together"]);
+	if (replace) {
+		try {
+			requireOwnCheckout(ctx);
+		} catch (error) {
+			return refuseInit(ctx, [error.message]);
+		}
+	}
 	let config;
 	let warnings = [];
+	let source = "inferred";
 	if (ctx.options.from !== undefined) {
+		source = "from";
 		let raw;
 		try {
 			raw = readFileSync(resolve(ctx.cwd, ctx.options.from), "utf8");
@@ -660,15 +698,51 @@ function init(ctx) {
 		} catch (error) {
 			return refuseInit(ctx, [`--from file "${ctx.options.from}" is not valid JSON${jsonPosition(error)}`]);
 		}
+	} else if (hasEntry(join(top, "agents.config.json"))) {
+		source = "agents.config.json";
+		const path = join(top, "agents.config.json");
+		let raw;
+		try {
+			if (!lstatSync(path).isFile()) return refuseInit(ctx, ["agents.config.json is not a regular file"]);
+			raw = readFileSync(path, "utf8");
+		} catch (error) {
+			return refuseInit(ctx, [`cannot read agents.config.json: ${error.code ?? error.message}`]);
+		}
+		let imported;
+		try {
+			imported = JSON.parse(raw);
+		} catch (error) {
+			return refuseInit(ctx, [`agents.config.json is not valid JSON${jsonPosition(error)}`]);
+		}
+		if (typeof imported !== "object" || imported === null || Array.isArray(imported)) {
+			return refuseInit(ctx, ["agents.config.json must be a JSON object"]);
+		}
+		({ config, warnings } = adoptConfig(imported));
 	} else {
 		({ config, warnings } = inferConfig(top));
 	}
-	const plan = planInit(top, config, warnings);
+	const plan = planInit(top, config, warnings, {
+		replace: replace || dryRun,
+		skipAgentFiles: source === "agents.config.json",
+	});
 	if (plan.problems.length > 0) {
-		return refuseInit(ctx, ctx.options.from !== undefined ? redactProblems(plan.problems, config) : plan.problems);
+		return refuseInit(ctx, source !== "inferred" ? redactProblems(plan.problems, config) : plan.problems);
 	}
+	config = plan.config;
 	const files = plan.files.map(({ path, action }) => ({ path, action }));
-	if (!ctx.options["dry-run"]) {
+	if (replace && files.some((file) => file.action === "replace")) {
+		const active = activeRuns(top);
+		if (active.length > 0) {
+			return refuseInit(
+				ctx,
+				active.map(
+					(entry) =>
+						`run ${entry.run_id} is ${entry.state ?? "unreadable (no manifest, or one that does not parse)"} in ${entry.worktree}; --replace waits for it to finish or be cancelled`,
+				),
+			);
+		}
+	}
+	if (!dryRun) {
 		try {
 			writeInit(top, plan);
 		} catch (error) {
@@ -677,15 +751,114 @@ function init(ctx) {
 		}
 	}
 	if (ctx.json) {
-		ctx.out.stdout(JSON.stringify({ ok: true, config, files, warnings }));
+		const payload = { ok: true, source, config, files };
+		if (plan.changes) payload.changes = plan.changes;
+		payload.warnings = warnings;
+		ctx.out.stdout(jsonText(payload));
 		return 0;
 	}
-	const written = !ctx.options["dry-run"];
-	if (!written) ctx.out.stdout(`Proposed ${CONFIG_FILE}:\n${JSON.stringify(config, null, 2)}`);
+	const written = !dryRun;
+	if (!written) ctx.out.stdout(escapeControl(`Proposed ${CONFIG_FILE}:\n${JSON.stringify(config, null, 2)}`));
 	ctx.out.stdout(written ? "Wrote:" : "Would write:");
-	for (const file of files) ctx.out.stdout(`  ${file.action.padEnd(6)} ${file.path}`);
-	for (const warning of warnings) ctx.out.stdout(`  warn  ${warning}`);
+	for (const file of files) ctx.out.stdout(`  ${file.action.padEnd(7)} ${file.path}`);
+	if (plan.changes) {
+		const { added, removed, changed, impactRules } = plan.changes;
+		ctx.out.stdout(
+			escapeControl(
+				`Changes: agents +${added.length} -${removed.length} ~${changed.length}; impact rules ${impactRules.before} -> ${impactRules.after} (+${impactRules.added.length} -${impactRules.removed.length} ~${impactRules.changed.length})`,
+			),
+		);
+	}
+	for (const warning of warnings) ctx.out.stdout(escapeControl(`  warn  ${warning}`));
 	return 0;
+}
+
+// --- Cleanup -----------------------------------------------------------------------
+
+const CLEANUP_GROUPS = ["hooks", "skills", "agents", "workflows", "scripts", "other"];
+
+function refuseCleanup(ctx, problems) {
+	if (ctx.json) {
+		ctx.out.stdout(jsonText({ ok: false, problems }));
+	} else {
+		ctx.out.stderr(
+			`aria cleanup: nothing was changed:\n${problems.map((problem) => `  - ${escapeControl(problem)}`).join("\n")}`,
+		);
+	}
+	return 1;
+}
+
+function cleanup(ctx, ids) {
+	const removing = ctx.options.remove === true;
+	if (removing && ids.length === 0) throw new UsageError("cleanup: --remove needs at least one id");
+	if (removing && ctx.options["dry-run"] === true) {
+		throw new UsageError("cleanup: --dry-run and --remove cannot be used together");
+	}
+	if (!removing && ids.length > 0) throw new UsageError(`cleanup: unexpected argument "${ids[0]}"`);
+	const pluginRoot = ctx.env.pluginRoot;
+	try {
+		if (!removing) {
+			const listing = cleanupCandidates(ctx.root, { pluginRoot });
+			if (ctx.json) {
+				ctx.out.stdout(jsonText({ ok: true, ...listing }));
+				return 0;
+			}
+			printCleanupListing(ctx, listing);
+			return 0;
+		}
+		try {
+			requireOwnCheckout(ctx);
+		} catch (error) {
+			return refuseCleanup(ctx, [error.message]);
+		}
+		const result = removeCandidates(ctx.root, ids, { pluginRoot });
+		if (result.ok === false && result.removed === undefined) return refuseCleanup(ctx, result.problems);
+		if (ctx.json) {
+			ctx.out.stdout(jsonText(result));
+			return result.ok ? 0 : 1;
+		}
+		ctx.out.stdout("Removed:");
+		for (const entry of result.removed) {
+			const detail = entry.command === undefined ? "" : `  (hook: ${entry.command})`;
+			ctx.out.stdout(escapeControl(`  ${entry.category.padEnd(9)} ${entry.path}${detail}`));
+		}
+		if (result.references.length > 0) {
+			ctx.out.stdout("Still named by (not edited):");
+			for (const reference of result.references) {
+				ctx.out.stdout(escapeControl(`  ${reference.path}:${reference.line}  names ${reference.target}`));
+			}
+		}
+		const paths = [...new Set(result.removed.map((entry) => entry.path))];
+		ctx.out.stdout(escapeControl(`To undo, run: git restore -- ${paths.join(" ")}`));
+		for (const problem of result.failed) ctx.out.stderr(escapeControl(`aria cleanup: could not remove ${problem}`));
+		return result.ok ? 0 : 1;
+	} catch (error) {
+		if (error instanceof CleanupError) return refuseCleanup(ctx, error.problems);
+		throw error;
+	}
+}
+
+function printCleanupListing(ctx, { candidates, references, warnings }) {
+	if (candidates.length === 0) ctx.out.stdout("Nothing to remove.");
+	for (const category of CLEANUP_GROUPS) {
+		const group = candidates.filter((candidate) => candidate.category === category);
+		if (group.length === 0) continue;
+		ctx.out.stdout(`${category} (${group.length})`);
+		for (const candidate of group) {
+			const mark = candidate.blocked !== null ? "-" : candidate.selected ? "x" : " ";
+			ctx.out.stdout(escapeControl(`  [${mark}] ${candidate.id}  ${candidate.path}`));
+			ctx.out.stdout(escapeControl(`        reason: ${candidate.reason}`));
+			if (candidate.command !== undefined) ctx.out.stdout(escapeControl(`        command: ${candidate.command}`));
+			if (candidate.blocked !== null) ctx.out.stdout(escapeControl(`        blocked: ${candidate.blocked}`));
+		}
+	}
+	if (references.length > 0) {
+		ctx.out.stdout("references (named by files that stay):");
+		for (const reference of references) {
+			ctx.out.stdout(escapeControl(`  ${reference.path}:${reference.line}  names ${reference.target}`));
+		}
+	}
+	for (const warning of warnings) ctx.out.stdout(escapeControl(`  warn  ${warning}`));
 }
 
 // --- Status ------------------------------------------------------------------------
@@ -779,7 +952,8 @@ const COMMANDS = {
 	scope: { run: scope, args: [], options: ["base", "head"], requires: ["base", "head"] },
 	classify: { run: classify, args: [], options: ["base", "head", "files", "manual"] },
 	gate: { run: gateCommand, args: [] },
-	init: { run: init, args: [], options: ["dry-run", "from"] },
+	init: { run: init, args: [], options: ["dry-run", "from", "replace"] },
+	cleanup: { run: cleanup, args: ["id*"], options: ["dry-run", "remove"] },
 	status: { run: status, args: ["run-id?"], options: ["verbose", "debug"] },
 	retro: { run: retro, args: ["run-id"] },
 	usage: { run: usage, args: ["run-id"], options: ["sessions-dir"] },
@@ -825,6 +999,8 @@ const OPTIONS = {
 	checks: { type: "string" },
 	from: { type: "string" },
 	"dry-run": { type: "boolean" },
+	replace: { type: "boolean" },
+	remove: { type: "boolean" },
 	"sessions-dir": { type: "string" },
 };
 
@@ -851,11 +1027,11 @@ function findCommand(positionals) {
 }
 
 function checkUsage(name, command, rest, values) {
-	const required = command.args.filter((arg) => !arg.endsWith("?"));
+	const required = command.args.filter((arg) => !arg.endsWith("?") && !arg.endsWith("*"));
 	if (rest.length < required.length) {
 		throw new UsageError(`${name}: missing <${required[rest.length]}>`);
 	}
-	if (rest.length > command.args.length) {
+	if (rest.length > command.args.length && !command.args.at(-1)?.endsWith("*")) {
 		throw new UsageError(`${name}: unexpected argument "${rest[command.args.length]}"`);
 	}
 	const allowed = new Set(["root", "json", "help", ...(command.options ?? [])]);

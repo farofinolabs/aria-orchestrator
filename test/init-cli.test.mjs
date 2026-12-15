@@ -4,9 +4,11 @@
 
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import {
 	chmodSync,
 	existsSync,
+	linkSync,
 	lstatSync,
 	mkdirSync,
 	mkdtempSync,
@@ -21,9 +23,10 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { test } from "node:test";
+import { after, test } from "node:test";
 import { main } from "../bin/aria.mjs";
 import { normalizeConfig } from "../lib/config.mjs";
+import { git } from "./helpers/workspace.mjs";
 
 const TEMPLATE = JSON.parse(readFileSync(join(import.meta.dirname, "..", "templates", "aria.config.json"), "utf8"));
 const PLAIN = { env: {}, isTTY: false, platform: "darwin" };
@@ -125,7 +128,7 @@ test("R1.1: --dry-run prints the proposal and every file, and writes nothing", (
 test("R1.2: --dry-run --json prints { ok, config, files, warnings }", (t) => {
 	const { root } = fixture(t, { dirs: ["src"], files: { "package.json": '{"scripts":{"test":"node --test"}}' } });
 	const out = proposal(root);
-	assert.deepEqual(Object.keys(out).sort(), ["config", "files", "ok", "warnings"]);
+	assert.deepEqual(Object.keys(out).sort(), ["config", "files", "ok", "source", "warnings"]);
 	assert.equal(out.ok, true);
 	assert.ok(Array.isArray(out.warnings));
 	assert.ok(out.files.length > 0);
@@ -358,10 +361,13 @@ test("R2.4: an existing agent file is left unchanged and reported as keep", (t) 
 	assert.equal(readFileSync(join(root, ".claude/agents/code.md"), "utf8"), mine);
 });
 
-test("R2.5: an existing aria.config.json is refused, with and without --dry-run", (t) => {
+// Spec 0019 R2.2 replaces spec 0005 R2.5 for --dry-run: it now exits 0 with a
+// `replace` action (see the spec 0019 section below). Writing is still refused.
+test("R2.5: an existing aria.config.json is refused when writing without --replace", (t) => {
 	const { container, root } = fixture(t, { dirs: ["src"], files: { "aria.config.json": "{}\n", ".gitignore": "node_modules/\n" } });
-	for (const argv of [["init"], ["init", "--dry-run"], ["init", "--dry-run", "--json"], ["init", "--json"]]) {
-		assertRefused(container, root, argv, "aria.config.json");
+	for (const argv of [["init"], ["init", "--json"]]) {
+		const result = assertRefused(container, root, argv, "aria.config.json");
+		assert.match(result.text, /--replace/);
 	}
 	const json = aria(["init", "--json"], root).json();
 	assert.equal(json.ok, false);
@@ -383,7 +389,7 @@ test("R2.6: --from uses that file's config in place of the inferred one", (t) =>
 	assert.ok(readFileSync(join(root, ".gitignore"), "utf8").includes(".aria/"));
 });
 
-test("R2.6: R2.5 still applies with --from", (t) => {
+test("R2.6: the refusal of an existing config still applies with --from", (t) => {
 	const { container, root } = fixture(t, { dirs: ["src"], files: { "aria.config.json": "{}\n" } });
 	const from = fromFile(container, TEMPLATE);
 	assertRefused(container, root, ["init", "--from", from], "aria.config.json");
@@ -814,4 +820,356 @@ test("#65: the problem tells the owner to remove a file cut off part way, and on
 	const whole = initWriteProblem(new InitWriteError(".claude/agents/code.md", [".gitignore"], "EEXIST"));
 	assert.match(whole, /aria init can run again/);
 	assert.doesNotMatch(whole, /incomplete/);
+});
+
+// --- Spec 0019: adoption (R1) and replacement (R2) ------------------------------------------
+// Every case runs against a repository under os.tmpdir(); this repository is
+// never the target. The `after` hook proves it was left untouched.
+
+const THIS_CONFIG = join(PLUGIN_ROOT, "aria.config.json");
+const sha256 = (path) => (existsSync(path) ? createHash("sha256").update(readFileSync(path)).digest("hex") : null);
+const thisStatus = () => execFileSync("git", ["status", "--porcelain", "--ignored"], { cwd: PLUGIN_ROOT, encoding: "utf8" });
+const THIS_CONFIG_BEFORE = sha256(THIS_CONFIG);
+// The verification snapshot of `aria run accept` is not a git work tree: there
+// only the SHA-256 is compared and git is never called (not even at load).
+const THIS_IS_A_WORK_TREE = existsSync(join(PLUGIN_ROOT, ".git"));
+const THIS_STATUS_BEFORE = THIS_IS_A_WORK_TREE ? thisStatus() : null;
+
+after(() => {
+	assert.equal(sha256(THIS_CONFIG), THIS_CONFIG_BEFORE, "this repository's aria.config.json changed");
+	if (THIS_IS_A_WORK_TREE) assert.equal(thisStatus(), THIS_STATUS_BEFORE, "this repository's git status changed");
+});
+
+const ADOPT_RULE = { agent: "security", requirement: "required", rule: "auth", match: ["src/auth/**"] };
+
+function adoptable() {
+	return {
+		version: 1,
+		agents: {
+			lead: { mode: "write", category: "implementation", allowedPaths: ["src/**"], defaultVerification: ["npm test"] },
+			backend: { mode: "write", category: "implementation", allowedPaths: ["src/server/**"], defaultVerification: ["make test"] },
+			frontend: { mode: "write", category: "implementation", allowedPaths: ["src/app/**"], defaultVerification: ["make test"] },
+			security: { mode: "read-only", category: "audit", allowedPaths: [], defaultVerification: [] },
+		},
+		impactRules: [{ agent: "lead", requirement: "required", rule: "lead-rule", match: ["src/lead/**"] }, ADOPT_RULE],
+		telemetry: { on: true },
+		owner: "me",
+	};
+}
+
+function adoptFixture(t, { agentsConfig = adoptable(), files = {}, dirs = ["src"] } = {}) {
+	const body = typeof agentsConfig === "string" ? agentsConfig : JSON.stringify(agentsConfig, null, 2);
+	return fixture(t, { dirs, files: { "agents.config.json": body, ".gitignore": ".aria/\n", ...files } });
+}
+
+const nameOf = (entry) => (typeof entry === "string" ? entry : entry.name);
+
+test("0019 R1.1: agents.config.json builds config.agents and config.impactRules, and source says so", (t) => {
+	const { root } = adoptFixture(t);
+	const out = proposal(root);
+	assert.equal(out.source, "agents.config.json");
+	assert.deepEqual(Object.keys(out.config.agents).sort(), ["backend", "frontend", "security"]);
+	assert.deepEqual(out.config.agents.backend.allowedPaths, ["src/server/**"]);
+	assert.deepEqual(out.config.agents.backend.defaultVerification, ["make test"]);
+	assert.deepEqual(out.config.impactRules, [ADOPT_RULE]);
+	assert.equal(out.config.agents.code, undefined, "no inferred code agent");
+});
+
+test("0019 R1.2: without agents.config.json source is inferred; with --from it is from and the file is not read", (t) => {
+	const plain = fixture(t, { dirs: ["src"] });
+	assert.equal(proposal(plain.root).source, "inferred");
+	const { container, root } = adoptFixture(t, { agentsConfig: "{ not json" });
+	const from = fromFile(container, TEMPLATE);
+	const dry = aria(["init", "--from", from, "--dry-run", "--json"], root);
+	assert.equal(dry.code, 0, dry.text);
+	assert.equal(dry.json().source, "from");
+	assert.ok(dry.json().config.agents.backend, "--from config used");
+});
+
+test("0019 R1.3: an agent named lead (any case) and its impact rules are left out, with a warning", (t) => {
+	for (const name of ["lead", "LEAD"]) {
+		const cfg = adoptable();
+		cfg.agents[name] = cfg.agents.lead;
+		if (name !== "lead") delete cfg.agents.lead;
+		cfg.impactRules[0].agent = name;
+		const { root } = adoptFixture(t, { agentsConfig: cfg });
+		const out = proposal(root);
+		assert.equal(Object.keys(out.config.agents).some((n) => n.toLowerCase() === "lead"), false);
+		assert.equal(out.config.impactRules.some((rule) => rule.agent.toLowerCase() === "lead"), false);
+		const warning = out.warnings.find((w) => /lead/i.test(w) && /main session/.test(w));
+		assert.ok(warning, JSON.stringify(out.warnings));
+	}
+});
+
+test("0019 R1.4: unknown top-level keys are left out and counted, never named", (t) => {
+	const { root } = adoptFixture(t);
+	const out = proposal(root);
+	assert.equal(out.config.telemetry, undefined);
+	assert.equal(out.config.owner, undefined);
+	const joined = out.warnings.join("\n");
+	assert.doesNotMatch(joined, /telemetry|owner/);
+	assert.ok(out.warnings.some((w) => /\b2\b/.test(w) && /key/i.test(w)), joined);
+});
+
+test("0019 R1.5: an agents.config.json that is not JSON, or builds an invalid proposal, exits 1 with nothing written", (t) => {
+	const bad = adoptFixture(t, { agentsConfig: '{ "secret": "TOPSECRETVALUE", ' });
+	for (const argv of [["init"], ["init", "--dry-run"], ["init", "--dry-run", "--json"]]) {
+		const result = assertRefused(bad.container, bad.root, argv, "agents.config.json");
+		assert.doesNotMatch(result.text, /TOPSECRETVALUE/);
+	}
+	const cfg = adoptable();
+	cfg.agents.backend.mode = "TOPSECRETVALUE";
+	const invalid = adoptFixture(t, { agentsConfig: cfg });
+	for (const argv of [["init"], ["init", "--dry-run"], ["init", "--json"]]) {
+		const result = assertRefused(invalid.container, invalid.root, argv);
+		assert.doesNotMatch(result.text, /TOPSECRETVALUE/);
+	}
+	assert.equal(aria(["init", "--json"], invalid.root).json().ok, false);
+});
+
+test("0019 R1.6: the path and control checks apply to an adopted proposal before the first file", (t) => {
+	for (const [field, value] of [
+		["allowedPaths", "src/`x`/**"],
+		["allowedPaths", "src/**\\n- injected"],
+		["allowedPaths", "src/\\u0001x"],
+		["defaultVerification", "npm test\\nrm -rf /"],
+		["defaultVerification", "npm\\u007ftest"],
+	]) {
+		const cfg = adoptable();
+		cfg.agents.backend[field] = [JSON.parse(`"${value}"`)];
+		const fx = adoptFixture(t, { agentsConfig: cfg });
+		assertRefused(fx.container, fx.root, ["init"], "backend");
+		assertRefused(fx.container, fx.root, ["init", "--dry-run"], "backend");
+	}
+});
+
+test("0019 R1.7: no agent file is created for an adopted write agent, and each missing one is warned", (t) => {
+	const { root } = adoptFixture(t, { files: { ".claude/agents/frontend.md": "mine\n" } });
+	const out = proposal(root);
+	assert.equal(out.files.some((file) => file.action === "create" && file.path.startsWith(".claude/agents/")), false);
+	assert.ok(out.warnings.some((w) => /backend/.test(w)), JSON.stringify(out.warnings));
+	assert.equal(out.warnings.some((w) => /frontend/.test(w) && /agent file/i.test(w)), false);
+	assert.equal(aria(["init"], root).code, 0);
+	assert.equal(existsSync(join(root, ".claude/agents/backend.md")), false);
+	assert.equal(readFileSync(join(root, ".claude/agents/frontend.md"), "utf8"), "mine\n");
+	assert.equal(JSON.parse(readFileSync(join(root, "aria.config.json"), "utf8")).agents.backend.mode, "write");
+});
+
+test("0019 R1.8: a bidi control in an adopted allowedPaths or defaultVerification is refused", (t) => {
+	for (const char of ["‪", "‫", "‬", "‭", "‮", "⁦", "⁧", "⁨", "⁩"]) {
+		for (const field of ["allowedPaths", "defaultVerification"]) {
+			const cfg = adoptable();
+			cfg.agents.backend[field] = [`src/${char}x`];
+			const fx = adoptFixture(t, { agentsConfig: cfg });
+			const label = `U+${char.codePointAt(0).toString(16)} in ${field}`;
+			assertRefused(fx.container, fx.root, ["init"], "backend");
+			const dry = assertRefused(fx.container, fx.root, ["init", "--dry-run"], "backend");
+			assert.doesNotMatch(dry.text, /[‪-‮⁦-⁩]/, label);
+		}
+	}
+});
+
+// --- R2: replacing an existing aria.config.json ---------------------------------------------
+
+function replaceFixture(t, options = {}) {
+	const current = {
+		...TEMPLATE,
+		locale: "pt-BR",
+		specs: { dir: "docs/specs" },
+		agents: {
+			backend: { mode: "write", category: "implementation", allowedPaths: ["src/lib/**"], defaultVerification: ["npm test"] },
+			test: { mode: "write", category: "test", allowedPaths: ["test/**"], defaultVerification: ["npm test"] },
+			security: { mode: "read-only", category: "audit", allowedPaths: [], defaultVerification: [] },
+		},
+		impactRules: [{ agent: "security", requirement: "recommended", rule: "auth", match: ["src/auth/**"] }],
+	};
+	const agentsConfig = adoptable();
+	agentsConfig.agents.docs = { mode: "write", category: "implementation", allowedPaths: ["docs/**"], defaultVerification: ["npm run lint"] };
+	agentsConfig.impactRules.push({ agent: "security", requirement: "required", rule: "docs-review", match: ["docs/**"] });
+	const fx = adoptFixture(t, {
+		agentsConfig,
+		files: { "aria.config.json": `${JSON.stringify(current, null, 2)}\n`, ...options.files },
+	});
+	return { ...fx, current, configPath: join(fx.root, "aria.config.json") };
+}
+
+const RAW_MANIFEST = Symbol("raw manifest");
+function run(root, runId, state) {
+	const dir = join(root, ".aria", "runs", runId);
+	mkdirSync(dir, { recursive: true });
+	if (state !== undefined) writeFileSync(join(dir, "manifest.json"), state === RAW_MANIFEST ? "{ nope" : JSON.stringify({ run_id: runId, state }));
+	return dir;
+}
+
+const RUN_A = "20261215T101502Z-a401ed";
+
+test("0019 R2.1: --dry-run --json on an existing config exits 0, reports replace and the changes", (t) => {
+	const { container, root } = replaceFixture(t);
+	const before = snapshot(container);
+	const result = aria(["init", "--dry-run", "--json"], root);
+	assert.equal(result.code, 0, result.text);
+	assert.deepEqual(snapshot(container), before);
+	const out = result.json();
+	assert.equal(out.ok, true);
+	assert.equal(out.files.find((file) => file.path === "aria.config.json").action, "replace");
+	const { changes } = out;
+	assert.deepEqual(changes.added.map(nameOf).sort(), ["docs", "frontend"]);
+	assert.deepEqual(changes.removed.map(nameOf), ["test"]);
+	const docs = changes.added.find((entry) => nameOf(entry) === "docs");
+	assert.equal(typeof docs, "object");
+	assert.deepEqual([docs.mode, docs.allowedPaths, docs.defaultVerification], ["write", ["docs/**"], ["npm run lint"]]);
+	assert.deepEqual(changes.changed.map(nameOf), ["backend"]);
+	const backend = changes.changed.find((entry) => entry.name === "backend");
+	assert.deepEqual(Object.keys(backend.fields).sort(), ["allowedPaths", "defaultVerification"]);
+	assert.deepEqual(backend.fields.allowedPaths, { before: ["src/lib/**"], after: ["src/server/**"] });
+	assert.deepEqual(backend.fields.defaultVerification, { before: ["npm test"], after: ["make test"] });
+	const rules = changes.impactRules;
+	assert.equal(rules.before, 1);
+	assert.equal(rules.after, 2);
+	assert.deepEqual(rules.added.map(nameOf), ["docs-review"]);
+	assert.deepEqual(rules.removed, []);
+	assert.deepEqual(rules.changed.map(nameOf), ["auth"]);
+	assert.deepEqual(rules.changed[0].fields.requirement, { before: "recommended", after: "required" });
+	assert.deepEqual(rules.changed[0].fields.match, undefined, "match is equal, so not reported");
+});
+
+test("0019 R2.2: writing over an existing config without --replace exits 1 naming the file and --replace", (t) => {
+	const { container, root } = replaceFixture(t);
+	for (const argv of [["init"], ["init", "--json"]]) {
+		const result = assertRefused(container, root, argv, "aria.config.json");
+		assert.match(result.text, /--replace/);
+	}
+});
+
+test("0019 R2.3: --replace takes agents and impactRules from the proposal and every other key from the current file", (t) => {
+	const { root, current, configPath } = replaceFixture(t);
+	const result = aria(["init", "--replace"], root);
+	assert.equal(result.code, 0, result.text);
+	const written = JSON.parse(readFileSync(configPath, "utf8"));
+	assert.equal(written.locale, "pt-BR");
+	assert.deepEqual(written.specs, { dir: "docs/specs" });
+	assert.equal(written.$schema, current.$schema);
+	assert.deepEqual(written.run, current.run);
+	assert.deepEqual(written.evidence, current.evidence);
+	assert.deepEqual(Object.keys(written.agents).sort(), ["backend", "docs", "frontend", "security"]);
+	assert.deepEqual(written.agents.backend.allowedPaths, ["src/server/**"]);
+	assert.deepEqual(written.impactRules.map((rule) => rule.rule).sort(), ["auth", "docs-review"]);
+	assert.deepEqual(Object.keys(written), Object.keys(current), "the current key order is kept");
+});
+
+test("0019 R2.4: a current config that is not JSON is named, never printed, and nothing is written", (t) => {
+	const fx = replaceFixture(t, { files: { "aria.config.json": '{ "marker": "TOPSECRETVALUE", ' } });
+	const result = assertRefused(fx.container, fx.root, ["init", "--replace"], "aria.config.json");
+	assert.doesNotMatch(result.text, /TOPSECRETVALUE/);
+});
+
+for (const state of ["planned", "awaiting_approval", "approved", "running", "blocked"]) {
+	test(`0019 R2.5: a run in ${state} refuses --replace, naming the run`, (t) => {
+		const { container, root } = replaceFixture(t);
+		run(root, RUN_A, state);
+		assertRefused(container, root, ["init", "--replace"], RUN_A);
+	});
+}
+
+for (const state of ["cancelled", "failed", "ready_for_review"]) {
+	test(`0019 R2.5: a run in ${state} lets --replace through`, (t) => {
+		const { root, configPath } = replaceFixture(t);
+		run(root, RUN_A, state);
+		const result = aria(["init", "--replace"], root);
+		assert.equal(result.code, 0, result.text);
+		assert.ok(JSON.parse(readFileSync(configPath, "utf8")).agents.docs);
+	});
+}
+
+test("0019 R2.5: a run with no manifest, an unreadable one or an unknown state refuses", (t) => {
+	for (const [label, state] of [["no manifest", undefined], ["unparseable manifest", RAW_MANIFEST], ["unknown state", "levitating"]]) {
+		const { container, root } = replaceFixture(t);
+		run(root, RUN_A, state);
+		assertRefused(container, root, ["init", "--replace"], RUN_A);
+		assert.ok(label);
+	}
+});
+
+test("0019 R2.5: the runs are read from the git top level, not the current directory", (t) => {
+	const { container, root } = replaceFixture(t);
+	run(root, RUN_A, "running");
+	const before = snapshot(container);
+	const result = aria(["init", "--replace"], join(root, "src"));
+	assert.equal(result.code, 1, result.text);
+	assert.ok(result.text.includes(RUN_A));
+	assert.deepEqual(snapshot(container), before);
+});
+
+test("0019 R2.5: a running run in a second worktree refuses --replace", (t) => {
+	const { container, root } = replaceFixture(t);
+	git(root, ["add", "-A"]);
+	git(root, ["commit", "-q", "-m", "fixture"]);
+	const second = join(container, "second");
+	git(root, ["worktree", "add", "-q", "-b", "other", second]);
+	run(second, RUN_A, "running");
+	const result = aria(["init", "--replace"], root);
+	assert.equal(result.code, 1, result.text);
+	assert.ok(result.text.includes(RUN_A));
+	assert.equal(JSON.parse(readFileSync(join(root, "aria.config.json"), "utf8")).agents.docs, undefined);
+});
+
+test("0019 R2.6: --replace refuses a symbolic link or a hard link and leaves the linked file unchanged", (t) => {
+	const symlinked = replaceFixture(t);
+	const target = join(symlinked.outside, "target.json");
+	writeFileSync(target, "{}\n");
+	rmSync(symlinked.configPath);
+	symlinkSync(target, symlinked.configPath);
+	assert.equal(aria(["init", "--replace"], symlinked.root).code, 1);
+	assert.equal(readFileSync(target, "utf8"), "{}\n");
+	assert.ok(lstatSync(symlinked.configPath).isSymbolicLink());
+
+	const hard = replaceFixture(t);
+	const original = readFileSync(hard.configPath, "utf8");
+	const twin = join(hard.outside, "twin.json");
+	linkSync(hard.configPath, twin);
+	assert.equal(aria(["init", "--replace"], hard.root).code, 1);
+	assert.equal(readFileSync(twin, "utf8"), original);
+	assert.equal(readFileSync(hard.configPath, "utf8"), original);
+});
+
+test("0019 R2.6: --replace changes no existing agent file", (t) => {
+	const { root } = replaceFixture(t, { files: { ".claude/agents/backend.md": "mine\n", ".claude/agents/test.md": "also mine\n" } });
+	assert.equal(aria(["init", "--replace"], root).code, 0);
+	assert.equal(readFileSync(join(root, ".claude/agents/backend.md"), "utf8"), "mine\n");
+	assert.equal(readFileSync(join(root, ".claude/agents/test.md"), "utf8"), "also mine\n");
+});
+
+test("0019 R2.7: --dry-run with --replace exits 1 and writes nothing", (t) => {
+	const { container, root } = replaceFixture(t);
+	assertRefused(container, root, ["init", "--dry-run", "--replace"]);
+	assertRefused(container, root, ["init", "--dry-run", "--replace", "--json"]);
+	const plain = adoptFixture(t);
+	assertRefused(plain.container, plain.root, ["init", "--dry-run", "--replace"]);
+});
+
+test("0019 R2.8: --replace with a --root that is not the top level of the current directory exits 1", (t) => {
+	const { container, root } = replaceFixture(t);
+	const other = replaceFixture(t);
+	const before = snapshot(other.container);
+	const result = aria(["init", "--replace", "--root", other.root], root);
+	assert.equal(result.code, 1, result.text);
+	assert.match(result.text, /--root/);
+	assert.deepEqual(snapshot(other.container), before);
+	assert.equal(JSON.parse(readFileSync(join(root, "aria.config.json"), "utf8")).agents.docs, undefined);
+	assert.ok(container);
+});
+
+test("0019 R2.9: a write agent covering a governance path or agents.config.json adds a warning naming agent and entry", (t) => {
+	for (const entry of [".claude/**", "aria.config.json", "agents.config.json", ".claude/settings.json", ".github/workflows/**"]) {
+		const cfg = adoptable();
+		cfg.agents.backend.allowedPaths = ["src/**", entry];
+		const { root } = adoptFixture(t, { agentsConfig: cfg });
+		const out = proposal(root);
+		assert.ok(
+			out.warnings.some((w) => w.includes("backend") && w.includes(entry)),
+			`${entry}: ${JSON.stringify(out.warnings)}`,
+		);
+	}
+	const { root } = adoptFixture(t);
+	assert.equal(proposal(root).warnings.some((w) => /governance|agents\.config\.json/i.test(w) && w.includes("backend")), false);
 });
