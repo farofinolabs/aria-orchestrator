@@ -830,11 +830,14 @@ const THIS_CONFIG = join(PLUGIN_ROOT, "aria.config.json");
 const sha256 = (path) => (existsSync(path) ? createHash("sha256").update(readFileSync(path)).digest("hex") : null);
 const thisStatus = () => execFileSync("git", ["status", "--porcelain", "--ignored"], { cwd: PLUGIN_ROOT, encoding: "utf8" });
 const THIS_CONFIG_BEFORE = sha256(THIS_CONFIG);
-const THIS_STATUS_BEFORE = thisStatus();
+// The verification snapshot of `aria run accept` is not a git work tree: there
+// only the SHA-256 is compared and git is never called (not even at load).
+const THIS_IS_A_WORK_TREE = existsSync(join(PLUGIN_ROOT, ".git"));
+const THIS_STATUS_BEFORE = THIS_IS_A_WORK_TREE ? thisStatus() : null;
 
 after(() => {
 	assert.equal(sha256(THIS_CONFIG), THIS_CONFIG_BEFORE, "this repository's aria.config.json changed");
-	assert.equal(thisStatus(), THIS_STATUS_BEFORE, "this repository's git status changed");
+	if (THIS_IS_A_WORK_TREE) assert.equal(thisStatus(), THIS_STATUS_BEFORE, "this repository's git status changed");
 });
 
 const ADOPT_RULE = { agent: "security", requirement: "required", rule: "auth", match: ["src/auth/**"] };
