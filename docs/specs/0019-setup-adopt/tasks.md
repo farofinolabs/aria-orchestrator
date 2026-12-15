@@ -1,11 +1,11 @@
 # Tasks: setup adopts an existing orchestration
 
 **Spec ID:** 0019
-**Status:** Draft
+**Status:** Implemented (R1.1 to R6.10, v0.2.13; run 20261215T121820Z-000174, 867/867 tests). Manual end-to-end check of R5/R6 not run; known issues S0019-FINAL-1, -2 and -4 open (tasks.md)
 
 ## Tasks
 
-- [ ] **T1** Write the failing tests for adoption and replacement (`test`) → R1.1, R1.2, R1.3, R1.4, R1.5, R1.6, R1.7, R1.8, R2.1, R2.2, R2.3, R2.4, R2.5, R2.6, R2.7, R2.8, R2.9
+- [x] **T1** Write the failing tests for adoption and replacement (`test`) → R1.1, R1.2, R1.3, R1.4, R1.5, R1.6, R1.7, R1.8, R2.1, R2.2, R2.3, R2.4, R2.5, R2.6, R2.7, R2.8, R2.9 — landed 7d8a901 (run 20261215T111451Z-eb5120; earlier 34f5b34, 66f8387)
 
   Add cases to `test/init-cli.test.mjs` with the fixtures of `design.md`
   §5: an `agents.config.json` holding a `lead` agent, an impact rule for
@@ -54,7 +54,7 @@
     - node --check test/init-cli.test.mjs
   ```
 
-- [ ] **T2** Write the failing tests for cleanup (`test`) → R3.1, R3.2, R3.3, R3.4, R3.5, R3.6, R3.7, R3.8, R3.9, R3.10, R3.11, R3.12, R3.13, R3.14, R4.1, R4.2, R4.3, R4.4, R4.5, R4.6, R4.7, R4.8, R4.9, R4.10, R4.11
+- [x] **T2** Write the failing tests for cleanup (`test`) → R3.1, R3.2, R3.3, R3.4, R3.5, R3.6, R3.7, R3.8, R3.9, R3.10, R3.11, R3.12, R3.13, R3.14, R4.1, R4.2, R4.3, R4.4, R4.5, R4.6, R4.7, R4.8, R4.9, R4.10, R4.11 — landed c76801a
 
   Create `test/cleanup-cli.test.mjs` with the cleanup fixture of
   `design.md` §5; point the plugin root at this repository, and always pass
@@ -118,7 +118,7 @@
     - node --check test/cleanup-cli.test.mjs
   ```
 
-- [ ] **T3** Adopt `agents.config.json` and replace an existing config (`engine`) → R1.1, R1.2, R1.3, R1.4, R1.5, R1.6, R1.7, R1.8, R2.1, R2.2, R2.3, R2.4, R2.5, R2.6, R2.7, R2.8, R2.9
+- [x] **T3** Adopt `agents.config.json` and replace an existing config (`engine`) → R1.1, R1.2, R1.3, R1.4, R1.5, R1.6, R1.7, R1.8, R2.1, R2.2, R2.3, R2.4, R2.5, R2.6, R2.7, R2.8, R2.9 — landed 652f687 (run 20261215T111451Z-eb5120; re-verified)
 
   Implement `design.md` §1, Adoption and Replacement: `adoptConfig`,
   `configChanges` and the `replace` and `skipAgentFiles` options in
@@ -137,7 +137,7 @@
     - npm test
   ```
 
-- [ ] **T4** List and remove duplicated assets (`engine`) → R3.1, R3.2, R3.3, R3.4, R3.5, R3.6, R3.7, R3.8, R3.9, R3.10, R3.11, R3.12, R3.13, R3.14, R4.1, R4.2, R4.3, R4.4, R4.5, R4.6, R4.7, R4.8, R4.9, R4.10, R4.11
+- [x] **T4** List and remove duplicated assets (`engine`) → R3.1, R3.2, R3.3, R3.4, R3.5, R3.6, R3.7, R3.8, R3.9, R3.10, R3.11, R3.12, R3.13, R3.14, R4.1, R4.2, R4.3, R4.4, R4.5, R4.6, R4.7, R4.8, R4.9, R4.10, R4.11 — landed 9053f32 (run 20261215T114548Z-1e36bc; re-verified)
 
   Implement `design.md` §1, Cleanup: `lib/cleanup.mjs` and the `cleanup`
   command in `bin/aria.mjs`, reusing `activeRuns` from T3. Make T2's
@@ -153,7 +153,7 @@
     - npm test
   ```
 
-- [ ] **T5** Write the failing tests for the setup and cleanup skill texts (`test`) → R5.1, R5.2, R5.3, R5.4, R5.5, R6.1, R6.2, R6.3, R6.4, R6.5, R6.6, R6.7, R6.8, R6.9, R6.10
+- [x] **T5** Write the failing tests for the setup and cleanup skill texts (`test`) → R5.1, R5.2, R5.3, R5.4, R5.5, R6.1, R6.2, R6.3, R6.4, R6.5, R6.6, R6.7, R6.8, R6.9, R6.10 — landed 9af5e02
 
   Add cases to `test/setup-skill.test.mjs` for `skills/setup/SKILL.md`:
   the `source` line, the Replace/Adjust/Cancel options, the "Clean up
@@ -188,7 +188,7 @@
     - node --check test/help-skill.test.mjs
   ```
 
-- [ ] **T7** Give the cleanup skill its model policy entry (`engine`) → R6.1
+- [x] **T7** Give the cleanup skill its model policy entry (`engine`) → R6.1 — landed c3a654f
 
   `node bin/aria.mjs validate contracts` requires every skill the plugin
   ships to have an entry in `SKILL_POLICY` (`lib/model-policy.mjs`). Add
@@ -206,7 +206,7 @@
     - node --test test/contracts.test.mjs
   ```
 
-- [ ] **T6** Write the cleanup skill and rewrite setup, help, README and CHANGELOG (`content`) → R5.1, R5.2, R5.3, R5.4, R5.5, R6.1, R6.2, R6.3, R6.4, R6.5, R6.6, R6.7, R6.8, R6.9, R6.10
+- [x] **T6** Write the cleanup skill and rewrite setup, help, README and CHANGELOG (`content`) → R5.1, R5.2, R5.3, R5.4, R5.5, R6.1, R6.2, R6.3, R6.4, R6.5, R6.6, R6.7, R6.8, R6.9, R6.10 — landed a4dd910
 
   Create `skills/cleanup/SKILL.md` and update `skills/setup/SKILL.md` per
   `design.md` §1, Skills (single-quoted ids, ids only from the output,
@@ -250,11 +250,46 @@
   deletes files): `security` reviews the plan before dispatch and the
   committed change before close.
 
+## Run notes
+
+- Six pre-dispatch `security` rounds (S0019-PLAN-1 to -42) were folded
+  into the spec before the first approval.
+- Runs 20261215T101502Z-a401ed, 20261215T104816Z-5dedcb,
+  20261215T111451Z-eb5120 and 20261215T114548Z-1e36bc were cancelled and
+  re-created with `--carry`. The causes were T1 test defects (raw-text run
+  manifests; a `git status` at module load that broke in the accept
+  snapshot), a T2 test that contradicted R3.2/R3.14, two Lead sequencing
+  errors (T4 dispatched while T3's change was uncommitted, which voided
+  T3's evidence; T3 run beside T5's red tests), and a scope gap: the
+  cleanup skill needs a `SKILL_POLICY` entry, so T7 was added.
+- T3 and T4 in the final run changed no files: their code is in
+  652f687 and 9053f32 from earlier runs. Their R1-R4 evidence rests on the
+  test suite and the final `security` review, which read that code
+  (S0019-FINAL-3).
+- Controller behaviours seen: `aria-execute` cannot target one task; a
+  carried task loses acceptance when a later task edits a shared file
+  (`bin/aria.mjs`); `previous_findings` came back empty after a Lead
+  `run fail`.
+
+## Known issues (final review, not blocking)
+
+- S0019-FINAL-1 (Low): a script that a hook in `.claude/settings.local.json`
+  still runs is not blocked and not listed in `references`; cleanup reads
+  kept hooks only from `.claude/settings.json`.
+- S0019-FINAL-2 (Low): agent names are compared with exact case, so on a
+  case-insensitive filesystem `.claude/agents/Backend.md` for configured
+  agent `backend` is listed as removable (not preselected).
+- S0019-FINAL-4 (Info): the setup skill's Adjust path for a replace tells
+  the model to run `--dry-run` with `--replace`, which R2.7 refuses; it
+  fails closed.
+- Not verified: the manual end-to-end run of R5/R6 above.
+
 ## Done criteria
 
-- [ ] `npm test` green and `aria validate contracts` with 0 findings.
-- [ ] Every R#.# verified by a test or by the manual check above.
-- [ ] `security` reviewed the plan before dispatch and the change before done.
-- [ ] After `aria run close`: version bumped and CHANGELOG section written
+- [x] `npm test` green (867/867) and `aria validate contracts` with 0 findings.
+- [ ] Every R#.# verified by a test or by the manual check above. Open:
+  the manual R5/R6 check was not run.
+- [x] `security` reviewed the plan before dispatch and the change before done.
+- [x] After `aria run close`: version bumped and CHANGELOG section written
   (`CLAUDE.md`), `Status:` updated in the three files.
-- [ ] The draft pull request marked ready for review.
+- [x] The draft pull request marked ready for review.

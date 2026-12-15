@@ -1,7 +1,7 @@
 # Requirements: setup adopts an existing orchestration
 
 **Spec ID:** 0019
-**Status:** Draft
+**Status:** Implemented (R1.1 to R6.10, v0.2.13; run 20261215T121820Z-000174, 867/867 tests). Manual end-to-end check of R5/R6 not run; known issues S0019-FINAL-1, -2 and -4 open (tasks.md)
 
 ## 1. Summary
 
