@@ -12,6 +12,7 @@ import { parseArgs } from "node:util";
 import { RUN_ID_PATTERN, scrubGitLocationEnv } from "../lib/approval-registry.mjs";
 import { CONFIG_FILE, ConfigError, loadConfig, normalizeConfig } from "../lib/config.mjs";
 import { buildExecutionGraph, listSpecDirs, resolveSpec } from "../lib/execution-graph.mjs";
+import { CleanupError, cleanupCandidates, removeCandidates } from "../lib/cleanup.mjs";
 import { ScopeError, changedScope, classifyImpact } from "../lib/impact.mjs";
 import {
 	InitWriteError,
@@ -93,6 +94,10 @@ Setup:
        [--replace]                      .aria/ ignore line and agent files; adopts
                                         agents.config.json; --replace overwrites an
                                         existing aria.config.json
+  cleanup [--dry-run]                   List the local copies of what the plugin
+                                        provides (hooks, skills, agents, scripts)
+  cleanup --remove <id>...              Delete the listed assets you confirmed;
+                                        git restore brings them back
 
 Gate:
   gate                                  The checks a push must pass: config,
@@ -768,6 +773,94 @@ function init(ctx) {
 	return 0;
 }
 
+// --- Cleanup -----------------------------------------------------------------------
+
+const CLEANUP_GROUPS = ["hooks", "skills", "agents", "workflows", "scripts", "other"];
+
+function refuseCleanup(ctx, problems) {
+	if (ctx.json) {
+		ctx.out.stdout(jsonText({ ok: false, problems }));
+	} else {
+		ctx.out.stderr(
+			`aria cleanup: nothing was changed:\n${problems.map((problem) => `  - ${escapeControl(problem)}`).join("\n")}`,
+		);
+	}
+	return 1;
+}
+
+function cleanup(ctx, ids) {
+	const removing = ctx.options.remove === true;
+	if (removing && ids.length === 0) throw new UsageError("cleanup: --remove needs at least one id");
+	if (removing && ctx.options["dry-run"] === true) {
+		throw new UsageError("cleanup: --dry-run and --remove cannot be used together");
+	}
+	if (!removing && ids.length > 0) throw new UsageError(`cleanup: unexpected argument "${ids[0]}"`);
+	const pluginRoot = ctx.env.pluginRoot;
+	try {
+		if (!removing) {
+			const listing = cleanupCandidates(ctx.root, { pluginRoot });
+			if (ctx.json) {
+				ctx.out.stdout(jsonText({ ok: true, ...listing }));
+				return 0;
+			}
+			printCleanupListing(ctx, listing);
+			return 0;
+		}
+		try {
+			requireOwnCheckout(ctx);
+		} catch (error) {
+			return refuseCleanup(ctx, [error.message]);
+		}
+		const result = removeCandidates(ctx.root, ids, { pluginRoot });
+		if (result.ok === false && result.removed === undefined) return refuseCleanup(ctx, result.problems);
+		if (ctx.json) {
+			ctx.out.stdout(jsonText(result));
+			return result.ok ? 0 : 1;
+		}
+		ctx.out.stdout("Removed:");
+		for (const entry of result.removed) {
+			const detail = entry.command === undefined ? "" : `  (hook: ${entry.command})`;
+			ctx.out.stdout(escapeControl(`  ${entry.category.padEnd(9)} ${entry.path}${detail}`));
+		}
+		if (result.references.length > 0) {
+			ctx.out.stdout("Still named by (not edited):");
+			for (const reference of result.references) {
+				ctx.out.stdout(escapeControl(`  ${reference.path}:${reference.line}  names ${reference.target}`));
+			}
+		}
+		const paths = [...new Set(result.removed.map((entry) => entry.path))];
+		ctx.out.stdout(escapeControl(`To undo, run: git restore -- ${paths.join(" ")}`));
+		for (const problem of result.failed) ctx.out.stderr(escapeControl(`aria cleanup: could not remove ${problem}`));
+		return result.ok ? 0 : 1;
+	} catch (error) {
+		if (error instanceof CleanupError) return refuseCleanup(ctx, error.problems);
+		throw error;
+	}
+}
+
+function printCleanupListing(ctx, { candidates, references, warnings }) {
+	if (candidates.length === 0) ctx.out.stdout("Nothing to remove.");
+	for (const category of CLEANUP_GROUPS) {
+		const group = candidates.filter((candidate) => candidate.category === category);
+		if (group.length === 0) continue;
+		ctx.out.stdout(`${category} (${group.length})`);
+		for (const candidate of group) {
+			const mark = candidate.blocked !== null ? "-" : candidate.selected ? "x" : " ";
+			ctx.out.stdout(escapeControl(`  [${mark}] ${candidate.id}  ${candidate.path}`));
+			ctx.out.stdout(escapeControl(`        reason: ${candidate.reason}`));
+			if (candidate.command !== undefined) ctx.out.stdout(escapeControl(`        command: ${candidate.command}`));
+			if (candidate.blocked !== null) ctx.out.stdout(escapeControl(`        blocked: ${candidate.blocked}`));
+		}
+	}
+	if (references.length > 0) {
+		ctx.out.stdout("references (named by files that stay):");
+		for (const reference of references) {
+			ctx.out.stdout(escapeControl(`  ${reference.path}:${reference.line}  names ${reference.target}`));
+		}
+	}
+	for (const warning of warnings) ctx.out.stdout(escapeControl(`  warn  ${warning}`));
+}
+
 // --- Status ------------------------------------------------------------------------
 
 function status(ctx, [given]) {
@@ -860,6 +953,7 @@ const COMMANDS = {
 	classify: { run: classify, args: [], options: ["base", "head", "files", "manual"] },
 	gate: { run: gateCommand, args: [] },
 	init: { run: init, args: [], options: ["dry-run", "from", "replace"] },
+	cleanup: { run: cleanup, args: ["id*"], options: ["dry-run", "remove"] },
 	status: { run: status, args: ["run-id?"], options: ["verbose", "debug"] },
 	retro: { run: retro, args: ["run-id"] },
 	usage: { run: usage, args: ["run-id"], options: ["sessions-dir"] },
@@ -906,6 +1000,7 @@ const OPTIONS = {
 	from: { type: "string" },
 	"dry-run": { type: "boolean" },
 	replace: { type: "boolean" },
+	remove: { type: "boolean" },
 	"sessions-dir": { type: "string" },
 };
 
@@ -932,11 +1027,11 @@ function findCommand(positionals) {
 }
 
 function checkUsage(name, command, rest, values) {
-	const required = command.args.filter((arg) => !arg.endsWith("?"));
+	const required = command.args.filter((arg) => !arg.endsWith("?") && !arg.endsWith("*"));
 	if (rest.length < required.length) {
 		throw new UsageError(`${name}: missing <${required[rest.length]}>`);
 	}
-	if (rest.length > command.args.length) {
+	if (rest.length > command.args.length && !command.args.at(-1)?.endsWith("*")) {
 		throw new UsageError(`${name}: unexpected argument "${rest[command.args.length]}"`);
 	}
 	const allowed = new Set(["root", "json", "help", ...(command.options ?? [])]);
