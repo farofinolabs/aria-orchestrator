@@ -39,7 +39,11 @@
   with an unknown `state`. A refusal case must fail if `activeRuns`
   ignored the state. Spec 0019 R1.1 and R1.2 add `source` to the
   `--dry-run --json` output, so the existing spec 0005 R1.2 key-set test
-  expects `source` too.
+  expects `source` too. The check that this repository is unchanged must
+  also hold inside the verification snapshot of `aria run accept`, which is
+  not a git work tree (`GIT_CEILING_DIRECTORIES` is set): there it compares
+  only the SHA-256 of `aria.config.json` and never calls git at module
+  load (run 20261215T104816Z-5dedcb blocked on this).
 
   ```yaml task-meta
   id: T1
