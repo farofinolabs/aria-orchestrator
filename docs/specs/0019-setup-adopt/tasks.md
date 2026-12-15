@@ -101,6 +101,14 @@
   and after: only deletions and the settings rewrite appear. Record the
   red run.
 
+  Consistency rule (from run 20261215T111451Z-eb5120, where T4 could not
+  pass): every `hooks` candidate has path `.claude/settings.json` (R3.2,
+  R3.14), so an assertion that a path is "never a candidate of its own"
+  (R3.6, R3.13) applies to the non-hooks categories only. A file the
+  earlier attempt wrote is kept at
+  `/private/tmp/claude-501/s/369204898094/scratchpad/t2-cleanup-cli.test.mjs`;
+  its one known defect is that assertion at its line 447.
+
   ```yaml task-meta
   id: T2
   depends_on: [T3]
