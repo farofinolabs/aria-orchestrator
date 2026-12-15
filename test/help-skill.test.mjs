@@ -7,7 +7,7 @@ import { test } from "node:test";
 
 const path = (relative) => new URL(`../${relative}`, import.meta.url);
 const GROUPS = {
-	Start: ["setup", "orchestrate", "interview", "spec", "follow-run"],
+	Start: ["setup", "cleanup", "orchestrate", "interview", "spec", "follow-run"],
 	Review: ["security", "pr-review", "doubt-review", "presenter", "reality-check", "retro"],
 	Engineering: ["test", "debugging", "deprecation", "source-grounding"],
 	Help: ["help"],
@@ -92,6 +92,24 @@ test("R1.1: the plugin ships a help skill named help", () => {
 test("R1.6: help sets disable-model-invocation: true", () => {
 	const { frontmatter } = split(realHelp());
 	assert.match(frontmatter, /^disable-model-invocation:\s*true\s*$/m);
+});
+
+test("R6.9: help lists /aria-orchestrator:cleanup next to /aria-orchestrator:setup in the Start group", () => {
+	const found = sections(split(realHelp()).body);
+	const start = found.get([...found.keys()].find((key) => key.startsWith("Start")));
+	assert.ok(start, "no Start group");
+	const lines = start.filter((line) => line.includes("/aria-orchestrator:"));
+	const setupAt = lines.findIndex((line) => line.includes("/aria-orchestrator:setup"));
+	const cleanupAt = lines.findIndex((line) => line.includes("/aria-orchestrator:cleanup"));
+	assert.ok(setupAt >= 0, "help does not list setup");
+	assert.ok(cleanupAt >= 0, "help does not list /aria-orchestrator:cleanup");
+	assert.equal(Math.abs(cleanupAt - setupAt), 1, "cleanup is not next to setup");
+});
+
+test("R6.9: help keeps disable-model-invocation: true and has no allowed-tools", () => {
+	const { frontmatter } = split(realHelp());
+	assert.match(frontmatter, /^disable-model-invocation:\s*true\s*$/m);
+	assert.doesNotMatch(frontmatter, /^allowed-tools\s*:/m);
 });
 
 test("R1.6: help frontmatter keys are exactly name, description, effort, disable-model-invocation", () => {
