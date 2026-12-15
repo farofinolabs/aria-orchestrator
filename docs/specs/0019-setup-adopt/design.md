@@ -126,15 +126,22 @@ Script paths come from a hook command with one regular expression:
 `\$\{?CLAUDE_PROJECT_DIR\}?/([^"'\s]+)`. A match that is not a regular file
 inside the top level is ignored with a warning. The same expression runs
 over the hook entries that are not candidates: a script one of them names
-is blocked ("named by a kept hook: <Event> <matcher>", R3.3), and that
+is blocked ("named by a kept hook: <Event> <matcher>", R3.3). For that
+block, a kept hook names a script when its command contains the script's
+top-level-relative path as a literal substring, so `"$CLAUDE_PROJECT_DIR"/x`
+and `cd "$CLAUDE_PROJECT_DIR" && node x` count too; the regex is used
+only to discover candidates, and that
 entry is listed in `references` with path `.claude/settings.json` (R3.9).
 
 Every git call goes through `hardenedGit` from `lib/run-evidence.mjs`
 (hardened flags, no global or system config, `GIT_OPTIONAL_LOCKS=0`), so
 the consumer's fsmonitor, hooks or filters never run (R4.10). Git state
 comes from three read-only calls run once for the whole
-listing: `git ls-files -z` (tracked), `git diff --name-only -z`
-(modified), `git diff --cached --name-only -z` (staged). `blocked` is the
+listing: `git ls-files -v -z` (tracked, with the tag that marks
+skip-worktree `S` and assume-unchanged lowercase entries, both blocked:
+git diff never shows their local edits, and `git restore` cannot bring
+them back), `git diff --name-only -z` (modified), `git diff --cached
+--name-only -z` (staged). `blocked` is the
 first reason that holds, in the order of R3.8. A skill directory is
 walked with `readdirSync` and `lstatSync`, never following a link, and is
 blocked when any entry is a symbolic link or a file that is not tracked

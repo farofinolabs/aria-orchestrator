@@ -15,7 +15,11 @@
   symbolic link and one that is a hard link (the replace is refused and
   the linked file is unchanged), an `agents.config.json` with U+202E in a
   `defaultVerification` (refused, R1.8), and an impact rule whose
-  `requirement` changes (listed under `changes.impactRules.changed`). For
+  `requirement` changes (listed under `changes.impactRules.changed`).
+  Every `--replace` case passes an explicit `cwd` under `os.tmpdir()`, and
+  the suite asserts that the SHA-256 of this repository's
+  `aria.config.json` and `git status --porcelain --ignored` are the same
+  before and after. For
   R2.5, a running run in a second worktree (`git worktree add`) refuses;
   `--replace` with `--root` at a second repository under `os.tmpdir()`
   exits 1 (R2.8); a changed agent reports `allowedPaths` and
@@ -58,7 +62,13 @@
   hook passing `$CLAUDE_PROJECT_DIR/aria.config.json` and
   `$CLAUDE_PROJECT_DIR/../x` as arguments makes those paths blocked, never
   removable; an id taken before a committed change to the file or a
-  reorder of the hook group is refused by `--remove`; a candidate name
+  reorder of the hook group is refused by `--remove`; a modified
+  skip-worktree file and a modified assume-unchanged file are blocked and
+  survive, and a skip-worktree `settings.json` blocks every hooks
+  candidate; a kept hook that names the script as
+  `"$CLAUDE_PROJECT_DIR"/scripts/shared-guard.mjs` and one that uses
+  `cd "$CLAUDE_PROJECT_DIR" && node scripts/shared-guard.mjs` both block
+  that script and appear in `references`; a candidate name
   with `*` does not hide references; every hooks candidate is blocked when `settings.json` is modified, and
   when it is staged (R3.14); a hook argument naming `.github/CODEOWNERS` or
   `.claude/agents/backend.md` (a configured agent) is blocked as
