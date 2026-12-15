@@ -28,7 +28,8 @@ import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import { REGISTRY_DIR, resolveCommonDir } from "../lib/approval-registry.mjs";
 import { STATE_DIR, loadConfig } from "../lib/config.mjs";
-import { buildExecutionGraph, foldCase, pathFitsTerritory } from "../lib/execution-graph.mjs";
+import { foldCase, pathFitsTerritory } from "../lib/execution-graph.mjs";
+import { approvedRunPlan } from "../lib/run-state.mjs";
 import { feedsInterpreterHeredoc, shellTokens, withoutHeredocBodies } from "../lib/shell-tokens.mjs";
 
 const WRITE_TOOLS = ["Write", "Edit", "MultiEdit", "NotebookEdit"];
@@ -81,27 +82,24 @@ export function activeTasks(root) {
 				unreadable = true;
 				continue;
 			}
-			if (state.state === "running") tasks.push({ runId, spec: manifest.spec, ...state });
+			if (state.state === "running") tasks.push({ ...state, runId, spec: manifest.spec, manifest: { ...manifest, run_id: runId } });
 		}
 	}
 	return { tasks, unreadable };
 }
 
-// The caller's territory, from the running tasks and their task-meta, read
-// through the same graph the controller uses.
+// The caller's territory, from the running tasks as the owner approved them
+// (spec 0018), never from `tasks.md`. No readable approved plan, no territory.
 function actorTerritory(root, config, actor, running) {
-	const specsDir = join(root, config.specs.dir);
 	const territory = [];
+	const plans = new Map();
 	for (const task of running) {
-		let graph;
-		try {
-			graph = buildExecutionGraph(specsDir, task.spec, config);
-		} catch {
-			continue;
-		}
-		const node = graph.tasks.find((candidate) => candidate.id === task.task_id);
-		if (node && node.ownerProblems?.length > 0) continue;
-		if (node && node.owner === actor) territory.push(...node.allowed_paths);
+		if (!plans.has(task.manifest.run_id)) plans.set(task.manifest.run_id, approvedRunPlan(root, task.manifest));
+		const plan = plans.get(task.manifest.run_id);
+		if (!plan) continue;
+		const node = plan.nodes.find((candidate) => candidate?.id === task.task_id);
+		if (!node || node.owner_problems?.length > 0) continue;
+		if (node.owner === actor && Array.isArray(node.allowed_paths)) territory.push(...node.allowed_paths);
 	}
 	if (actor === "lead") {
 		for (const spec of new Set(running.map((task) => task.spec))) territory.push(`${config.specs.dir}/${spec}/**`);

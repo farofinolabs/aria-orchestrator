@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+## 0.2.12 — 2026-12-14
+
+Ships spec 0018.
+
+### Fixed
+
+- While a task runs, the tool guard and `aria run accept`, `verify` and
+  `fail` read the task's `allowed_paths`, owner and `verification` from the
+  approved plan (`approved-plan.json`, checked against the approval digest)
+  instead of `tasks.md`, so editing `tasks.md` mid-run cannot widen a task or
+  swap its check (#102).
+
 ## 0.2.11 — 2026-12-14
 
 Ships spec 0017.
