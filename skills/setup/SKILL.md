@@ -3,8 +3,9 @@ name: setup
 description: >
   Proposes and writes `aria.config.json` for a repository, with the project's
   agents, paths and verification command, after the owner approves what will
-  be written. Use when the repository has no `aria.config.json` yet, or when
-  the owner types `/aria-orchestrator:setup`.
+  be written. Use when the repository has no `aria.config.json` yet, when it
+  has an `agents.config.json` to adopt, or when the owner types
+  `/aria-orchestrator:setup`.
 effort: low
 ---
 
@@ -12,25 +13,35 @@ effort: low
 
 `aria init` reads the repository and proposes a config. This skill shows that
 proposal and writes it only when the owner says so.
-Nothing is written before the owner picks Write.
+Nothing is written before the owner picks Write or Replace.
 
 ## 1. Propose
 
 Run `aria init --dry-run --json`. It writes nothing.
 
-If the output says `aria.config.json` already exists, say so and stop.
-Never offer to overwrite or replace it; the owner edits it by hand (`templates/aria.config.json` is the reference).
+Show the owner, only from that output and never invented:
 
-Otherwise show the owner, only from that output and never invented:
-
+- the `source` of the config: `agents.config.json` when the repository has
+  one to adopt (say so), `from` for a file the owner passed, otherwise
+  `inferred`;
 - the agents and the paths each may write;
 - the verification command each agent runs;
+- the impact rules, when the config has any;
 - the warnings;
-- the files `aria init` would create, append to or keep.
+- the files `aria init` would create, append to, replace or keep.
+
+If a file in `files` has the action `replace`, `aria.config.json` already
+exists and the proposal would replace its agents and impact rules. Also show
+`changes` from the output: the agents added, removed and changed, and the
+impact rules added, removed and changed, with the before and after value of
+every changed field. Show every warning; a warning about a write agent whose
+paths cover governance files matters most.
 
 ## 2. Ask
 
-Ask with `AskUserQuestion`, one single-choice question with three options:
+Ask with `AskUserQuestion`, one single-choice question with three options.
+
+When the action of `aria.config.json` in `files` is `create`:
 
 - **Write**: write these files. Give this option a `description` that says
   what it grants, so the owner can approve from the dialog alone. For each write agent,
@@ -41,17 +52,45 @@ Ask with `AskUserQuestion`, one single-choice question with three options:
 - **Adjust**: change the proposal first.
 - **Cancel**: write nothing.
 
+When that action is `replace`, the options are Replace, Adjust and Cancel:
+
+- **Replace**: replace the agents and impact rules of the existing
+  `aria.config.json`. Give it a `description` built the same way: each write
+  agent and its paths from `config.agents`, the read-only agents named as
+  read-only, and the warnings from the output.
+- **Adjust**: change the proposal first.
+- **Cancel**: change nothing.
+
 ## 3. Act on the answer
 
 **Write.** Run `aria init`, or `aria init --from <file>` if the owner adjusted
 the config. Then run `aria validate config` and show its result.
 
+**Replace.** Run `aria init --replace`, or `aria init --replace --from <file>`
+if the owner adjusted the config. Then run `aria validate config` and show
+its result. If `aria init` refuses because a run is active, show the reason
+and stop.
+
 **Adjust.** Ask what to change. Write the changed config to a temporary file
 outside the repository (`mktemp`), never inside the working tree. Show
-`aria init --from <file> --dry-run --json` in the same way as step 1, then ask
-again as in step 2.
+`aria init --from <file> --dry-run --json` in the same way as step 1 (with
+`--replace` too when the action is `replace`), then ask again as in step 2.
 
 **Cancel.** Write nothing and stop.
+
+## 4. Offer cleanup
+
+After a successful write or replace, run `aria cleanup --dry-run --json`. If
+it lists at least one unblocked candidate, ask with `AskUserQuestion`, one
+single-choice question with two options:
+
+- **Clean up now**: follow the steps of the cleanup skill
+  (`skills/cleanup/SKILL.md`), from its question per category, using the
+  output you already have.
+- **Later**: remove nothing.
+
+Say that `/aria-orchestrator:cleanup` does the same at any time. If no
+candidate is unblocked, say nothing about cleanup.
 
 ## Next step
 

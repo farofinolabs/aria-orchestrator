@@ -20,6 +20,7 @@ Print each group and its lines as written here.
 ## Start
 
 - `/aria-orchestrator:setup` - propose and write `aria.config.json` for this repository, after you approve it.
+- `/aria-orchestrator:cleanup` - remove the local copies of hooks, skills and agents the plugin already provides, after you confirm each one.
 - `/aria-orchestrator:orchestrate` - run an approved spec from reality check to close-out.
 - `/aria-orchestrator:interview` - confirm the intent, one question at a time, before a spec exists.
 - `/aria-orchestrator:spec` - write or close a spec: EARS criteria and `tasks.md`.
