@@ -5,7 +5,7 @@
 
 ## Tasks
 
-- [ ] **T1** Write the failing tests for adoption and replacement (`test`) → R1.1, R1.2, R1.3, R1.4, R1.5, R1.6, R1.7, R1.8, R2.1, R2.2, R2.3, R2.4, R2.5, R2.6, R2.7
+- [ ] **T1** Write the failing tests for adoption and replacement (`test`) → R1.1, R1.2, R1.3, R1.4, R1.5, R1.6, R1.7, R1.8, R2.1, R2.2, R2.3, R2.4, R2.5, R2.6, R2.7, R2.8, R2.9
 
   Add cases to `test/init-cli.test.mjs` with the fixtures of `design.md`
   §5: an `agents.config.json` holding a `lead` agent, an impact rule for
@@ -16,7 +16,12 @@
   the linked file is unchanged), an `agents.config.json` with U+202E in a
   `defaultVerification` (refused, R1.8), and an impact rule whose
   `requirement` changes (listed under `changes.impactRules.changed`). For
-  R2.5, one fake `.aria/runs/<id>/manifest.json` per state: `planned`,
+  R2.5, a running run in a second worktree (`git worktree add`) refuses;
+  `--replace` with `--root` at a second repository under `os.tmpdir()`
+  exits 1 (R2.8); a changed agent reports `allowedPaths` and
+  `defaultVerification` before and after, and a write agent given
+  `.claude/**` or `aria.config.json` adds a warning (R2.9). One fake
+  `.aria/runs/<id>/manifest.json` per state: `planned`,
   `awaiting_approval`, `approved`, `running` and `blocked` refuse;
   `cancelled`, `failed` and `ready_for_review` let the replace through; a
   run directory with no manifest and one with a manifest that does not
@@ -39,14 +44,16 @@
   its working directory to a repository under `os.tmpdir()` (not `--root`),
   asserting this repository is unchanged after the suite: `git status
   --porcelain --ignored`, a SHA-256 of `.claude/settings.json`, and a
-  listing of `.claude/` and `.aria/runs/` including ignored entries, all
+  listing of `.claude/` including ignored entries and of the run ids (not
+  the contents) under `.aria/runs/`, all
   taken before and after. Every git and file operation on fixture names
-  uses `execFileSync` or `fs`, never a shell string, and no file named
+  uses `execFileSync` or `fs`, never a shell string, and fixture commits
+  use `git()` from `test/helpers/workspace.mjs`, and no file named
   `pwned` exists anywhere after the suite. It runs
   after T3 so that its red tests never sit in the tree while T3's `npm
   test` runs. Also cover: one hook removed from a two-command group keeps
   the other; a configured agent file and a protected skill's file that
-  name the script are never listed; `--remove` and `aria init --replace` with `--root` at a second
+  name the script are never listed; `--remove` with `--root` at a second
   repository under `os.tmpdir()` (never this checkout) exit 1 (R4.11); a
   hook passing `$CLAUDE_PROJECT_DIR/aria.config.json` and
   `$CLAUDE_PROJECT_DIR/../x` as arguments makes those paths blocked, never
@@ -80,7 +87,7 @@
     - node --check test/cleanup-cli.test.mjs
   ```
 
-- [ ] **T3** Adopt `agents.config.json` and replace an existing config (`engine`) → R1.1, R1.2, R1.3, R1.4, R1.5, R1.6, R1.7, R1.8, R2.1, R2.2, R2.3, R2.4, R2.5, R2.6, R2.7
+- [ ] **T3** Adopt `agents.config.json` and replace an existing config (`engine`) → R1.1, R1.2, R1.3, R1.4, R1.5, R1.6, R1.7, R1.8, R2.1, R2.2, R2.3, R2.4, R2.5, R2.6, R2.7, R2.8, R2.9
 
   Implement `design.md` §1, Adoption and Replacement: `adoptConfig`,
   `configChanges` and the `replace` and `skipAgentFiles` options in
@@ -182,6 +189,11 @@
   "Later", then runs `/aria-orchestrator:cleanup` in a scratch copy of the
   bernardo-pet shape (the cleanup fixture), and confirms the questions,
   the permission prompts and the restart note.
+- Red runs: after each of T1, T2 and T5 is accepted, and before the task
+  it proves (T3, T4, T6) is dispatched, the Lead runs `node --test <file>`
+  on that tree and
+  confirms the cases for R2.5, R2.8, R3.13, R3.14, R4.2, R4.6, R4.7 and
+  R4.9 fail; the output goes in the pull request (S0019-PLAN-38).
 - Impact is high (`lib/**`, `bin/**`, `skills/**`, and a command that
   deletes files): `security` reviews the plan before dispatch and the
   committed change before close.

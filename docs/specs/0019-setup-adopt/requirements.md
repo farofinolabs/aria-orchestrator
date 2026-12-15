@@ -73,13 +73,15 @@ existing config is never replaced) and the non-goal "updating an existing
 
 ### R2. As an owner with an `aria.config.json` already written, I want to replace it after seeing the difference, so that a wrong first setup is not permanent
 
-- **R2.1** WHEN `aria init --dry-run --json` runs and `aria.config.json` exists, the system SHALL exit 0 with `ok: true`, report the config file with `action: "replace"`, and print `changes`: the agents added, removed and changed (an agent is changed when its `mode`, `category`, `allowedPaths` or `defaultVerification` differs), and `impactRules`: the number of rules before and after, and the rules added, removed and changed by their `rule` name (a rule is changed when its `agent`, `requirement` or `match` differs). This replaces spec 0005 R2.5 for `--dry-run`.
+- **R2.1** WHEN `aria init --dry-run --json` runs and `aria.config.json` exists, the system SHALL exit 0 with `ok: true`, report the config file with `action: "replace"`, and print `changes`: the agents added, removed and changed (an agent is changed when its `mode`, `category`, `allowedPaths` or `defaultVerification` differs), and `impactRules`: the number of rules before and after, and the rules added, removed and changed by their `rule` name (a rule is changed when its `agent`, `requirement` or `match` differs). Each changed agent or rule SHALL be `{ name, fields }`, where `fields` maps every field that differs to `{ before, after }`; each added agent SHALL carry its `mode`, `allowedPaths` and `defaultVerification`.
 - **R2.2** IF `aria.config.json` exists and `aria init` runs without `--dry-run` and without `--replace`, THEN the system SHALL exit 1 naming the file and `--replace`, and SHALL write nothing.
 - **R2.3** WHEN the system replaces `aria.config.json`, the new file SHALL take `agents` and `impactRules` from the proposal, and every other top-level key (`$schema`, `version`, `locale`, `specs`, `evidence`, `run`, `contracts`) from the current file when the current file has it.
 - **R2.4** IF the current `aria.config.json` cannot be read as JSON, THEN `aria init --replace` SHALL exit 1 naming the file without printing its content, and SHALL write nothing.
-- **R2.5** IF a run under `.aria/runs/` of the git top level (never of the current directory) is in a state other than `cancelled`, `failed` or `ready_for_review` (the states `lib/run-state.mjs` already counts as finished), or has a manifest that is missing, cannot be read or holds a state the system does not know, THEN `aria init --replace` SHALL exit 1 naming the run, and SHALL write nothing.
+- **R2.5** IF a run under `.aria/runs/` of any worktree of the repository (as `git worktree list --porcelain` lists them, the current one included, resolved from the git top level and never from the current directory) is in a state other than `cancelled`, `failed` or `ready_for_review` (the states `lib/run-state.mjs` already counts as finished), or has a manifest that is missing, cannot be read or holds a state the system does not know, THEN `aria init --replace` SHALL exit 1 naming the run, and SHALL write nothing.
 - **R2.6** WHEN `aria init --replace` writes, the system SHALL write `aria.config.json` last, as spec 0010 R2.1 requires, through an open with `O_NOFOLLOW` and without `O_TRUNC`, then an `fstat` of the handle that requires a regular file with one link whose device and inode equal an `lstat` of the path checked inside the top level, and only then a truncate and the write, and SHALL NOT change any `.claude/agents/<name>.md` that already exists.
 - **R2.7** IF `aria init` is given both `--dry-run` and `--replace`, THEN it SHALL exit 1 and write nothing.
+- **R2.8** IF `aria init --replace` is given a `--root` that is not the git top level of the current directory, THEN it SHALL exit 1 and write nothing, as `requireOwnCheckout` does for approvals.
+- **R2.9** WHEN the proposal gives a write agent an `allowedPaths` entry that covers a path `isGovernancePath` (`lib/impact.mjs`) matches, or that equals or contains `agents.config.json`, THEN `warnings` SHALL name the agent and the entry. This replaces spec 0005 R2.5 for `--dry-run`.
 
 ### R3. As an owner, I want a list of the local assets the plugin duplicates, so that I can see what to remove and why
 
@@ -110,12 +112,12 @@ existing config is never replaced) and the non-goal "updating an existing
 - **R4.8** WHEN `aria cleanup --remove` finishes, the output SHALL list the `references` of R3.9 for the removed paths and SHALL name `git restore` as the way back.
 - **R4.9** WHEN the system rewrites `.claude/settings.json`, it SHALL use the same write as R2.6: an open with `O_NOFOLLOW` and without `O_TRUNC`, then an `fstat` of the handle that requires a regular file with one link whose device and inode equal an `lstat` of the path checked inside the top level, and only then a truncate and the write.
 - **R4.10** The system SHALL run every git command through `hardenedGit` (`lib/run-evidence.mjs`), so that a repository's fsmonitor, hooks, external diff or filters never run during a listing or a removal. The one exception is the existing top-level check of `requireOwnCheckout` (R4.11), whose `gitTopLevel` SHALL stay unchanged because the approval commands share it.
-- **R4.11** IF `aria cleanup --remove` or `aria init --replace` is given a `--root` that is not the git top level of the current directory, THEN it SHALL exit 1 and change nothing, as `requireOwnCheckout` does for approvals.
+- **R4.11** IF `aria cleanup --remove` is given a `--root` that is not the git top level of the current directory, THEN it SHALL exit 1 and change nothing, as `requireOwnCheckout` does for approvals.
 
 ### R5. As an owner, I want `/aria-orchestrator:setup` to walk me through adoption with clicks, so that I approve each step from the dialog
 
 - **R5.1** WHEN `aria init --dry-run --json` reports `source: "agents.config.json"`, the `setup` skill SHALL say so and show the agents, paths, verification, impact rules and warnings from that output, never invented.
-- **R5.2** WHEN the output reports the config with `action: "replace"`, the skill SHALL show `changes`, including the impact rules added, removed and changed, and ask with `AskUserQuestion`, with the options Replace, Adjust and Cancel; Replace SHALL run `aria init --replace`, with `--from <file>` when adjusted. This replaces spec 0005 R3.7.
+- **R5.2** WHEN the output reports the config with `action: "replace"`, the skill SHALL show `changes`, including the impact rules added, removed and changed, the before and after values of every changed field, and every warning of R2.9, and ask with `AskUserQuestion`, with the options Replace, Adjust and Cancel; Replace SHALL run `aria init --replace`, with `--from <file>` when adjusted. This replaces spec 0005 R3.7.
 - **R5.3** WHEN a write or a replace succeeds and `aria cleanup --dry-run --json` lists at least one unblocked candidate, the skill SHALL ask with the options "Clean up now" and "Later", and SHALL say that `/aria-orchestrator:cleanup` does it at any time.
 - **R5.4** WHEN the owner picks "Clean up now", the skill SHALL follow the `cleanup` skill's steps (R6.2 to R6.8); WHEN the owner picks "Later", it SHALL remove nothing.
 - **R5.5** The skill's frontmatter SHALL NOT pre-approve `aria init --replace`, so that it keeps Claude Code's permission prompt.
@@ -159,7 +161,8 @@ existing config is never replaced) and the non-goal "updating an existing
 - Accepted risk (S0019-PLAN-29): `aria init --replace` and `aria cleanup
   --remove` write through Node, so the tool guard's path checks do not see
   what they write, and they are not on the guard's subagent lead-only list.
-  During a run the barrier is `activeRuns` (R2.5, R4.5). Adding both
+  During a run the barrier is `activeRuns` (R2.5, R4.5), which reads the
+  runs of every worktree of the repository (S0019-PLAN-34). Adding both
   commands to the lead-only list in `hooks/tool-guard.mjs` is left to a
   later spec; the final review checks that `activeRuns` reads the git top
   level and treats an unknown state as active.

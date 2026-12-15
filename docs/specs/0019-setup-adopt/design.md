@@ -35,6 +35,13 @@ agent file becomes a warning in place of a `create`.
   computes `changes` with a new `configChanges(current, proposed)`
   (`{ added, removed, changed, impactRules: { before, after, added,
   removed, changed } }`, rules keyed by their `rule` name).
+- `configChanges` reports, for each changed agent or rule, every
+  differing field with its `before` and `after`, and each added agent with
+  its `mode`, `allowedPaths` and `defaultVerification` (R2.1). A write
+  agent whose `allowedPaths` entry covers a governance path
+  (`isGovernancePath`, tested on the entry's literal prefix and on the
+  governance paths that exist in the tree) or `agents.config.json` adds a
+  warning (R2.9).
 - `--dry-run` never refuses for an existing config (R2.1). A write without
   `--replace` is refused (R2.2), and `--dry-run` with `--replace` exits 1
   (R2.7).
@@ -42,9 +49,13 @@ agent file becomes a warning in place of a `create`.
   current file's key order kept (R2.3). If the current file does not parse,
   the error names the file only (R2.4).
 - Before writing, `activeRuns(root)` (new, in `lib/run-state.mjs`) lists
-  every run directory under `.aria/runs/` whose manifest `state` is not
-  `cancelled`, `failed` or `ready_for_review`, the same finished set the
-  lock code in `lib/run-state.mjs` uses; any entry refuses (R2.5). A
+  every run directory under `.aria/runs/` of every worktree of the
+  repository (`git worktree list --porcelain` through `hardenedGit`; a
+  worktree whose directory is gone is skipped) whose manifest `state` is
+  not in `FINISHED_STATES`. T3 extracts the inline
+  `["cancelled", "failed", "ready_for_review"]` of the lock-holder check
+  into one exported constant `FINISHED_STATES` used by both; that is the
+  only change it makes to existing code in `lib/run-state.mjs`; any entry refuses (R2.5). A
   missing manifest or one that does not parse counts as active, so a broken
   run never lets a replace through. A `ready_for_review` run that later
   returns to `running` meets a changed config through its plan's
@@ -153,7 +164,7 @@ The text output passes every path, reason, command and warning through
 `--remove` are exclusive; `aria cleanup` with neither behaves as
 `--dry-run`. `init --replace` and `cleanup --remove` call
 `requireOwnCheckout`, so `--root` cannot aim them at another repository
-(R4.11). The `other` and `workflows` rules (R3.6) skip `.claude/agents/`,
+(R2.8, R4.11). The `other` and `workflows` rules (R3.6) skip `.claude/agents/`,
 `.claude/skills/` and paths inside a candidate directory, and require the
 file to name a scripts candidate; neither is preselected.
 
@@ -233,9 +244,10 @@ downgrade; files a cleanup removed come back with `git restore`.
   leaves `ready_for_review` again meets the changed config through its
   plan's governance digest (`lib/run-state.mjs`), which voids its approval.
 - **`lib/run-state.mjs` and `bin/aria.mjs` in T3's and T4's paths.** T3
-  only adds `activeRuns`; the final review checks that the diff to
-  `lib/run-state.mjs` only adds code and reuses the existing finished set
-  (S0019-PLAN-17), and that the diff to `bin/aria.mjs` only adds the
+  only adds `activeRuns` and the extracted `FINISHED_STATES`; the final
+  review checks that the diff to `lib/run-state.mjs` only adds code apart
+  from replacing the inline literal with that constant (S0019-PLAN-17,
+  S0019-PLAN-37), and that the diff to `bin/aria.mjs` only adds the
   source selection, `--replace`, the `cleanup` command and help lines,
   leaving `run approve`, `record-approval`, `cancel`, `requireOwnCheckout`
   and `gitTopLevel` unchanged (S0019-PLAN-30, S0019-PLAN-31).
@@ -258,7 +270,7 @@ downgrade; files a cleanup removed come back with `git restore`.
 | Requirement | Proof |
 |---|---|
 | R1.1–R1.8 | `test/init-cli.test.mjs`, fixtures with `agents.config.json` |
-| R2.1–R2.7 | `test/init-cli.test.mjs`, fixtures with an existing config and a fake active run |
+| R2.1–R2.9 | `test/init-cli.test.mjs`, fixtures with an existing config and a fake active run |
 | R3.1–R3.14 | `test/cleanup-cli.test.mjs`, a git fixture holding the bernardo-pet shape |
 | R4.1–R4.11 | `test/cleanup-cli.test.mjs` |
 | R5.1–R5.5 | `test/setup-skill.test.mjs` (skill text) and a manual run in a scratch repository |
