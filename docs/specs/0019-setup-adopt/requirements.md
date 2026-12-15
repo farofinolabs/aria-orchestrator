@@ -83,14 +83,14 @@ existing config is never replaced) and the non-goal "updating an existing
 ### R3. As an owner, I want a list of the local assets the plugin duplicates, so that I can see what to remove and why
 
 - **R3.1** WHEN `aria cleanup --dry-run --json` runs, the system SHALL print one JSON object `{ ok, candidates, references, warnings }` and SHALL write nothing. Each candidate SHALL be `{ id, category, path, reason, selected, blocked }`, plus `command` for a `hooks` candidate, where `category` is one of `hooks`, `skills`, `agents`, `workflows`, `scripts`, `other`, and `blocked` is `null` or the reason it cannot be removed.
-- **R3.2** The system SHALL list as a `hooks` candidate each hook entry of `.claude/settings.json` whose event and `matcher` equal those of an entry of the plugin's `hooks/hooks.json`, with `selected: false`, the reason "same event and matcher as a plugin hook", and `command` set to the entry's command. A matching event and matcher does not mean the hook enforces the same rule, so the owner selects hooks.
-- **R3.3** The system SHALL list as a `scripts` candidate each file under the git top level that a `hooks` candidate's command names through `$CLAUDE_PROJECT_DIR`, with `selected: false`; IF a hook entry of `.claude/settings.json` that is not a candidate names the same file, THEN that candidate SHALL be blocked naming that hook's event and matcher.
+- **R3.2** The system SHALL list as a `hooks` candidate each hook (one command inside a matcher group) of `.claude/settings.json` whose group's event and `matcher` equal those of an entry of the plugin's `hooks/hooks.json`, with `selected: false`, the reason "same event and matcher as a plugin hook", and `command` set to that hook's command. A matching event and matcher does not mean the hook enforces the same rule, so the owner selects hooks.
+- **R3.3** The system SHALL list as a `scripts` candidate each file under the git top level that a `hooks` candidate's command names through `$CLAUDE_PROJECT_DIR`, with `selected: false`; IF a hook of `.claude/settings.json` that is not a candidate names the same file, THEN that candidate SHALL be blocked naming that hook's event and matcher.
 - **R3.4** The system SHALL list as a `skills` candidate each directory `.claude/skills/<name>/` whose `<name>` equals a skill of the plugin, with `selected: true`, unless `<name>` is an agent of `aria.config.json`, in which case `selected` SHALL be `false`.
 - **R3.5** The system SHALL list as an `agents` candidate each file `.claude/agents/<name>.md` whose `<name>` is not an agent of `aria.config.json`, with `selected: true` when `<name>` equals an agent of the plugin and `false` otherwise.
-- **R3.6** The system SHALL list as a `workflows` candidate each file under `.claude/workflows/`, and as an `other` candidate each other file under `.claude/` except `settings.json` and `settings.local.json`, that contains the path of a `scripts` candidate, with `selected: true`.
+- **R3.6** The system SHALL list as a `workflows` candidate each file under `.claude/workflows/` that contains the path of a `scripts` candidate, and as an `other` candidate each other file under `.claude/` that contains such a path, except `settings.json`, `settings.local.json`, anything under `.claude/agents/` or `.claude/skills/` (owned by R3.4 and R3.5) and any path inside a candidate directory; both with `selected: false`.
 - **R3.7** IF `aria.config.json` exists and `agents.config.json` exists at the git top level, THEN the system SHALL list `agents.config.json` as an `other` candidate with `selected: false`.
 - **R3.8** IF a candidate's file is untracked, modified, staged, a symbolic link, resolves outside the git top level, or has a path with a character outside `A-Z a-z 0-9 . _ - / @ +` ("unsafe file name"), or IF `.claude/settings.json` is untracked for a `hooks` candidate, THEN its `blocked` SHALL name that reason and its `selected` SHALL be `false`.
-- **R3.9** For each candidate with a path, `references` SHALL list every tracked file outside the candidates and outside `<specs.dir>` that contains that path, and every hook entry of `.claude/settings.json` that is not a candidate and names that path, as `{ path, line, target }`.
+- **R3.9** For each candidate with a path, `references` SHALL list every tracked file outside the candidates and outside `<specs.dir>` that contains that path, and every hook of `.claude/settings.json` that is not a candidate and names that path, as `{ path, line, target }`.
 - **R3.10** IF `aria.config.json` is missing, THEN `aria cleanup` SHALL exit 1 naming `/aria-orchestrator:setup`, and SHALL write nothing.
 - **R3.11** The text output of `aria cleanup --dry-run` SHALL group the candidates by category and show each one's `reason`, `blocked` and `command`, with every path, reason, command and warning passed through `escapeControl` (`lib/terminal-text.mjs`).
 - **R3.12** Each candidate's `id` SHALL be `<category>:<12 lowercase hex>`, the hex being the start of a SHA-256 of the category, path and (for a hook) event, matcher and index, so that an id never carries a file name, a matcher or a shell character.
@@ -99,13 +99,15 @@ existing config is never replaced) and the non-goal "updating an existing
 
 - **R4.1** WHEN `aria cleanup --remove <id>...` runs, the system SHALL delete exactly the candidates named, SHALL exit 0, and SHALL print each path it removed.
 - **R4.2** IF an id given to `--remove` does not match `^(hooks|skills|agents|workflows|scripts|other):[0-9a-f]{12}$`, is not a current candidate, or names a candidate whose `blocked` is not `null`, THEN `aria cleanup` SHALL exit 1 naming it, and SHALL remove nothing.
-- **R4.3** WHEN a `hooks` candidate is removed, the system SHALL remove only that entry from `.claude/settings.json`, SHALL remove an event array left empty and a `hooks` object left empty, and SHALL keep every other key and value of the file.
+- **R4.3** WHEN a `hooks` candidate is removed, the system SHALL remove only that one hook from its matcher group in `.claude/settings.json`, SHALL remove a group left with no hook, an event array left empty and a `hooks` object left empty, and SHALL keep every other key and value of the file.
 - **R4.4** WHEN a `skills` candidate is listed or removed, the system SHALL walk its directory with `readdir` and `lstat`, never following a link, and SHALL delete it only if every entry is a tracked, unmodified regular file or a directory; IF an entry is untracked (git-ignored included), modified, staged or a symbolic link, THEN that candidate SHALL be blocked (R3.8).
 - **R4.5** IF a run under `.aria/runs/` is active as R2.5 defines it, THEN `aria cleanup --remove` SHALL exit 1 naming the run, and SHALL remove nothing.
 - **R4.6** The system SHALL make every check of R4.2 and R4.5, and re-run the checks of R3.8 for each named candidate, before it removes the first one.
 - **R4.7** The system SHALL NOT run a git command that writes the index, a ref or the working tree; it SHALL only delete files and rewrite `.claude/settings.json`.
 - **R4.8** WHEN `aria cleanup --remove` finishes, the output SHALL list the `references` of R3.9 for the removed paths and SHALL name `git restore` as the way back.
 - **R4.9** WHEN the system rewrites `.claude/settings.json`, it SHALL open it with a flag that refuses a symbolic link and check that the opened file is a regular file before writing.
+- **R4.10** The system SHALL run every git command through `hardenedGit` (`lib/run-evidence.mjs`), so that a repository's fsmonitor, hooks, external diff or filters never run during a listing or a removal.
+- **R4.11** IF `aria cleanup --remove` or `aria init --replace` is given a `--root` that is not the git top level of the current directory, THEN it SHALL exit 1 and change nothing, as `requireOwnCheckout` does for approvals.
 
 ### R5. As an owner, I want `/aria-orchestrator:setup` to walk me through adoption with clicks, so that I approve each step from the dialog
 
@@ -142,6 +144,13 @@ existing config is never replaced) and the non-goal "updating an existing
 - `aria.config.json`, `.claude/agents/**` and `.claude/settings.json` are
   governance paths in a consumer repository; the change cleanup leaves in
   the working tree goes through that repository's review.
+- Accepted risk (S0019-PLAN-16): the permission prompt of R5.5 and R6.7 is
+  not guaranteed. Auto mode or an allow rule such as `Bash(node:*)` skips
+  it, and the skill's Remove/Cancel question is enforced by the skill text,
+  not by code. Cleanup's real safety net is that it deletes only tracked,
+  unmodified files (`git restore` brings them back) and refuses while a run
+  is active; without a run the main session could delete those files
+  directly anyway.
 
 ## 6. Open questions
 

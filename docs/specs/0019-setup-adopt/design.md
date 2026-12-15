@@ -70,7 +70,7 @@ from `bin/aria.mjs`. The plugin's skill names are the directory names of
 
 Candidate ids are opaque and shell-safe (R3.12): `<category>:` followed by
 the first 12 hex digits of `sha256(category + "\0" + path)`, with
-`"\0" + event + "\0" + matcher + "\0" + index` appended for a hook. They
+`"\0" + event + "\0" + matcher + "\0" + group + "\0" + hook` appended for a hook. They
 are stable while the tree does not change, and they never carry a file
 name or a matcher, so a Bash command built from them has nothing to
 expand. `--remove` refuses an id that does not match
@@ -80,7 +80,10 @@ looks anything up (R4.2). A candidate path with a character outside
 applied in the order R3.2, R3.3, R3.4, R3.5, R3.6, R3.7, and a path that
 is already a candidate is not listed twice.
 
-Hooks are never preselected (R3.2): an equal event and matcher says the
+A hooks candidate is one command inside a matcher group, identified by
+event, matcher, group index and hook index, so removing it never takes a
+sibling command of the same group with it (R3.2, R4.3). Hooks are never
+preselected (R3.2): an equal event and matcher says the
 hook runs on the same calls, not that it enforces the same rule. Each
 hooks candidate carries its `command`, which the text output and the
 skill show. Scripts follow their hook and are not preselected either.
@@ -92,7 +95,10 @@ over the hook entries that are not candidates: a script one of them names
 is blocked ("named by a kept hook: <Event> <matcher>", R3.3), and that
 entry is listed in `references` with path `.claude/settings.json` (R3.9).
 
-Git state comes from three read-only calls run once for the whole
+Every git call goes through `hardenedGit` from `lib/run-evidence.mjs`
+(hardened flags, no global or system config, `GIT_OPTIONAL_LOCKS=0`), so
+the consumer's fsmonitor, hooks or filters never run (R4.10). Git state
+comes from three read-only calls run once for the whole
 listing: `git ls-files -z` (tracked), `git diff --name-only -z`
 (modified), `git diff --cached --name-only -z` (staged). `blocked` is the
 first reason that holds, in the order of R3.8. A skill directory is
@@ -108,8 +114,9 @@ candidate path, limited by pathspecs that exclude the candidates and
 `removeCandidates` re-runs `cleanupCandidates`, checks every id (R4.2),
 `activeRuns` (R4.5) and the blocked state (R4.6) before the first removal,
 then removes in the order hooks, others, scripts, workflows, agents,
-skills. Hook removal parses `.claude/settings.json`, deletes the entries by
-index from the highest down, prunes empty arrays and an empty `hooks`, and
+skills. Hook removal parses `.claude/settings.json`, deletes the hooks by
+index from the highest down, prunes groups left with no hook, empty event
+arrays and an empty `hooks`, and
 writes back with two-space indentation and a trailing newline (R4.3),
 through the same `O_NOFOLLOW` open and `fstat` check as the config
 replace (R4.9). It never calls git for writing (R4.7).
@@ -120,7 +127,11 @@ The text output passes every path, reason, command and warning through
 **CLI.** `aria init [--dry-run] [--from <file>] [--replace] [--json]` and
 `aria cleanup [--dry-run] [--remove <id>...] [--json]`. `--dry-run` and
 `--remove` are exclusive; `aria cleanup` with neither behaves as
-`--dry-run`.
+`--dry-run`. `init --replace` and `cleanup --remove` call
+`requireOwnCheckout`, so `--root` cannot aim them at another repository
+(R4.11). The `other` and `workflows` rules (R3.6) skip `.claude/agents/`,
+`.claude/skills/` and paths inside a candidate directory, and require the
+file to name a scripts candidate; neither is preselected.
 
 **Skills (R5, R6).** A new `skills/cleanup/SKILL.md` holds the whole
 cleanup dialogue: run `aria cleanup --dry-run --json`, stop with a pointer
@@ -192,6 +203,9 @@ downgrade; files a cleanup removed come back with `git restore`.
   not `cancelled`, `failed` or `ready_for_review` (R2.5, R4.5). A run that
   leaves `ready_for_review` again meets the changed config through its
   plan's governance digest (`lib/run-state.mjs`), which voids its approval.
+- **`lib/run-state.mjs` in T3's paths.** T3 only adds `activeRuns`; the
+  final review checks that its diff there only adds code and reuses the
+  existing finished set (S0019-PLAN-17).
 - **Shell injection through ids.** Ids are opaque hex (R3.12), checked by
   format before lookup (R4.2), single-quoted by the skill (R6.6), and
   unsafe file names are blocked (R3.8).
@@ -213,7 +227,7 @@ downgrade; files a cleanup removed come back with `git restore`.
 | R1.1–R1.7 | `test/init-cli.test.mjs`, fixtures with `agents.config.json` |
 | R2.1–R2.7 | `test/init-cli.test.mjs`, fixtures with an existing config and a fake active run |
 | R3.1–R3.12 | `test/cleanup-cli.test.mjs`, a git fixture holding the bernardo-pet shape |
-| R4.1–R4.9 | `test/cleanup-cli.test.mjs` |
+| R4.1–R4.11 | `test/cleanup-cli.test.mjs` |
 | R5.1–R5.5 | `test/setup-skill.test.mjs` (skill text) and a manual run in a scratch repository |
 | R6.1–R6.10 | `test/cleanup-skill.test.mjs` (skill text), `test/help-skill.test.mjs`, and the same manual run |
 
@@ -221,7 +235,9 @@ downgrade; files a cleanup removed come back with `git restore`.
 (agents `backend`, `test`, `security`); `agents.config.json`;
 `.claude/settings.json` with a `PreToolUse` `Bash` hook calling
 `node "$CLAUDE_PROJECT_DIR/scripts/old-guard.mjs"` and a `Notification`
-hook the plugin does not have; a `PreToolUse` `Write|Edit` hook (not a
+hook the plugin does not have; a `PreToolUse` `Bash` group holding two
+commands (`old-guard.mjs` and `secret-scan.sh`), of which removing one
+keeps the other; a `PreToolUse` `Write|Edit` hook (not a
 candidate) that also calls `scripts/shared-guard.mjs`, which the `Bash`
 hook names too; `scripts/old-guard.mjs`, `scripts/shared-guard.mjs`;
 a hook whose matcher is `Write|Edit|MultiEdit|NotebookEdit|Bash|mcp__.*`;
@@ -230,8 +246,11 @@ unsafe); a git-ignored `.claude/skills/spec/.env`; `.claude/settings.json`
 replaced by a symbolic link in one case;
 `.claude/workflows/old-plan.js` naming `scripts/old-guard.mjs`;
 `.claude/skills/spec/`, `.claude/skills/security/`, `.claude/skills/frontend/`;
-`.claude/agents/controller.md`, `backend.md`, `extra.md`; `package.json`
+`.claude/agents/controller.md`, `backend.md` (a configured agent that
+names `scripts/old-guard.mjs`, never listed), `extra.md`; a file in
+`.claude/skills/security/` naming that script (never listed on its own); `package.json`
 naming `scripts/old-guard.mjs`. Committed, then one file modified and one
-untracked file added, to cover R3.8. Every test passes an explicit root
-under `os.tmpdir()` and asserts that this repository's tree is unchanged
+untracked file added, to cover R3.8. Every test runs the CLI with its working
+directory set to a repository under `os.tmpdir()` (not `--root`), reads
+the index digest before any `git --no-optional-locks status`, and asserts that this repository's tree is unchanged
 after the suite.

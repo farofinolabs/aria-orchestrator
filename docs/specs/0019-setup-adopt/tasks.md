@@ -30,12 +30,18 @@
     - node --check test/init-cli.test.mjs
   ```
 
-- [ ] **T2** Write the failing tests for cleanup (`test`) → R3.1, R3.2, R3.3, R3.4, R3.5, R3.6, R3.7, R3.8, R3.9, R3.10, R3.11, R3.12, R4.1, R4.2, R4.3, R4.4, R4.5, R4.6, R4.7, R4.8, R4.9
+- [ ] **T2** Write the failing tests for cleanup (`test`) → R3.1, R3.2, R3.3, R3.4, R3.5, R3.6, R3.7, R3.8, R3.9, R3.10, R3.11, R3.12, R4.1, R4.2, R4.3, R4.4, R4.5, R4.6, R4.7, R4.8, R4.9, R4.10, R4.11
 
   Create `test/cleanup-cli.test.mjs` with the cleanup fixture of
   `design.md` §5; point the plugin root at this repository, and always pass
-  an explicit root under `os.tmpdir()`, asserting this repository's tree is
-  unchanged after the suite. Cover: ids match the R3.12 format and carry no
+  its working directory to a repository under `os.tmpdir()` (not `--root`),
+  asserting this repository's tree is unchanged after the suite. It runs
+  after T3 so that its red tests never sit in the tree while T3's `npm
+  test` runs. Also cover: one hook removed from a two-command group keeps
+  the other; a configured agent file and a protected skill's file that
+  name the script are never listed; `--remove` and `aria init --replace` with `--root` at another
+  repository exits 1 (R4.11); the index digest is taken before any
+  `git --no-optional-locks status`. Cover: ids match the R3.12 format and carry no
   path or matcher; `--remove` with a malformed id or one holding `$(` or `|`
   exits 1 and removes nothing; the `$(...)` workflow file is blocked as
   unsafe; hooks and scripts are listed with `selected: false` and hooks
@@ -51,7 +57,7 @@
 
   ```yaml task-meta
   id: T2
-  depends_on: []
+  depends_on: [T3]
   allowed_paths:
     - test/cleanup-cli.test.mjs
   verification:
@@ -77,7 +83,7 @@
     - npm test
   ```
 
-- [ ] **T4** List and remove duplicated assets (`engine`) → R3.1, R3.2, R3.3, R3.4, R3.5, R3.6, R3.7, R3.8, R3.9, R3.10, R3.11, R3.12, R4.1, R4.2, R4.3, R4.4, R4.5, R4.6, R4.7, R4.8, R4.9
+- [ ] **T4** List and remove duplicated assets (`engine`) → R3.1, R3.2, R3.3, R3.4, R3.5, R3.6, R3.7, R3.8, R3.9, R3.10, R3.11, R3.12, R4.1, R4.2, R4.3, R4.4, R4.5, R4.6, R4.7, R4.8, R4.9, R4.10, R4.11
 
   Implement `design.md` §1, Cleanup: `lib/cleanup.mjs` and the `cleanup`
   command in `bin/aria.mjs`, reusing `activeRuns` from T3. Make T2's
