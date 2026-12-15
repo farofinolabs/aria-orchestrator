@@ -5,13 +5,15 @@
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { resolveCommonDir } from "../lib/approval-registry.mjs";
 import { ARIA_VALUE_OPTIONS, actorOf, decide, decideStop } from "../hooks/tool-guard.mjs";
-import { SPEC, workspace, writeFile } from "./helpers/workspace.mjs";
+import { planContract, planDigest } from "../lib/run-state.mjs";
+import { approvedRun, run } from "./helpers/run-cli.mjs";
+import { CONFIG, SPEC, workspace, writeFile } from "./helpers/workspace.mjs";
 import { mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { createWorkspace, git } from "./helpers/workspace.mjs";
@@ -27,7 +29,17 @@ const write = (file_path, actor = {}) => ({ ...actor, tool_name: "Write", tool_i
 const bash = (command, actor = {}) => ({ ...actor, tool_name: "Bash", tool_input: { command } });
 
 function startTask(root, { task = "T1", taskState = "running" } = {}) {
-	writeFile(root, `.aria/runs/${RUN}/manifest.json`, JSON.stringify({ state: "running", spec: SPEC }));
+	const manifest = { state: "running", spec: SPEC };
+	// Spec 0018: a running task's territory is read from the approved plan, so
+	// the fake run records the plan of the tasks.md on disk as approved.
+	try {
+		const plan = planContract(root, SPEC);
+		writeFile(root, `.aria/runs/${RUN}/approved-plan.json`, JSON.stringify(plan));
+		manifest.approval = { digest: planDigest(plan) };
+	} catch {
+		// No readable plan: the run has no approval, and the task no territory.
+	}
+	writeFile(root, `.aria/runs/${RUN}/manifest.json`, JSON.stringify(manifest));
 	writeFile(root, `.aria/runs/${RUN}/tasks/${task}.json`, JSON.stringify({ task_id: task, state: taskState }));
 }
 
@@ -626,7 +638,12 @@ test("R4.8 (0014), SEC-0014-R3: aria words inside quoted text are data, not comm
 // paths are written straight into tasks.md, as the Lead edits it, so a test
 // can put a refused path there.
 function startLeadTask(root, paths = [".github/**", "package.json"], { verification = true } = {}) {
+	writeLeadTasks(root, paths, { verification });
+	// The approval is recorded from the tasks.md just written (spec 0018).
 	startTask(root);
+}
+
+function writeLeadTasks(root, paths, { verification }) {
 	writeFile(
 		root,
 		`specs/${SPEC}/tasks.md`,
@@ -871,5 +888,141 @@ test("R1.7 (0017): the registry and the worktree pointers are denied in another 
 		["pointer, on-disk spelling", write(join(base, "proj.git/worktrees/wt/gitdir")), pointer],
 		["gitdir pointer, another case", write(join(base, "proj.git/WORKTREES/wt/GITDIR")), pointer],
 		["commondir pointer, another case", write(join(base, "PROJ.git/Worktrees/wt/CommonDir")), pointer],
+	]);
+});
+
+// --- Spec 0018: a running task's territory is the one the owner approved ----------------
+
+const content = { agent_id: "c1", agent_type: "content" };
+const CONTENT_CONFIG = {
+	...CONFIG,
+	agents: {
+		...CONFIG.agents,
+		content: { mode: "write", category: "docs", allowedPaths: ["docs/**"], defaultVerification: ["node tools/check.mjs"] },
+	},
+};
+const OUTSIDE = /is outside the running task's territory/;
+
+function ownedTask(owner, paths) {
+	return `# Tasks\n\n**Spec ID:** 0001\n**Status:** Approved\n\n- [ ] **T1** Docs task (\`${owner}\`) → R1.1
+
+  Body of task T1.
+
+  \`\`\`yaml task-meta
+  id: T1
+  depends_on: []
+  allowed_paths:
+${paths.map((path) => `    - ${path}`).join("\n")}
+  verification:
+    - node tools/check.mjs
+  \`\`\`
+`;
+}
+
+// A real run: created, approved and its task started through the CLI.
+async function startedApprovedTask(t, owner, paths) {
+	const root = workspace(t, { tasks: ownedTask(owner, paths), config: CONTENT_CONFIG });
+	const runId = await approvedRun(root);
+	const started = run(root, ["start", runId, "T1"]);
+	assert.equal(started.code, 0, started.stdout + started.stderr);
+	return { root, runId };
+}
+
+// The Lead's edit of tasks.md after the approval; the test is not under the guard.
+function editTasksAfterApproval(root, from, to) {
+	const path = join(root, "specs", SPEC, "tasks.md");
+	const before = readFileSync(path, "utf8");
+	assert.ok(before.includes(from), `${from} is in tasks.md`);
+	writeFileSync(path, before.replace(from, to));
+}
+
+test("R3.1, R3.2 (0018): a path added to a running task's allowed_paths in tasks.md does not widen its owner's territory", async (t) => {
+	const { root } = await startedApprovedTask(t, "content", ["docs/a.md"]);
+	check(root, [
+		["owner writes the approved path", write("docs/a.md", content), false],
+		["owner writes the path tasks.md will add", write("docs/b.md", content), true],
+	]);
+	editTasksAfterApproval(root, "    - docs/a.md\n", "    - docs/a.md\n    - docs/b.md\n");
+	check(root, [
+		["owner still writes the approved path", write("docs/a.md", content), false],
+		["owner writes the added path", write("docs/b.md", content), true],
+		["owner redirects into the added path", bash("echo x > docs/b.md", content), true],
+	]);
+	checkReasons(root, [["owner writes the added path", write("docs/b.md", content), OUTSIDE]]);
+});
+
+test("R3.1, R3.2 (0018): the same for a running lead task and the main session", async (t) => {
+	const { root } = await startedApprovedTask(t, "lead", [".github/**"]);
+	check(root, [
+		["main session writes the approved path", write(".github/workflows/ci.yml"), false],
+		["main session writes the path tasks.md will add", write("package.json"), true],
+	]);
+	editTasksAfterApproval(root, "    - .github/**\n", "    - .github/**\n    - package.json\n");
+	check(root, [
+		["main session still writes the approved path", write(".github/workflows/ci.yml"), false],
+		["main session writes the added path", write("package.json"), true],
+		["main session redirects into the added path", bash("echo x > package.json"), true],
+	]);
+	checkReasons(root, [["main session writes the added path", write("package.json"), OUTSIDE]]);
+});
+
+test("R3.3 (0018): a task given to another agent in tasks.md keeps its territory with the approved owner only", async (t) => {
+	const { root } = await startedApprovedTask(t, "content", ["docs/a.md"]);
+	editTasksAfterApproval(root, "Docs task (`content`)", "Docs task (`backend`)");
+	check(root, [
+		["the approved owner writes the task's path", write("docs/a.md", content), false],
+		["the owner named in tasks.md is denied the task's path", write("docs/a.md", backend), true],
+		["the owner named in tasks.md redirects into the path", bash("echo x > docs/a.md", backend), true],
+	]);
+});
+
+test("R3.4 (0018): a running task whose approved plan was altered, or has no approval, gives its owner no territory", async (t) => {
+	const { root, runId } = await startedApprovedTask(t, "content", ["docs/a.md"]);
+	check(root, [["control: the owner writes its path", write("docs/a.md", content), false]]);
+	const planPath = join(root, ".aria", "runs", runId, "approved-plan.json");
+	const manifestPath = join(root, ".aria", "runs", runId, "manifest.json");
+	const approvedPlan = readFileSync(planPath, "utf8");
+	const manifest = readFileSync(manifestPath, "utf8");
+
+	const plan = JSON.parse(approvedPlan);
+	for (const node of plan.nodes) node.node_digest = "0".repeat(64);
+	writeFileSync(planPath, JSON.stringify(plan));
+	check(root, [["altered approved-plan.json", write("docs/a.md", content), true]]);
+
+	writeFileSync(planPath, "not json\n");
+	check(root, [["approved-plan.json is not JSON", write("docs/a.md", content), true]]);
+
+	writeFileSync(planPath, approvedPlan);
+	check(root, [["control: restored", write("docs/a.md", content), false]]);
+
+	const { approval, ...withoutApproval } = JSON.parse(manifest);
+	writeFileSync(manifestPath, JSON.stringify(withoutApproval));
+	check(root, [["manifest without an approval", write("docs/a.md", content), true]]);
+});
+
+test("R3.4 (0018): with no approved-plan.json the guard reads plan.json only when it hashes to the approval, and never tasks.md", async (t) => {
+	const { root, runId } = await startedApprovedTask(t, "content", ["docs/a.md"]);
+	const dir = join(root, ".aria", "runs", runId);
+	rmSync(join(dir, "approved-plan.json"));
+	check(root, [["plan.json hashes to the approval", write("docs/a.md", content), false]]);
+	const plan = JSON.parse(readFileSync(join(dir, "plan.json"), "utf8"));
+	for (const node of plan.nodes) node.allowed_paths = ["docs/**"];
+	writeFileSync(join(dir, "plan.json"), JSON.stringify(plan));
+	check(root, [
+		["plan.json no longer hashes to the approval", write("docs/a.md", content), true],
+		["and tasks.md is not the fallback", write("docs/b.md", content), true],
+	]);
+});
+
+test("R3.5 (0018): with a running task the Lead keeps the spec directory and the handoffs, a controller the handoffs", async (t) => {
+	const { root } = await startedApprovedTask(t, "content", ["docs/a.md"]);
+	editTasksAfterApproval(root, "    - docs/a.md\n", "    - docs/a.md\n    - docs/b.md\n");
+	check(root, [
+		["Lead writes tasks.md", write(`specs/${SPEC}/tasks.md`), false],
+		["Lead writes a handoff", write(".aria/handoffs/x.json"), false],
+		["a controller writes a handoff", write(".aria/handoffs/x.json", general), false],
+		["a controller does not write the task's path", write("docs/a.md", general), true],
+		["Lead does not write the task's path", write("docs/a.md"), true],
+		["a subagent does not write the spec", write(`specs/${SPEC}/tasks.md`, content), true],
 	]);
 });
