@@ -33,19 +33,27 @@ agent file becomes a warning in place of a `create`.
 
 - With `aria.config.json` present, the plan reports it as `replace` and
   computes `changes` with a new `configChanges(current, proposed)`
-  (`{ added, removed, changed, impactRules: { before, after } }`).
+  (`{ added, removed, changed, impactRules: { before, after, added,
+  removed, changed } }`, rules keyed by their `rule` name).
 - `--dry-run` never refuses for an existing config (R2.1). A write without
-  `--replace` is refused (R2.2).
+  `--replace` is refused (R2.2), and `--dry-run` with `--replace` exits 1
+  (R2.7).
 - The written content is `{ ...current, agents, impactRules }` with the
   current file's key order kept (R2.3). If the current file does not parse,
   the error names the file only (R2.4).
 - Before writing, `activeRuns(root)` (new, in `lib/run-state.mjs`) lists
-  every manifest under `.aria/runs/` whose `state` is not `closed` or
-  `cancelled`; any entry refuses (R2.5). A manifest that does not parse
-  counts as active, so a broken run never lets a replace through.
-- `writeInit` writes the config last (spec 0010 R2.1) with
-  `writeFileSync` in place of the create-exclusive flag for this one file,
-  after re-checking it is a regular file inside the top level.
+  every run directory under `.aria/runs/` whose manifest `state` is not
+  `cancelled`, `failed` or `ready_for_review`, the same finished set the
+  lock code in `lib/run-state.mjs` uses; any entry refuses (R2.5). A
+  missing manifest or one that does not parse counts as active, so a broken
+  run never lets a replace through. A `ready_for_review` run that later
+  returns to `running` meets a changed config through its plan's
+  governance digest, which covers `aria.config.json` and voids the
+  approval.
+- `writeInit` writes the config last (spec 0010 R2.1). For this one file
+  it opens with `O_WRONLY | O_TRUNC | O_NOFOLLOW` in place of the
+  create-exclusive flag, then `fstat`s the handle and refuses anything but
+  a regular file inside the top level before writing (R2.6).
 
 **Cleanup (R3, R4).** `lib/cleanup.mjs` exports:
 
@@ -60,21 +68,38 @@ from `bin/aria.mjs`. The plugin's skill names are the directory names of
 `<pluginRoot>/agents/*.md`, its hook keys the `(event, matcher)` pairs of
 `<pluginRoot>/hooks/hooks.json` (a missing `matcher` is `""`).
 
-Candidate ids are stable strings: `hooks:<Event>:<matcher>:<index>` (index
-of the entry in that event's array), `skills:<name>`, `agents:<name>`,
-`workflows:<file>`, `scripts:<path>`, `other:<path>`. The rules are
+Candidate ids are opaque and shell-safe (R3.12): `<category>:` followed by
+the first 12 hex digits of `sha256(category + "\0" + path)`, with
+`"\0" + event + "\0" + matcher + "\0" + index` appended for a hook. They
+are stable while the tree does not change, and they never carry a file
+name or a matcher, so a Bash command built from them has nothing to
+expand. `--remove` refuses an id that does not match
+`^(hooks|skills|agents|workflows|scripts|other):[0-9a-f]{12}$` before it
+looks anything up (R4.2). A candidate path with a character outside
+`[A-Za-z0-9._/@+-]` is blocked as "unsafe file name" (R3.8). The rules are
 applied in the order R3.2, R3.3, R3.4, R3.5, R3.6, R3.7, and a path that
 is already a candidate is not listed twice.
 
+Hooks are never preselected (R3.2): an equal event and matcher says the
+hook runs on the same calls, not that it enforces the same rule. Each
+hooks candidate carries its `command`, which the text output and the
+skill show. Scripts follow their hook and are not preselected either.
+
 Script paths come from a hook command with one regular expression:
 `\$\{?CLAUDE_PROJECT_DIR\}?/([^"'\s]+)`. A match that is not a regular file
-inside the top level is ignored with a warning.
+inside the top level is ignored with a warning. The same expression runs
+over the hook entries that are not candidates: a script one of them names
+is blocked ("named by a kept hook: <Event> <matcher>", R3.3), and that
+entry is listed in `references` with path `.claude/settings.json` (R3.9).
 
 Git state comes from three read-only calls run once for the whole
 listing: `git ls-files -z` (tracked), `git diff --name-only -z`
 (modified), `git diff --cached --name-only -z` (staged). `blocked` is the
-first reason that holds, in the order of R3.8. For a skill directory, the
-directory is blocked when any file under it is blocked (R4.4).
+first reason that holds, in the order of R3.8. A skill directory is
+walked with `readdirSync` and `lstatSync`, never following a link, and is
+blocked when any entry is a symbolic link or a file that is not tracked
+and unmodified, git-ignored files included (R4.4): git's listings alone
+would miss ignored files that a recursive delete removes for good.
 
 `references` (R3.9) uses `git grep -n -F -z` with one `-e <path>` per
 candidate path, limited by pathspecs that exclude the candidates and
@@ -85,8 +110,12 @@ candidate path, limited by pathspecs that exclude the candidates and
 then removes in the order hooks, others, scripts, workflows, agents,
 skills. Hook removal parses `.claude/settings.json`, deletes the entries by
 index from the highest down, prunes empty arrays and an empty `hooks`, and
-writes back with two-space indentation and a trailing newline (R4.3). It
-never calls git for writing (R4.7).
+writes back with two-space indentation and a trailing newline (R4.3),
+through the same `O_NOFOLLOW` open and `fstat` check as the config
+replace (R4.9). It never calls git for writing (R4.7).
+
+The text output passes every path, reason, command and warning through
+`escapeControl` from `lib/terminal-text.mjs` (R3.11).
 
 **CLI.** `aria init [--dry-run] [--from <file>] [--replace] [--json]` and
 `aria cleanup [--dry-run] [--remove <id>...] [--json]`. `--dry-run` and
@@ -99,7 +128,11 @@ to setup or a "nothing to remove" note, list the candidates by category,
 ask one question per category (at most four questions per
 `AskUserQuestion` call, so two calls for six categories), ask the final
 Remove/Cancel question listing the ids, run `--remove`, then the restart
-note. `skills/setup/SKILL.md` keeps its three steps and adds the `source`
+note. The skill single-quotes each id in the `--remove` command, offers
+"Remove the preselected (N)" only when N > 0, shows each hook's
+`command`, and uses a typed id only when the dry-run output lists it
+(R6.4, R6.6). Its frontmatter sets `disable-model-invocation: true`
+(R6.10). `skills/setup/SKILL.md` keeps its three steps and adds the `source`
 line, the Replace/Adjust/Cancel question when the plan says `replace`, and
 a step 4 that offers "Clean up now" or "Later" and, on "now", follows the
 cleanup skill's steps, so the dialogue is written once. Neither
@@ -116,7 +149,8 @@ config exists, `changes`. `files[].action` gains `replace`.
   "config": { "...": "..." },
   "files": [{ "path": "aria.config.json", "action": "replace" }],
   "changes": { "added": ["backend"], "removed": ["code"], "changed": [],
-               "impactRules": { "before": 0, "after": 5 } },
+               "impactRules": { "before": 0, "after": 5,
+                 "added": ["backend-review"], "removed": [], "changed": [] } },
   "warnings": ["agent \"lead\" left out: \"lead\" is the main session (spec 0016)"] }
 ```
 
@@ -125,10 +159,11 @@ config exists, `changes`. `files[].action` gains `replace`.
 ```json
 { "ok": true,
   "candidates": [
-    { "id": "hooks:PreToolUse:Bash:1", "category": "hooks",
+    { "id": "hooks:3f9a0c21b7e4", "category": "hooks",
       "path": ".claude/settings.json",
-      "reason": "same event and matcher as the plugin hook", "selected": true, "blocked": null },
-    { "id": "agents:code", "category": "agents", "path": ".claude/agents/code.md",
+      "command": "node \"$CLAUDE_PROJECT_DIR/scripts/old-guard.mjs\"",
+      "reason": "same event and matcher as a plugin hook", "selected": false, "blocked": null },
+    { "id": "agents:91c4e07d2a5b", "category": "agents", "path": ".claude/agents/code.md",
       "reason": "not an agent of aria.config.json", "selected": false, "blocked": "untracked" }
   ],
   "references": [{ "path": "package.json", "line": 12, "target": "scripts/agent-run.mjs" }],
@@ -154,8 +189,15 @@ downgrade; files a cleanup removed come back with `git restore`.
   like an agent of the config (`security`, `test`, `presenter` in
   bernardo-pet) is listed unselected (R3.4).
 - **Replacing territories under a running task.** Refused while any run is
-  not closed or cancelled (R2.5, R4.5); spec 0018 SEC-0018-P2 already
-  covers a config change mid-run.
+  not `cancelled`, `failed` or `ready_for_review` (R2.5, R4.5). A run that
+  leaves `ready_for_review` again meets the changed config through its
+  plan's governance digest (`lib/run-state.mjs`), which voids its approval.
+- **Shell injection through ids.** Ids are opaque hex (R3.12), checked by
+  format before lookup (R4.2), single-quoted by the skill (R6.6), and
+  unsafe file names are blocked (R3.8).
+- **Removing an owner's own policy hook.** Hooks are listed with their
+  command and never preselected (R3.2); a script a kept hook still needs is
+  blocked (R3.3).
 - **Removing the old guard leaves a gap.** The plugin's hooks are active
   once the plugin is enabled, which setup requires; removal only takes
   effect after restart (R6.8), when the plugin's hooks load.
@@ -169,19 +211,27 @@ downgrade; files a cleanup removed come back with `git restore`.
 | Requirement | Proof |
 |---|---|
 | R1.1–R1.7 | `test/init-cli.test.mjs`, fixtures with `agents.config.json` |
-| R2.1–R2.6 | `test/init-cli.test.mjs`, fixtures with an existing config and a fake active run |
-| R3.1–R3.11 | `test/cleanup-cli.test.mjs`, a git fixture holding the bernardo-pet shape |
-| R4.1–R4.8 | `test/cleanup-cli.test.mjs` |
+| R2.1–R2.7 | `test/init-cli.test.mjs`, fixtures with an existing config and a fake active run |
+| R3.1–R3.12 | `test/cleanup-cli.test.mjs`, a git fixture holding the bernardo-pet shape |
+| R4.1–R4.9 | `test/cleanup-cli.test.mjs` |
 | R5.1–R5.5 | `test/setup-skill.test.mjs` (skill text) and a manual run in a scratch repository |
-| R6.1–R6.9 | `test/cleanup-skill.test.mjs` (skill text), `test/help-skill.test.mjs`, and the same manual run |
+| R6.1–R6.10 | `test/cleanup-skill.test.mjs` (skill text), `test/help-skill.test.mjs`, and the same manual run |
 
 **Fixture (cleanup).** A temporary git repository with: `aria.config.json`
 (agents `backend`, `test`, `security`); `agents.config.json`;
 `.claude/settings.json` with a `PreToolUse` `Bash` hook calling
 `node "$CLAUDE_PROJECT_DIR/scripts/old-guard.mjs"` and a `Notification`
-hook the plugin does not have; `scripts/old-guard.mjs`;
+hook the plugin does not have; a `PreToolUse` `Write|Edit` hook (not a
+candidate) that also calls `scripts/shared-guard.mjs`, which the `Bash`
+hook names too; `scripts/old-guard.mjs`, `scripts/shared-guard.mjs`;
+a hook whose matcher is `Write|Edit|MultiEdit|NotebookEdit|Bash|mcp__.*`;
+`.claude/workflows/x$(touch pwned).js` naming a script (blocked as
+unsafe); a git-ignored `.claude/skills/spec/.env`; `.claude/settings.json`
+replaced by a symbolic link in one case;
 `.claude/workflows/old-plan.js` naming `scripts/old-guard.mjs`;
 `.claude/skills/spec/`, `.claude/skills/security/`, `.claude/skills/frontend/`;
 `.claude/agents/controller.md`, `backend.md`, `extra.md`; `package.json`
 naming `scripts/old-guard.mjs`. Committed, then one file modified and one
-untracked file added, to cover R3.8.
+untracked file added, to cover R3.8. Every test passes an explicit root
+under `os.tmpdir()` and asserts that this repository's tree is unchanged
+after the suite.

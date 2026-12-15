@@ -5,14 +5,20 @@
 
 ## Tasks
 
-- [ ] **T1** Write the failing tests for adoption and replacement (`test`) → R1.1, R1.2, R1.3, R1.4, R1.5, R1.6, R1.7, R2.1, R2.2, R2.3, R2.4, R2.5, R2.6
+- [ ] **T1** Write the failing tests for adoption and replacement (`test`) → R1.1, R1.2, R1.3, R1.4, R1.5, R1.6, R1.7, R2.1, R2.2, R2.3, R2.4, R2.5, R2.6, R2.7
 
   Add cases to `test/init-cli.test.mjs` with the fixtures of `design.md`
   §5: an `agents.config.json` holding a `lead` agent, an impact rule for
   `lead` and one unknown top-level key; one that is not JSON; one whose
   agent path has a backtick. For R2: an existing `aria.config.json` with a
-  `locale: "pt-BR"` and `specs.dir`, one that does not parse, and a fake
-  `.aria/runs/<id>/manifest.json` in state `running`. Record the red run
+  `locale: "pt-BR"` and `specs.dir`, one that does not parse, one that is a
+  symbolic link (the replace is refused), and an impact rule whose
+  `requirement` changes (listed under `changes.impactRules.changed`). For
+  R2.5, one fake `.aria/runs/<id>/manifest.json` per state: `planned`,
+  `awaiting_approval`, `approved`, `running` and `blocked` refuse;
+  `cancelled`, `failed` and `ready_for_review` let the replace through; a
+  run directory with no manifest and one with a manifest that does not
+  parse refuse. `--dry-run --replace` exits 1 (R2.7). Record the red run
   in the handoff.
 
   ```yaml task-meta
@@ -24,10 +30,21 @@
     - node --check test/init-cli.test.mjs
   ```
 
-- [ ] **T2** Write the failing tests for cleanup (`test`) → R3.1, R3.2, R3.3, R3.4, R3.5, R3.6, R3.7, R3.8, R3.9, R3.10, R3.11, R4.1, R4.2, R4.3, R4.4, R4.5, R4.6, R4.7, R4.8
+- [ ] **T2** Write the failing tests for cleanup (`test`) → R3.1, R3.2, R3.3, R3.4, R3.5, R3.6, R3.7, R3.8, R3.9, R3.10, R3.11, R3.12, R4.1, R4.2, R4.3, R4.4, R4.5, R4.6, R4.7, R4.8, R4.9
 
   Create `test/cleanup-cli.test.mjs` with the cleanup fixture of
-  `design.md` §5; point the plugin root at this repository. R4.7 is proved
+  `design.md` §5; point the plugin root at this repository, and always pass
+  an explicit root under `os.tmpdir()`, asserting this repository's tree is
+  unchanged after the suite. Cover: ids match the R3.12 format and carry no
+  path or matcher; `--remove` with a malformed id or one holding `$(` or `|`
+  exits 1 and removes nothing; the `$(...)` workflow file is blocked as
+  unsafe; hooks and scripts are listed with `selected: false` and hooks
+  with their `command`; the script shared with a kept hook is blocked and
+  the kept entry is in `references`; the skill directory with a git-ignored
+  file is blocked and the file survives; a symbolic-link `settings.json`
+  is refused on rewrite (R4.9); a file name with a control character is
+  escaped in the text output (R3.11); the finished and active run states
+  for R4.5. R4.7 is proved
   by comparing `git status --porcelain` and the index file's digest before
   and after: only deletions and the settings rewrite appear. Record the
   red run.
@@ -41,7 +58,7 @@
     - node --check test/cleanup-cli.test.mjs
   ```
 
-- [ ] **T3** Adopt `agents.config.json` and replace an existing config (`engine`) → R1.1, R1.2, R1.3, R1.4, R1.5, R1.6, R1.7, R2.1, R2.2, R2.3, R2.4, R2.5, R2.6
+- [ ] **T3** Adopt `agents.config.json` and replace an existing config (`engine`) → R1.1, R1.2, R1.3, R1.4, R1.5, R1.6, R1.7, R2.1, R2.2, R2.3, R2.4, R2.5, R2.6, R2.7
 
   Implement `design.md` §1, Adoption and Replacement: `adoptConfig`,
   `configChanges` and the `replace` and `skipAgentFiles` options in
@@ -60,7 +77,7 @@
     - npm test
   ```
 
-- [ ] **T4** List and remove duplicated assets (`engine`) → R3.1, R3.2, R3.3, R3.4, R3.5, R3.6, R3.7, R3.8, R3.9, R3.10, R3.11, R4.1, R4.2, R4.3, R4.4, R4.5, R4.6, R4.7, R4.8
+- [ ] **T4** List and remove duplicated assets (`engine`) → R3.1, R3.2, R3.3, R3.4, R3.5, R3.6, R3.7, R3.8, R3.9, R3.10, R3.11, R3.12, R4.1, R4.2, R4.3, R4.4, R4.5, R4.6, R4.7, R4.8, R4.9
 
   Implement `design.md` §1, Cleanup: `lib/cleanup.mjs` and the `cleanup`
   command in `bin/aria.mjs`, reusing `activeRuns` from T3. Make T2's
@@ -76,17 +93,20 @@
     - npm test
   ```
 
-- [ ] **T5** Write the failing tests for the setup and cleanup skill texts (`test`) → R5.1, R5.2, R5.3, R5.4, R5.5, R6.1, R6.2, R6.3, R6.4, R6.5, R6.6, R6.7, R6.8, R6.9
+- [ ] **T5** Write the failing tests for the setup and cleanup skill texts (`test`) → R5.1, R5.2, R5.3, R5.4, R5.5, R6.1, R6.2, R6.3, R6.4, R6.5, R6.6, R6.7, R6.8, R6.9, R6.10
 
   Add cases to `test/setup-skill.test.mjs` for `skills/setup/SKILL.md`:
   the `source` line, the Replace/Adjust/Cancel options, the "Clean up
   now"/"Later" offer naming `/aria-orchestrator:cleanup`, and no
-  `allowed-tools` pre-approving `--replace`. Create
+  `allowed-tools` key at all, and the impact rules added, removed and
+  changed shown with `changes`. Create
   `test/cleanup-skill.test.mjs` for `skills/cleanup/SKILL.md`: the setup
   pointer and the "nothing to remove" stop, the per-category options with
-  their counts, the final Remove/Cancel question, `aria cleanup --remove`
-  with the confirmed ids, no `allowed-tools` pre-approving `--remove`, and
-  the restart note. Add the R6.9 case to `test/help-skill.test.mjs`. This task runs after T4 so that T3's and T4's suites stay
+  their counts and "Remove the preselected" only when N > 0, each hook's
+  `command` shown, the final Remove/Cancel question, `aria cleanup
+  --remove` with the confirmed ids each single-quoted and only ids from the
+  output, no `allowed-tools` key at all, `disable-model-invocation: true`
+  (R6.10), and the restart note. Add the R6.9 case to `test/help-skill.test.mjs`. This task runs after T4 so that T3's and T4's suites stay
   green. Record the red run.
 
   ```yaml task-meta
@@ -102,10 +122,12 @@
     - node --check test/help-skill.test.mjs
   ```
 
-- [ ] **T6** Write the cleanup skill and rewrite setup, help, README and CHANGELOG (`content`) → R5.1, R5.2, R5.3, R5.4, R5.5, R6.1, R6.2, R6.3, R6.4, R6.5, R6.6, R6.7, R6.8, R6.9
+- [ ] **T6** Write the cleanup skill and rewrite setup, help, README and CHANGELOG (`content`) → R5.1, R5.2, R5.3, R5.4, R5.5, R6.1, R6.2, R6.3, R6.4, R6.5, R6.6, R6.7, R6.8, R6.9, R6.10
 
   Create `skills/cleanup/SKILL.md` and update `skills/setup/SKILL.md` per
-  `design.md` §1, Skills; setup's description names adoption, cleanup's
+  `design.md` §1, Skills (single-quoted ids, ids only from the output,
+  hook commands shown, `disable-model-invocation: true` on cleanup);
+  setup's description names adoption, cleanup's
   says it can run at any time after setup. Add `aria cleanup` and
   `/aria-orchestrator:cleanup` to the README's Configuration section and
   `/aria-orchestrator:cleanup` to the `help` skill's Start group.
