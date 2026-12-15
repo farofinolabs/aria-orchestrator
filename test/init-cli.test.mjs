@@ -128,7 +128,7 @@ test("R1.1: --dry-run prints the proposal and every file, and writes nothing", (
 test("R1.2: --dry-run --json prints { ok, config, files, warnings }", (t) => {
 	const { root } = fixture(t, { dirs: ["src"], files: { "package.json": '{"scripts":{"test":"node --test"}}' } });
 	const out = proposal(root);
-	assert.deepEqual(Object.keys(out).sort(), ["config", "files", "ok", "warnings"]);
+	assert.deepEqual(Object.keys(out).sort(), ["config", "files", "ok", "source", "warnings"]);
 	assert.equal(out.ok, true);
 	assert.ok(Array.isArray(out.warnings));
 	assert.ok(out.files.length > 0);
@@ -990,10 +990,11 @@ function replaceFixture(t, options = {}) {
 	return { ...fx, current, configPath: join(fx.root, "aria.config.json") };
 }
 
+const RAW_MANIFEST = Symbol("raw manifest");
 function run(root, runId, state) {
 	const dir = join(root, ".aria", "runs", runId);
 	mkdirSync(dir, { recursive: true });
-	if (state !== undefined) writeFileSync(join(dir, "manifest.json"), typeof state === "string" ? state : JSON.stringify({ run_id: runId, state }));
+	if (state !== undefined) writeFileSync(join(dir, "manifest.json"), state === RAW_MANIFEST ? "{ nope" : JSON.stringify({ run_id: runId, state }));
 	return dir;
 }
 
@@ -1078,7 +1079,7 @@ for (const state of ["cancelled", "failed", "ready_for_review"]) {
 }
 
 test("0019 R2.5: a run with no manifest, an unreadable one or an unknown state refuses", (t) => {
-	for (const [label, state] of [["no manifest", undefined], ["unparseable manifest", "{ nope"], ["unknown state", "levitating"]]) {
+	for (const [label, state] of [["no manifest", undefined], ["unparseable manifest", RAW_MANIFEST], ["unknown state", "levitating"]]) {
 		const { container, root } = replaceFixture(t);
 		run(root, RUN_A, state);
 		assertRefused(container, root, ["init", "--replace"], RUN_A);
