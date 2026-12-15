@@ -1,0 +1,135 @@
+# Tasks: setup adopts an existing orchestration
+
+**Spec ID:** 0019
+**Status:** Draft
+
+## Tasks
+
+- [ ] **T1** Write the failing tests for adoption and replacement (`test`) → R1.1, R1.2, R1.3, R1.4, R1.5, R1.6, R1.7, R2.1, R2.2, R2.3, R2.4, R2.5, R2.6
+
+  Add cases to `test/init-cli.test.mjs` with the fixtures of `design.md`
+  §5: an `agents.config.json` holding a `lead` agent, an impact rule for
+  `lead` and one unknown top-level key; one that is not JSON; one whose
+  agent path has a backtick. For R2: an existing `aria.config.json` with a
+  `locale: "pt-BR"` and `specs.dir`, one that does not parse, and a fake
+  `.aria/runs/<id>/manifest.json` in state `running`. Record the red run
+  in the handoff.
+
+  ```yaml task-meta
+  id: T1
+  depends_on: []
+  allowed_paths:
+    - test/init-cli.test.mjs
+  verification:
+    - node --check test/init-cli.test.mjs
+  ```
+
+- [ ] **T2** Write the failing tests for cleanup (`test`) → R3.1, R3.2, R3.3, R3.4, R3.5, R3.6, R3.7, R3.8, R3.9, R3.10, R3.11, R4.1, R4.2, R4.3, R4.4, R4.5, R4.6, R4.7, R4.8
+
+  Create `test/cleanup-cli.test.mjs` with the cleanup fixture of
+  `design.md` §5; point the plugin root at this repository. R4.7 is proved
+  by comparing `git status --porcelain` and the index file's digest before
+  and after: only deletions and the settings rewrite appear. Record the
+  red run.
+
+  ```yaml task-meta
+  id: T2
+  depends_on: []
+  allowed_paths:
+    - test/cleanup-cli.test.mjs
+  verification:
+    - node --check test/cleanup-cli.test.mjs
+  ```
+
+- [ ] **T3** Adopt `agents.config.json` and replace an existing config (`engine`) → R1.1, R1.2, R1.3, R1.4, R1.5, R1.6, R1.7, R2.1, R2.2, R2.3, R2.4, R2.5, R2.6
+
+  Implement `design.md` §1, Adoption and Replacement: `adoptConfig`,
+  `configChanges` and the `replace` and `skipAgentFiles` options in
+  `lib/init.mjs`; `activeRuns` in `lib/run-state.mjs`; source selection,
+  `--replace` and the help line in `bin/aria.mjs`. Make T1's tests pass
+  without editing them; keep every existing test green.
+
+  ```yaml task-meta
+  id: T3
+  depends_on: [T1]
+  allowed_paths:
+    - lib/init.mjs
+    - lib/run-state.mjs
+    - bin/aria.mjs
+  verification:
+    - npm test
+  ```
+
+- [ ] **T4** List and remove duplicated assets (`engine`) → R3.1, R3.2, R3.3, R3.4, R3.5, R3.6, R3.7, R3.8, R3.9, R3.10, R3.11, R4.1, R4.2, R4.3, R4.4, R4.5, R4.6, R4.7, R4.8
+
+  Implement `design.md` §1, Cleanup: `lib/cleanup.mjs` and the `cleanup`
+  command in `bin/aria.mjs`, reusing `activeRuns` from T3. Make T2's
+  cleanup tests pass without editing them.
+
+  ```yaml task-meta
+  id: T4
+  depends_on: [T2, T3]
+  allowed_paths:
+    - lib/cleanup.mjs
+    - bin/aria.mjs
+  verification:
+    - npm test
+  ```
+
+- [ ] **T5** Write the failing tests for the setup skill text (`test`) → R5.1, R5.2, R5.3, R5.4, R5.5, R5.6, R5.7, R5.8
+
+  Add cases to `test/setup-skill.test.mjs` that read
+  `skills/setup/SKILL.md`: the `source` line, the Replace/Adjust/Cancel
+  options, the per-category options with their counts, the final
+  Remove/Cancel question, `aria cleanup --remove` with the confirmed ids,
+  no `allowed-tools` pre-approving `--replace` or `--remove`, and the
+  restart note. This task runs after T4 so that T3's and T4's suites stay
+  green. Record the red run.
+
+  ```yaml task-meta
+  id: T5
+  depends_on: [T4]
+  allowed_paths:
+    - test/setup-skill.test.mjs
+  verification:
+    - node --check test/setup-skill.test.mjs
+  ```
+
+- [ ] **T6** Rewrite the setup skill, help, README and CHANGELOG (`content`) → R5.1, R5.2, R5.3, R5.4, R5.5, R5.6, R5.7, R5.8
+
+  Update `skills/setup/SKILL.md` per `design.md` §1, Skill; its
+  description names adoption and cleanup. Add `aria cleanup` to the
+  README's Configuration section and to the `help` skill's command list.
+  Add one `## Unreleased` line to `CHANGELOG.md`. Do not bump the
+  version: the Lead does that after `aria run close` (`CLAUDE.md`).
+
+  ```yaml task-meta
+  id: T6
+  depends_on: [T5]
+  allowed_paths:
+    - skills/setup/SKILL.md
+    - skills/help/SKILL.md
+    - README.md
+    - CHANGELOG.md
+  verification:
+    - npm test
+    - node bin/aria.mjs validate contracts
+  ```
+
+## Manual/external verification
+
+- R5.1 to R5.8 end to end: the owner runs `/aria-orchestrator:setup` in a
+  scratch copy of the bernardo-pet shape (the cleanup fixture) and
+  confirms the questions, the permission prompts and the restart note.
+- Impact is high (`lib/**`, `bin/**`, `skills/**`, and a command that
+  deletes files): `security` reviews the plan before dispatch and the
+  committed change before close.
+
+## Done criteria
+
+- [ ] `npm test` green and `aria validate contracts` with 0 findings.
+- [ ] Every R#.# verified by a test or by the manual check above.
+- [ ] `security` reviewed the plan before dispatch and the change before done.
+- [ ] After `aria run close`: version bumped and CHANGELOG section written
+  (`CLAUDE.md`), `Status:` updated in the three files.
+- [ ] The draft pull request marked ready for review.
