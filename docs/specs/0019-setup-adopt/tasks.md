@@ -32,12 +32,17 @@
     - node --check test/init-cli.test.mjs
   ```
 
-- [ ] **T2** Write the failing tests for cleanup (`test`) → R3.1, R3.2, R3.3, R3.4, R3.5, R3.6, R3.7, R3.8, R3.9, R3.10, R3.11, R3.12, R4.1, R4.2, R4.3, R4.4, R4.5, R4.6, R4.7, R4.8, R4.9, R4.10, R4.11
+- [ ] **T2** Write the failing tests for cleanup (`test`) → R3.1, R3.2, R3.3, R3.4, R3.5, R3.6, R3.7, R3.8, R3.9, R3.10, R3.11, R3.12, R3.13, R3.14, R4.1, R4.2, R4.3, R4.4, R4.5, R4.6, R4.7, R4.8, R4.9, R4.10, R4.11
 
   Create `test/cleanup-cli.test.mjs` with the cleanup fixture of
   `design.md` §5; point the plugin root at this repository, and always pass
   its working directory to a repository under `os.tmpdir()` (not `--root`),
-  asserting this repository's tree is unchanged after the suite. It runs
+  asserting this repository is unchanged after the suite: `git status
+  --porcelain --ignored`, a SHA-256 of `.claude/settings.json`, and a
+  listing of `.claude/` and `.aria/runs/` including ignored entries, all
+  taken before and after. Every git and file operation on fixture names
+  uses `execFileSync` or `fs`, never a shell string, and no file named
+  `pwned` exists anywhere after the suite. It runs
   after T3 so that its red tests never sit in the tree while T3's `npm
   test` runs. Also cover: one hook removed from a two-command group keeps
   the other; a configured agent file and a protected skill's file that
@@ -47,7 +52,10 @@
   `$CLAUDE_PROJECT_DIR/../x` as arguments makes those paths blocked, never
   removable; an id taken before a committed change to the file or a
   reorder of the hook group is refused by `--remove`; a candidate name
-  with `*` does not hide references; a hard-linked `settings.json` is
+  with `*` does not hide references; every hooks candidate is blocked when `settings.json` is modified, and
+  when it is staged (R3.14); a hook argument naming `.github/CODEOWNERS` or
+  `.claude/agents/backend.md` (a configured agent) is blocked as
+  "protected file" (R3.13); a hard-linked `settings.json` is
   refused on rewrite; the index digest is taken before any
   `git --no-optional-locks status`. Cover: ids match the R3.12 format and carry no
   path or matcher; `--remove` with a malformed id or one holding `$(` or `|`
@@ -91,7 +99,7 @@
     - npm test
   ```
 
-- [ ] **T4** List and remove duplicated assets (`engine`) → R3.1, R3.2, R3.3, R3.4, R3.5, R3.6, R3.7, R3.8, R3.9, R3.10, R3.11, R3.12, R4.1, R4.2, R4.3, R4.4, R4.5, R4.6, R4.7, R4.8, R4.9, R4.10, R4.11
+- [ ] **T4** List and remove duplicated assets (`engine`) → R3.1, R3.2, R3.3, R3.4, R3.5, R3.6, R3.7, R3.8, R3.9, R3.10, R3.11, R3.12, R3.13, R3.14, R4.1, R4.2, R4.3, R4.4, R4.5, R4.6, R4.7, R4.8, R4.9, R4.10, R4.11
 
   Implement `design.md` §1, Cleanup: `lib/cleanup.mjs` and the `cleanup`
   command in `bin/aria.mjs`, reusing `activeRuns` from T3. Make T2's
@@ -121,7 +129,12 @@
   path (and a hook's event, matcher and command), `aria cleanup
   --remove` with the confirmed ids each single-quoted and only ids from the
   output, no `allowed-tools` key at all, `disable-model-invocation: true`
-  (R6.10), and the restart note. Add the R6.9 case to `test/help-skill.test.mjs`. This task runs after T4 so that T3's and T4's suites stay
+  (R6.10), and the restart note. Assert that setup's frontmatter `description` names only a repository
+  with no `aria.config.json` yet, an `agents.config.json` to adopt, and the
+  owner typing `/aria-orchestrator:setup`, and does not mention cleanup or
+  duplicated hooks. Add the R6.9 case to `test/help-skill.test.mjs`, and
+  assert that the help skill keeps `disable-model-invocation: true` and
+  has no `allowed-tools`. This task runs after T4 so that T3's and T4's suites stay
   green. Record the red run.
 
   ```yaml task-meta

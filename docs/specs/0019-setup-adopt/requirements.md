@@ -77,7 +77,7 @@ existing config is never replaced) and the non-goal "updating an existing
 - **R2.2** IF `aria.config.json` exists and `aria init` runs without `--dry-run` and without `--replace`, THEN the system SHALL exit 1 naming the file and `--replace`, and SHALL write nothing.
 - **R2.3** WHEN the system replaces `aria.config.json`, the new file SHALL take `agents` and `impactRules` from the proposal, and every other top-level key (`$schema`, `version`, `locale`, `specs`, `evidence`, `run`, `contracts`) from the current file when the current file has it.
 - **R2.4** IF the current `aria.config.json` cannot be read as JSON, THEN `aria init --replace` SHALL exit 1 naming the file without printing its content, and SHALL write nothing.
-- **R2.5** IF a run under `.aria/runs/` is in a state other than `cancelled`, `failed` or `ready_for_review` (the states `lib/run-state.mjs` already counts as finished), or has a manifest that is missing or cannot be read, THEN `aria init --replace` SHALL exit 1 naming the run, and SHALL write nothing.
+- **R2.5** IF a run under `.aria/runs/` of the git top level (never of the current directory) is in a state other than `cancelled`, `failed` or `ready_for_review` (the states `lib/run-state.mjs` already counts as finished), or has a manifest that is missing, cannot be read or holds a state the system does not know, THEN `aria init --replace` SHALL exit 1 naming the run, and SHALL write nothing.
 - **R2.6** WHEN `aria init --replace` writes, the system SHALL write `aria.config.json` last, as spec 0010 R2.1 requires, through an open with `O_NOFOLLOW` and without `O_TRUNC`, then an `fstat` of the handle that requires a regular file with one link whose device and inode equal an `lstat` of the path checked inside the top level, and only then a truncate and the write, and SHALL NOT change any `.claude/agents/<name>.md` that already exists.
 - **R2.7** IF `aria init` is given both `--dry-run` and `--replace`, THEN it SHALL exit 1 and write nothing.
 
@@ -90,11 +90,13 @@ existing config is never replaced) and the non-goal "updating an existing
 - **R3.5** The system SHALL list as an `agents` candidate each file `.claude/agents/<name>.md` whose `<name>` is not an agent of `aria.config.json`, with `selected: true` when `<name>` equals an agent of the plugin and `false` otherwise.
 - **R3.6** The system SHALL list as a `workflows` candidate each file under `.claude/workflows/` that contains the path of a `scripts` candidate, and as an `other` candidate each other file under `.claude/` that contains such a path, except `settings.json`, `settings.local.json`, anything under `.claude/agents/` or `.claude/skills/` (owned by R3.4 and R3.5) and any path inside a candidate directory; both with `selected: false`.
 - **R3.7** IF `aria.config.json` exists and `agents.config.json` exists at the git top level, THEN the system SHALL list `agents.config.json` as an `other` candidate with `selected: false`.
-- **R3.8** IF a candidate's file is untracked, modified, staged, a symbolic link, resolves outside the git top level, or has a path with a character outside `A-Z a-z 0-9 . _ - / @ +` or a `.` or `..` segment ("unsafe file name"), or is a protected file (`aria.config.json`, `agents.config.json`, `.claude/settings.json`, `.claude/settings.local.json`, `CLAUDE.md`, `AGENTS.md`, `package.json`, anything under `.git/` or `.aria/`, or the path of another candidate; "protected file"), or IF `.claude/settings.json` is untracked for a `hooks` candidate, THEN its `blocked` SHALL name that reason and its `selected` SHALL be `false`.
+- **R3.8** IF the file of a `skills`, `agents`, `workflows`, `scripts` or `other` candidate is untracked, modified, staged, a symbolic link, has more than one hard link, resolves outside the git top level, or has a path with a character outside `A-Z a-z 0-9 . _ - / @ +` or a `.` or `..` segment ("unsafe file name"), THEN its `blocked` SHALL name that reason and its `selected` SHALL be `false`.
 - **R3.9** For each candidate with a path, `references` SHALL list every tracked file outside the candidates and outside `<specs.dir>` that contains that path, and every hook of `.claude/settings.json` that is not a candidate and names that path, as `{ path, line, target }`.
 - **R3.10** IF `aria.config.json` is missing, THEN `aria cleanup` SHALL exit 1 naming `/aria-orchestrator:setup`, and SHALL write nothing.
 - **R3.11** The text output of `aria cleanup --dry-run` SHALL group the candidates by category and show each one's `reason`, `blocked` and `command`, with every path, reason, command and warning passed through `escapeControl` (`lib/terminal-text.mjs`); the `--json` output of `aria cleanup` and `aria init` SHALL be printed through `jsonText` from the same module.
 - **R3.12** Each candidate's `id` SHALL be `<category>:<12 lowercase hex>`, the hex being the start of a SHA-256 of the category, the path, the git blob id of a file (or of every file of a directory) and, for a hook, its event, matcher, group index, hook index and command, so that an id denotes the content the owner saw and so that an id never carries a file name, a matcher or a shell character.
+- **R3.13** IF the path of a `scripts`, `workflows`, `other` or `agents` candidate is a governance path as `isGovernancePath` (`lib/impact.mjs`) defines it, THEN that candidate SHALL be blocked as "protected file", except a `scripts` candidate under `.claude/hooks/`, a `workflows` candidate under `.claude/workflows/` and an `agents` candidate under `.claude/agents/` whose name is not an agent of `aria.config.json`. The following SHALL also be blocked as "protected file": `agents.config.json` other than as the R3.7 candidate, `.claude/settings.local.json`, anything under `.git/` or `.aria/`, `.claude/agents/<name>.md` for an agent of `aria.config.json`, any file under `.claude/skills/` (a skill is removed only as an R3.4 directory), and the path of another candidate.
+- **R3.14** A `hooks` candidate SHALL NOT be subject to R3.13: its path is always `.claude/settings.json`. IF `.claude/settings.json` is untracked, modified, staged, a symbolic link or has more than one hard link, THEN every `hooks` candidate SHALL be blocked naming that reason, so that `git restore` never discards the owner's uncommitted edits to that file.
 
 ### R4. As an owner, I want cleanup to remove only what I confirmed and what git can restore, so that a wrong click costs one `git restore`
 
@@ -107,7 +109,7 @@ existing config is never replaced) and the non-goal "updating an existing
 - **R4.7** The system SHALL NOT run a git command that writes the index, a ref or the working tree; it SHALL only delete files and rewrite `.claude/settings.json`.
 - **R4.8** WHEN `aria cleanup --remove` finishes, the output SHALL list the `references` of R3.9 for the removed paths and SHALL name `git restore` as the way back.
 - **R4.9** WHEN the system rewrites `.claude/settings.json`, it SHALL use the same write as R2.6: an open with `O_NOFOLLOW` and without `O_TRUNC`, then an `fstat` of the handle that requires a regular file with one link whose device and inode equal an `lstat` of the path checked inside the top level, and only then a truncate and the write.
-- **R4.10** The system SHALL run every git command through `hardenedGit` (`lib/run-evidence.mjs`), so that a repository's fsmonitor, hooks, external diff or filters never run during a listing or a removal.
+- **R4.10** The system SHALL run every git command through `hardenedGit` (`lib/run-evidence.mjs`), so that a repository's fsmonitor, hooks, external diff or filters never run during a listing or a removal. The one exception is the existing top-level check of `requireOwnCheckout` (R4.11), whose `gitTopLevel` SHALL stay unchanged because the approval commands share it.
 - **R4.11** IF `aria cleanup --remove` or `aria init --replace` is given a `--root` that is not the git top level of the current directory, THEN it SHALL exit 1 and change nothing, as `requireOwnCheckout` does for approvals.
 
 ### R5. As an owner, I want `/aria-orchestrator:setup` to walk me through adoption with clicks, so that I approve each step from the dialog
@@ -154,6 +156,13 @@ existing config is never replaced) and the non-goal "updating an existing
 - Accepted risk (S0019-PLAN-26): `agents.config.json` feeds the proposal
   but is not a governance path in `lib/impact.mjs`; the owner still sees
   `changes` before Replace. Adding it is left to a later spec.
+- Accepted risk (S0019-PLAN-29): `aria init --replace` and `aria cleanup
+  --remove` write through Node, so the tool guard's path checks do not see
+  what they write, and they are not on the guard's subagent lead-only list.
+  During a run the barrier is `activeRuns` (R2.5, R4.5). Adding both
+  commands to the lead-only list in `hooks/tool-guard.mjs` is left to a
+  later spec; the final review checks that `activeRuns` reads the git top
+  level and treats an unknown state as active.
 - Accepted risk (S0019-PLAN-16): the permission prompt of R5.5 and R6.7 is
   not guaranteed. Auto mode or an allow rule such as `Bash(node:*)` skips
   it, and the skill's Remove/Cancel question is enforced by the skill text,

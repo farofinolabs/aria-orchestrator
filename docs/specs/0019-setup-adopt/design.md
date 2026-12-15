@@ -95,11 +95,19 @@ hook runs on the same calls, not that it enforces the same rule. Each
 hooks candidate carries its `command`, which the text output and the
 skill show. Scripts follow their hook and are not preselected either.
 
-A scripts candidate is blocked as "protected file" when it is a
-governance or project file (`aria.config.json`, `agents.config.json`,
-`.claude/settings*.json`, `CLAUDE.md`, `AGENTS.md`, `package.json`,
-`.git/**`, `.aria/**`) or another candidate's path, and as "unsafe file
-name" when a segment is `.` or `..` (R3.8): a hook argument such as
+The protected-file test (R3.13) reuses `isGovernancePath` from
+`lib/impact.mjs`, not a second list, and applies to scripts, workflows,
+other and agents candidates alike. It exempts only what cleanup exists to
+empty: scripts under `.claude/hooks/`, workflows under
+`.claude/workflows/`, and agent files whose name is not a configured
+agent. It adds `agents.config.json` (except as the R3.7 candidate),
+`.claude/settings.local.json`, `.git/**`, `.aria/**`, configured agents'
+files, every file under `.claude/skills/` and other candidates' paths.
+Hooks candidates are outside that test by construction (R3.14): they are
+blocked together when `.claude/settings.json` is untracked, modified,
+staged, a symbolic link or hard-linked, so a rewrite followed by
+`git restore` can never lose the owner's uncommitted edits. A path with a
+`.` or `..` segment is an "unsafe file name" (R3.8): a hook argument such as
 `$CLAUDE_PROJECT_DIR/.claude/settings.json` must never make that file
 removable.
 
@@ -224,9 +232,13 @@ downgrade; files a cleanup removed come back with `git restore`.
   not `cancelled`, `failed` or `ready_for_review` (R2.5, R4.5). A run that
   leaves `ready_for_review` again meets the changed config through its
   plan's governance digest (`lib/run-state.mjs`), which voids its approval.
-- **`lib/run-state.mjs` in T3's paths.** T3 only adds `activeRuns`; the
-  final review checks that its diff there only adds code and reuses the
-  existing finished set (S0019-PLAN-17).
+- **`lib/run-state.mjs` and `bin/aria.mjs` in T3's and T4's paths.** T3
+  only adds `activeRuns`; the final review checks that the diff to
+  `lib/run-state.mjs` only adds code and reuses the existing finished set
+  (S0019-PLAN-17), and that the diff to `bin/aria.mjs` only adds the
+  source selection, `--replace`, the `cleanup` command and help lines,
+  leaving `run approve`, `record-approval`, `cancel`, `requireOwnCheckout`
+  and `gitTopLevel` unchanged (S0019-PLAN-30, S0019-PLAN-31).
 - **Shell injection through ids.** Ids are opaque hex (R3.12), checked by
   format before lookup (R4.2), single-quoted by the skill (R6.6), and
   unsafe file names are blocked (R3.8).
@@ -247,7 +259,7 @@ downgrade; files a cleanup removed come back with `git restore`.
 |---|---|
 | R1.1–R1.8 | `test/init-cli.test.mjs`, fixtures with `agents.config.json` |
 | R2.1–R2.7 | `test/init-cli.test.mjs`, fixtures with an existing config and a fake active run |
-| R3.1–R3.12 | `test/cleanup-cli.test.mjs`, a git fixture holding the bernardo-pet shape |
+| R3.1–R3.14 | `test/cleanup-cli.test.mjs`, a git fixture holding the bernardo-pet shape |
 | R4.1–R4.11 | `test/cleanup-cli.test.mjs` |
 | R5.1–R5.5 | `test/setup-skill.test.mjs` (skill text) and a manual run in a scratch repository |
 | R6.1–R6.10 | `test/cleanup-skill.test.mjs` (skill text), `test/help-skill.test.mjs`, and the same manual run |
