@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/leandroaps/aria-orchestrator/blob/main/schema/aria.config.schema.json",
+  "$id": "https://github.com/farofinolabs/aria-orchestrator/blob/main/schema/aria.config.schema.json",
   "title": "ARIA configuration",
   "description": "aria.config.json at the root of a repository orchestrated by ARIA. lib/config.mjs is the validator the engine runs; this schema describes the same rules for editors and documentation, and the tests keep the two in step. Two rules are checked only by the loader: an impact rule must name an agent declared in \"agents\", and a forbidden claim pattern must compile as a JavaScript regular expression.",
   "type": "object",

@@ -65,7 +65,7 @@ MCP call.
 
 A task is accepted only after its checks rerun on the real change and the
 files it touched match what it reported. Enforced by
-[`aria run accept`](https://github.com/leandroaps/aria-orchestrator#runs) and
+[`aria run accept`](https://github.com/farofinolabs/aria-orchestrator#runs) and
 `aria validate handoff`.
 
 ### The cheapest model that does the job
@@ -73,7 +73,7 @@ files it touched match what it reported. Enforced by
 Each agent and skill declares its model and effort: Haiku for mechanical
 steps, Sonnet for writing tests and reviewing diffs, Opus for the security
 judgement that blocks or allows. Enforced by `aria validate contracts`
-against the [model policy](https://github.com/leandroaps/aria-orchestrator#models-and-tokens).
+against the [model policy](https://github.com/farofinolabs/aria-orchestrator#models-and-tokens).
 
 ### Gates before push
 

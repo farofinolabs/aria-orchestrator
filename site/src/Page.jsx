@@ -3,8 +3,8 @@
 // footer. Rendered to static HTML at build time; no React code reaches the
 // browser. The only client code is the inline script (copy buttons).
 
-const REPO = "https://github.com/leandroaps/aria-orchestrator";
-const MARKETPLACE = "leandroaps/aria-orchestrator";
+const REPO = "https://github.com/farofinolabs/aria-orchestrator";
+const MARKETPLACE = "farofinolabs/aria-orchestrator";
 
 // The pages, in order. Only the Overview is translated; the others are
 // English only.

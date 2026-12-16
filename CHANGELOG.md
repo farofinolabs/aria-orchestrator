@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 0.2.14 — 2026-12-15
+
+### Fixed
+
+- The repository moved to `farofinolabs/aria-orchestrator`: the project site, README install command, config `$schema` URL and release workflow guard point to it, so releases publish again on merge.
+
 ## 0.2.13 — 2026-12-15
 
 Ships spec 0019.

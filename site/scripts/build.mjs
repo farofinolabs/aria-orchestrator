@@ -17,7 +17,7 @@ const { LOCALES, PAGES, render } = await import(join(SITE, "dist-ssr", "render.j
 
 const tokens = loadTokens(join(REPO_ROOT, "assets", "brand", "brand-tokens.json"));
 const releases = await fetchReleases({
-	repo: "leandroaps/aria-orchestrator",
+	repo: "farofinolabs/aria-orchestrator",
 	token: process.env.GITHUB_TOKEN,
 	// A deploy never publishes an empty list because the API call failed.
 	required: process.env.GITHUB_ACTIONS === "true",

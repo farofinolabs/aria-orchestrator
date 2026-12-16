@@ -48,7 +48,7 @@ until 1.0. See [`CHANGELOG.md`](CHANGELOG.md).
 ## Install
 
 ```text
-/plugin marketplace add leandroaps/aria-orchestrator
+/plugin marketplace add farofinolabs/aria-orchestrator
 /plugin install aria-orchestrator@aria
 ```
 

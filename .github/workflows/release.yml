@@ -24,7 +24,7 @@ jobs:
   release:
     # R2.6: only pushes to main of this repository, never a fork or a PR.
     if: >-
-      github.repository == 'leandroaps/aria-orchestrator' &&
+      github.repository == 'farofinolabs/aria-orchestrator' &&
       github.event_name == 'push' &&
       github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
