@@ -96,13 +96,14 @@ collected from the people who use the plugin.
 
 ## 5. Constraints and assumptions
 
-- The traffic endpoints need a token with push access or, for a GitHub App
-  or fine-grained token, the "Administration" repository permission (read).
-  `GITHUB_TOKEN` in Actions cannot be given that permission. The design
-  assumes the farofino-bot GitHub App, already installed on the repository,
-  can be granted Administration (read) and that its id and private key can
-  be stored as Actions secrets. If not, a fine-grained personal token with
-  that single permission replaces it (open question 1).
+- The traffic endpoints need a token with push access or, for a GitHub App,
+  the "Administration" repository permission (read); `GITHUB_TOKEN` cannot
+  be given it. The farofino-bot App (owned by farofinolabs) was granted
+  Administration (read) on 2026-12-16, its installation accepted it, and a
+  token it minted read `traffic/clones` and `traffic/views` with 200. Its
+  id and private key are the Actions secrets `TRAFFIC_APP_ID` and
+  `TRAFFIC_APP_PRIVATE_KEY`. The key is the same one bernardo-pet uses to
+  open pull requests: revoking it stops this workflow too.
 - Branch protection or rulesets do not block `GITHUB_TOKEN` from pushing a
   branch named `traffic`. If they do, the ruleset gets an exception for that
   branch.
@@ -114,8 +115,6 @@ collected from the people who use the plugin.
 
 ## 6. Open questions
 
-1. Token: grant farofino-bot Administration (read) and store its id and key
-   as secrets, or use a fine-grained personal token? The owner decides; the
-   design defaults to the App.
+1. Resolved 2026-12-16: the farofino-bot App token (see Constraints).
 2. Time of day for the schedule. The design uses 06:17 UTC (off the hour, to
    avoid GitHub's scheduling peaks).

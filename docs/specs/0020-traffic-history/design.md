@@ -86,6 +86,11 @@ Rollback: disable the workflow; the branch stays as a record.
 - **Telemetry from the plugin** (option 2 in the discussion of 2026-12-15):
   rejected. It collects data from users' machines and needs consent, a
   privacy notice and an endpoint, for a project with few users.
-- **Risk:** the App token with Administration (read) can also read
-  repository settings. It is minted per run, expires in an hour and is only
-  passed to the script; `security` reviews the workflow before dispatch.
+- **Risk:** the App holds Administration (read) on every repository it is
+  installed on, and that token can also read repository settings. The
+  workflow mints it with `actions/create-github-app-token` from the secrets
+  `TRAFFIC_APP_ID` and `TRAFFIC_APP_PRIVATE_KEY`, narrowed to this
+  repository (`repositories: aria-orchestrator`) and to
+  `permission-administration: read` only, so the run's token holds no
+  write permission. It expires in an hour and is passed only to the script
+  as `TRAFFIC_TOKEN`; `security` reviews the workflow before dispatch.

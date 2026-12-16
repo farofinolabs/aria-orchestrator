@@ -52,8 +52,10 @@
   github.repository == 'farofinolabs/aria-orchestrator'`; concurrency
   group `traffic`, `cancel-in-progress: false`; `permissions: contents:
   write` and nothing else; the App token from
-  `actions/create-github-app-token` passed to the script as
-  `TRAFFIC_TOKEN` only; the orphan branch created when missing; commit
+  `actions/create-github-app-token` (secrets `TRAFFIC_APP_ID` and
+  `TRAFFIC_APP_PRIVATE_KEY`, `repositories: aria-orchestrator`,
+  `permission-administration: read`, design.md §6) passed to the script
+  as `TRAFFIC_TOKEN` only; the orphan branch created when missing; commit
   and push only when `git diff --quiet` fails. A governance path:
   `security` reviews the plan before dispatch.
 
@@ -63,7 +65,7 @@
   allowed_paths:
     - .github/workflows/traffic.yml
   verification:
-    - node -e "const s=require('fs').readFileSync('.github/workflows/traffic.yml','utf8'); for (const k of ['schedule:','workflow_dispatch:','farofinolabs/aria-orchestrator','contents: write','cancel-in-progress: false','TRAFFIC_TOKEN']) if (!s.includes(k)) { console.error('missing '+k); process.exit(1) }"
+    - node -e "const s=require('fs').readFileSync('.github/workflows/traffic.yml','utf8'); for (const k of ['schedule:','workflow_dispatch:','farofinolabs/aria-orchestrator','contents: write','cancel-in-progress: false','TRAFFIC_TOKEN','TRAFFIC_APP_PRIVATE_KEY','permission-administration: read']) if (!s.includes(k)) { console.error('missing '+k); process.exit(1) }"
   ```
 
 - [ ] **T4** README, CHANGELOG and spec status (`content`) → R3.1
@@ -109,8 +111,8 @@
   `traffic` branch holds only `traffic.json` with up to 14 days and one
   window. A second dispatch the same day makes no commit (R1.7).
 - R3.3, R3.5: read from the workflow file in review.
-- Open question 1 (token): the owner grants the App permission and sets the
-  secrets; no task can do it.
+- Token (open question 1): done by the owner on 2026-12-16 and checked
+  with a minted token (200 on both endpoints).
 
 ## Done criteria
 
