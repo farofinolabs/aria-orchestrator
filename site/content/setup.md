@@ -31,7 +31,7 @@ A small config looks like this:
 
 ```json
 {
-  "$schema": "https://raw.githubusercontent.com/leandroaps/aria-orchestrator/main/schema/aria.config.schema.json",
+  "$schema": "https://raw.githubusercontent.com/farofinolabs/aria-orchestrator/main/schema/aria.config.schema.json",
   "version": 1,
   "agents": {
     "backend": {
@@ -61,7 +61,7 @@ A small config looks like this:
 
 `impactRules` is how a change to sensitive paths requires a review: here,
 anything under `src/lib/auth/` needs the `security` agent. The
-[Configuration section of the README](https://github.com/leandroaps/aria-orchestrator#configuration)
+[Configuration section of the README](https://github.com/farofinolabs/aria-orchestrator#configuration)
 and `templates/aria.config.json` are the reference, and
 `aria validate config` reports every problem with its location.
 

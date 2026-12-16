@@ -10,7 +10,7 @@ const RELEASE = {
 	tag: "v0.1.0",
 	name: "First release",
 	date: "2026-12-01",
-	url: "https://github.com/leandroaps/aria-orchestrator/releases/tag/v0.1.0",
+	url: "https://github.com/farofinolabs/aria-orchestrator/releases/tag/v0.1.0",
 	prerelease: false,
 };
 // The plugin data the Overview reads (the hook count of section 03).
@@ -40,7 +40,7 @@ test("the hero headline is translated and has one h1", () => {
 
 test("without a release, install shows unpinned commands and no release line", () => {
 	const install = section(page(), "install");
-	assert.ok(install.includes("/plugin marketplace add leandroaps/aria-orchestrator\n"));
+	assert.ok(install.includes("/plugin marketplace add farofinolabs/aria-orchestrator\n"));
 	assert.ok(install.includes("/plugin install aria-orchestrator@aria"));
 	assert.ok(!install.includes("Pinned to"));
 	assert.ok(!install.includes("Pre-alpha"));
@@ -48,7 +48,7 @@ test("without a release, install shows unpinned commands and no release line", (
 
 test("with a release, the marketplace command is pinned to its tag", () => {
 	const install = section(page({ releases: [RELEASE] }), "install");
-	assert.ok(install.includes("/plugin marketplace add leandroaps/aria-orchestrator#v0.1.0"));
+	assert.ok(install.includes("/plugin marketplace add farofinolabs/aria-orchestrator#v0.1.0"));
 	assert.ok(install.includes("Pinned to the latest release, v0.1.0."));
 });
 
@@ -57,7 +57,7 @@ test("install on the Overview: the two commands, a link to the full setup and a 
 	assert.ok(install.includes("/plugin install aria-orchestrator@aria"));
 	assert.ok(install.includes('href="/setup/"'));
 	assert.ok(
-		install.includes('data-copy="/plugin marketplace add leandroaps/aria-orchestrator#v0.1.0\n/plugin install aria-orchestrator@aria"'),
+		install.includes('data-copy="/plugin marketplace add farofinolabs/aria-orchestrator#v0.1.0\n/plugin install aria-orchestrator@aria"'),
 	);
 });
 
@@ -145,7 +145,7 @@ test("footer has the author mark and the locale's text", () => {
 	assert.match(footer, /<img src="\/author-mark\.png" srcSet="\/author-mark@2x\.png 2x" width="32" height="32" alt="" loading="lazy"/);
 	const credit = footer.replace(/<!-- -->/g, "").replace(/<a href="https:\/\/leandroaps\.com\.br">([^<]*)<\/a>/, "$1");
 	assert.ok(credit.includes("Diseñado y desarrollado con ❤️ por Leandro Aparecido de Siqueira. Todos los derechos reservados."));
-	assert.ok(footer.includes('href="https://github.com/leandroaps/aria-orchestrator"'));
+	assert.ok(footer.includes('href="https://github.com/farofinolabs/aria-orchestrator"'));
 });
 
 test("the author's name in the footer links to the author's site", () => {

@@ -205,6 +205,6 @@ test("defaults in the schema are the loader's defaults", () => {
 test("the template points editors at the schema in this repository", () => {
 	assert.equal(
 		template.$schema,
-		"https://raw.githubusercontent.com/leandroaps/aria-orchestrator/main/schema/aria.config.schema.json",
+		"https://raw.githubusercontent.com/farofinolabs/aria-orchestrator/main/schema/aria.config.schema.json",
 	);
 });
