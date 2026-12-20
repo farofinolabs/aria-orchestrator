@@ -102,7 +102,14 @@ The delta is the one after `withoutConcurrentWork`, so another task's
 change to a protected file is judged at that task's accept, not this one's.
 
 `modifies_protected` is parsed by the existing task-meta parser (lists are
-generic). `graphFindings` (`lib/validate.mjs`) gets the checks of R6.3.
+generic). `accept` reads the task from the stored plan, not from the live
+`tasks.md`, so the exemption must be part of what the owner clicked
+(SEC-0020-PD6): `planContract` (`lib/run-state.mjs`) copies
+`modifies_protected` into the task's node, and `nodeDigest` hashes it, both
+only when the task declares it, so every existing plan digest stays the
+same (R6.8). `protectedChanges` reads it from the plan node. Adding an
+exemption to `tasks.md` later changes `plan_digest_current`, and `accept`
+refuses on the digest mismatch. `graphFindings` (`lib/validate.mjs`) gets the checks of R6.3.
 
 **Patterns that show what they match (R6.10, R6.3).** `pathFitsTerritory`
 knows exact strings and the text before the first `**`; a single `*`, and
@@ -123,7 +130,7 @@ An exact `tests.protected` entry `X` is matched as `X` or as a prefix
 
 `tests.journeys` must end in `.md` and must not be a control file (R6.10:
 `.claude/`, `.git/`, `.aria/`, `.github/`, `node_modules/`, and
-`aria.config.json`, `CLAUDE.md`, `AGENTS.md`, `CODEOWNERS` at any depth),
+`aria.config.json`, `CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md`, `CODEOWNERS` at any depth),
 compared with case folded, because the `journeys` skill overwrites that
 file (SEC-0020-PD4). `lib/config.mjs` reports it, and the skill refuses
 it again before writing (R4.4).
@@ -213,6 +220,16 @@ The release bumps the patch version (`CLAUDE.md`).
   non-`.md` paths) are folded into R4.4, R6.10, R6.11 and `tasks.md`.
   PD5 (the final review diffs the orchestrate, test and journeys skills
   and `agents/test.md` in full) is in `tasks.md`'s manual checks.
+- **Second plan pre-review (2026-12-20):** SEC-0020-PD6 (`modifies_protected`
+  in the plan node and its digest; T3 may write `lib/run-state.mjs`), PD7
+  (T3 also runs the push-gate, run-evidence, question-hook and
+  hooks-wiring tests), PD8 (the final review checks that T1 only added to
+  existing suites) and PD10 (`CLAUDE.local.md` is a control file) are
+  folded in. **Accepted risk, PD9 (Low):** T3's and T4's `node bin/aria.mjs
+  validate contracts` runs the worktree's `lib/validate.mjs` and
+  `lib/model-policy.mjs`, which T3 may change. Mitigated by
+  `test/contracts.test.mjs` (outside T3's territory) in T3's verification
+  and by the run's controller being the installed plugin.
 - **Risk:** a `test` task that only adds new files can still add a weak
   test. Covered by `pr-review` ("would it fail without the code?") and, in
   spec 0021, by the controller proving the red run.
@@ -230,5 +247,5 @@ The release bumps the patch version (`CLAUDE.md`).
 | R4.9 | `node bin/aria.mjs validate contracts` |
 | R6.1, R6.9, R6.10 | `test/config.test.mjs`, `test/config-schema.test.mjs`, `test/templates.test.mjs`; R6.10: `e2e/*.spec.ts`, `e2e/**/x.ts`, `/abs/**`, `../e2e/**` and a `journeys` of `../J.md`, `e2e/JOURNEYS.txt`, `.claude/settings.json`, `.github/workflows/ci.md` and `docs/CLAUDE.md` (and `docs/claude.md`) are reported, `e2e/**`, `e2e`, `e2e/a.spec.ts` and a `journeys` of `e2e/JOURNEYS.md` are not |
 | R6.2, R6.3 | `test/spec-graph.test.mjs`, including a `modifies_protected` entry with `*` and one with `..` |
-| R6.4–R6.8 | `test/run-cli.test.mjs`: a git fixture with `tests.protected: ["e2e/**"]` and an `e2e/a.spec.ts`; one case each for modify, delete, rename out, rename within, mode change (`M`), file replaced by a link (`T`), a change made with `sed` through Bash (the tree is what is compared), an added file (accepted, and listed in `protected_added`: R6.11), a path listed in `modifies_protected` (accepted) while a sibling protected file changed in the same task is refused, no `tests` key (accepted), an unprotected file renamed into `e2e/` (accepted, and its new path listed in `protected_added`: SEC-0020-PD1), and `tests.protected: ["e2e"]` with `e2e/a.spec.ts` deleted (refused: SEC-0020-PD2) |
+| R6.4–R6.8 | `test/run-cli.test.mjs`: a git fixture with `tests.protected: ["e2e/**"]` and an `e2e/a.spec.ts`; one case each for modify, delete, rename out, rename within, mode change (`M`), file replaced by a link (`T`), a change made with `sed` through Bash (the tree is what is compared), an added file (accepted, and listed in `protected_added`: R6.11), a path listed in `modifies_protected` (accepted) while a sibling protected file changed in the same task is refused, no `tests` key (accepted), an unprotected file renamed into `e2e/` (accepted, and its new path listed in `protected_added`: SEC-0020-PD1), `tests.protected: ["e2e"]` with `e2e/a.spec.ts` deleted (refused: SEC-0020-PD2), and `modifies_protected` added to `tasks.md` after the click (`plan_digest_current` changes and accept refuses: SEC-0020-PD6) while a plan with no `modifies_protected` keeps its digest (R6.8) |
 | R6.6, R6.7, R6.11 (skill parts) | `test/workflow-steps.test.mjs` or a new `test/orchestrate-skill.test.mjs` |

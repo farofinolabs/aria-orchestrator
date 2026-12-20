@@ -16,7 +16,9 @@
   and one with `..`), and to `test/run-cli.test.mjs` with the accept cases
   of `design.md` §5 (R6.4, R6.5, R6.7, R6.8, R6.11), including a rename of an
   unprotected file into `e2e/` (listed in `protected_added`) and an exact
-  `protected` entry `e2e` that still refuses a deleted `e2e/a.spec.ts`. The case for a change made through the shell writes
+  `protected` entry `e2e` that still refuses a deleted `e2e/a.spec.ts`, and
+  `modifies_protected` added to `tasks.md` after the click (the digest
+  changes and accept refuses; a task without it keeps its digest). The case for a change made through the shell writes
   the file with `child_process` inside the task, not with `fs`, to show
   that the tool used does not matter. Add to `test/templates.test.mjs` the
   `tests` key of the template config (R6.9) and the boundary example of
@@ -77,8 +79,9 @@
   (`lib/config.mjs`), the schema (`schema/aria.config.schema.json`),
   the R6.3 checks in `graphFindings` (`lib/validate.mjs`),
   `protectedChanges`, `protected_added` in the accept result and the
-  category in `lib/run-controller.mjs`, `modifies_protected` in the
-  `aria run plan --json` output, and the pattern and path rules of R6.10
+  category in `lib/run-controller.mjs`, `modifies_protected` in the plan
+  node and `nodeDigest` (`lib/run-state.mjs`, only when declared) and in
+  the `aria run plan --json` output, and the pattern and path rules of R6.10
   and R6.3, reusing `unnormalisedPath` exported from
   `lib/execution-graph.mjs`. Add
   `journeys: { effort: "medium" }` to `SKILL_POLICY`
@@ -93,10 +96,11 @@
     - lib/run-controller.mjs
     - lib/model-policy.mjs
     - lib/execution-graph.mjs
+    - lib/run-state.mjs
     - schema/aria.config.schema.json
   verification:
     - node --test test/config.test.mjs test/config-schema.test.mjs test/spec-graph.test.mjs test/run-cli.test.mjs
-    - node --test test/tool-guard.test.mjs test/validate.test.mjs test/contracts.test.mjs test/run-state.test.mjs test/cli.test.mjs test/e2e.test.mjs test/impact.test.mjs test/init-cli.test.mjs test/retro-cli.test.mjs test/cleanup-cli.test.mjs test/token-usage.test.mjs
+    - node --test test/tool-guard.test.mjs test/validate.test.mjs test/contracts.test.mjs test/run-state.test.mjs test/cli.test.mjs test/e2e.test.mjs test/impact.test.mjs test/init-cli.test.mjs test/retro-cli.test.mjs test/cleanup-cli.test.mjs test/token-usage.test.mjs test/push-gate.test.mjs test/run-evidence.test.mjs test/question-hook.test.mjs test/hooks-wiring.test.mjs
     - node bin/aria.mjs validate contracts
   ```
 
@@ -157,7 +161,10 @@
   `skills/journeys/SKILL.md` and `agents/test.md` in full: approval and
   escalation unchanged apart from this spec's additions, `tools` lines
   unchanged, and `journeys` with `disable-model-invocation: true` and no
-  wider tool grant than it needs.
+  wider tool grant than it needs. (SEC-0020-PD8) It also runs `git diff
+  <base> -- test/run-cli.test.mjs test/spec-graph.test.mjs
+  test/config.test.mjs test/config-schema.test.mjs test/templates.test.mjs`
+  and confirms T1 only added lines, apart from edits T1's handoff names.
 
 ## Done criteria
 
