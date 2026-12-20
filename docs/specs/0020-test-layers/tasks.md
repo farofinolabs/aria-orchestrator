@@ -1,0 +1,145 @@
+# Tasks: test layers for coding agents
+
+**Spec ID:** 0020
+**Status:** Draft
+
+## Tasks
+
+- [ ] **T1** Write the failing tests for the `tests` config and protected tests (`test`) → R6.1, R6.2, R6.3, R6.4, R6.5, R6.7, R6.8, R6.9, R2.2
+
+  Add cases to `test/config.test.mjs` and `test/config-schema.test.mjs`
+  (R6.1, R6.9: a valid `tests`; an unknown key under `tests`; a numeric
+  `journeys`; a `protected` holding an empty string), to
+  `test/spec-graph.test.mjs` (R6.2, R6.3: a `modifies_protected` entry
+  outside `allowed_paths`, and one matching no protected glob), and to
+  `test/run-cli.test.mjs` with the accept cases of `design.md` §5 (R6.4,
+  R6.5, R6.7, R6.8). The case for a change made through the shell writes
+  the file with `child_process` inside the task, not with `fs`, to show
+  that the tool used does not matter. Add to `test/templates.test.mjs` the
+  `tests` key of the template config (R6.9) and the boundary example of
+  the requirements template (R2.2). Every fixture is a git repository
+  under `os.tmpdir()`. Record the red run in the handoff.
+
+  ```yaml task-meta
+  id: T1
+  depends_on: []
+  allowed_paths:
+    - test/config.test.mjs
+    - test/config-schema.test.mjs
+    - test/spec-graph.test.mjs
+    - test/run-cli.test.mjs
+    - test/templates.test.mjs
+  verification:
+    - node --check test/config.test.mjs
+    - node --check test/config-schema.test.mjs
+    - node --check test/spec-graph.test.mjs
+    - node --check test/run-cli.test.mjs
+    - node --check test/templates.test.mjs
+  ```
+
+- [ ] **T2** Write the failing tests for the skill and agent texts (`test`) → R1.1, R1.2, R1.3, R1.4, R1.5, R2.1, R2.3, R2.4, R3.1, R3.2, R3.3, R4.1, R4.2, R4.3, R4.4, R4.5, R4.6, R4.7, R4.8, R5.1, R5.2, R5.3, R5.4, R5.5, R5.6, R6.6, R6.7, R7.1, R7.2, R7.3
+
+  Create `test/test-skill.test.mjs` (the `test` skill and `agents/test.md`),
+  `test/spec-skill.test.mjs`, `test/journeys-skill.test.mjs` and
+  `test/orchestrate-skill.test.mjs`. Add the journeys entry to
+  `test/help-skill.test.mjs`. Follow `test/setup-skill.test.mjs`: assert
+  headings and the phrases each criterion requires, never whole
+  paragraphs, so that wording can still be edited. For R4.1, assert the
+  frontmatter's `disable-model-invocation: true`; for R4.3, `multiSelect`.
+  Record the red run in the handoff.
+
+  ```yaml task-meta
+  id: T2
+  depends_on: []
+  allowed_paths:
+    - test/test-skill.test.mjs
+    - test/spec-skill.test.mjs
+    - test/journeys-skill.test.mjs
+    - test/orchestrate-skill.test.mjs
+    - test/help-skill.test.mjs
+  verification:
+    - node --check test/test-skill.test.mjs
+    - node --check test/spec-skill.test.mjs
+    - node --check test/journeys-skill.test.mjs
+    - node --check test/orchestrate-skill.test.mjs
+    - node --check test/help-skill.test.mjs
+  ```
+
+- [ ] **T3** Add the `tests` config, `modifies_protected` and the protected-test check (`engine`) → R6.1, R6.2, R6.3, R6.4, R6.5, R6.6, R6.7, R6.8, R6.9, R4.9
+
+  Per `design.md` §1 and §2: `tests` in `KNOWN_KEYS` and its validation
+  (`lib/config.mjs`), the schema (`schema/aria.config.schema.json`),
+  the R6.3 checks in `graphFindings` (`lib/validate.mjs`),
+  `protectedChanges` and its category in `lib/run-controller.mjs`, and
+  `modifies_protected` in the `aria run plan --json` output. Add
+  `journeys: { effort: "medium" }` to `SKILL_POLICY`
+  (`lib/model-policy.mjs`). The templates' config is `content`'s (T4).
+
+  ```yaml task-meta
+  id: T3
+  depends_on: [T1]
+  allowed_paths:
+    - lib/config.mjs
+    - lib/validate.mjs
+    - lib/run-controller.mjs
+    - lib/model-policy.mjs
+    - schema/aria.config.schema.json
+  verification:
+    - node --test test/config.test.mjs test/config-schema.test.mjs test/spec-graph.test.mjs test/run-cli.test.mjs
+  ```
+
+- [ ] **T4** Write the test layers into the skills, agent and templates (`content`) → R1.1, R1.2, R1.3, R1.4, R1.5, R2.1, R2.2, R2.3, R2.4, R3.1, R3.2, R3.3, R4.1, R4.2, R4.3, R4.4, R4.5, R4.6, R4.7, R4.8, R5.1, R5.2, R5.3, R5.4, R5.5, R5.6, R6.6, R6.7, R6.9, R7.1, R7.2, R7.3
+
+  Per `design.md` §1: rewrite `skills/test/SKILL.md` and `agents/test.md`;
+  update `skills/spec/SKILL.md` and `templates/spec/requirements.md`;
+  create `skills/journeys/SKILL.md`; add `protected_test` to the
+  escalation list and `modifies_protected` to the plan shown for approval
+  in `skills/orchestrate/SKILL.md`; add `tests` to
+  `templates/aria.config.json`; list the journeys skill in
+  `skills/help/SKILL.md` and the README; add one `## Unreleased` line to
+  `CHANGELOG.md`. Credit the article in the `test` skill as the Prove-It
+  pattern is credited. Do not bump the version: the Lead does that after
+  `aria run close` (`CLAUDE.md`).
+
+  ```yaml task-meta
+  id: T4
+  depends_on: [T1, T2, T3]
+  allowed_paths:
+    - skills/test/SKILL.md
+    - skills/spec/SKILL.md
+    - skills/journeys/SKILL.md
+    - skills/orchestrate/SKILL.md
+    - skills/help/SKILL.md
+    - agents/test.md
+    - templates/spec/requirements.md
+    - templates/aria.config.json
+    - README.md
+    - CHANGELOG.md
+  verification:
+    - npm test
+    - node bin/aria.mjs validate contracts
+  ```
+
+## Manual/external verification
+
+- R4.2 to R4.7 end to end: the owner runs `/aria-orchestrator:journeys` in
+  a scratch web project with a sign-in and a checkout, selects two of the
+  proposed journeys, and confirms the registry file, the framework message
+  and the offer to draft a spec.
+- Red runs: after T1 and T2 are accepted, and before T3 and T4 are
+  dispatched, the Lead runs `node --test` on each of their files and
+  confirms the new cases fail (spec 0021 makes the controller do this).
+- Impact is high (`lib/**`, `schema/**`, `skills/**`, `agents/**`):
+  `security` reviews the plan before dispatch and the committed change
+  before close, with attention to R6.4 (renames, case folding, links and
+  a `modifies_protected` glob wider than the owner meant).
+
+## Done criteria
+
+- [ ] `npm test` green and `aria validate contracts` with 0 findings.
+- [ ] Every R#.# verified by a test or by the manual check above.
+- [ ] `security` reviewed the plan before dispatch and the change before done.
+- [ ] Close-out by the Lead after `aria run close`, outside the run, as in spec 0019: rerun `npm test`, paste `aria usage` into the pull request.
+- [ ] After `aria run close`: version bumped and CHANGELOG section written
+      (`CLAUDE.md`), `Status:` updated in the three files.
+- [ ] The draft pull request marked ready for review.
