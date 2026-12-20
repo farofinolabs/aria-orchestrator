@@ -88,7 +88,9 @@ in `lib/run-controller.mjs` returns the paths where:
   gone even if the new path is also protected).
 
 `A` and `C` are never refused (R6.5). They are returned apart, as
-`protected_added` in the accept result (R6.11), and the Lead names them in
+`protected_added` in the accept result (R6.11), together with every `R`
+whose `from` is not protected and whose new `path` is (a file moved into
+a protected path, such as a helper renamed to `e2e/global-setup.ts`: SEC-0020-PD1), and the Lead names them in
 the pull request. Matching uses `pathFitsTerritory`
 (`lib/execution-graph.mjs`), the same matcher as `allowed_paths`, so case
 folding (spec 0017) applies the same way. Each returned path adds the
@@ -112,6 +114,19 @@ path or ends in one `/**` with no other `*`, and a `modifies_protected`
 entry is an exact path. Both, and `tests.journeys`, must be normalised
 repository-relative paths: `lib/execution-graph.mjs` exports its existing
 `unnormalisedPath` for `lib/config.mjs` and `lib/validate.mjs` to reuse.
+
+An exact `tests.protected` entry `X` is matched as `X` or as a prefix
+`X/`, so a bare directory name protects the directory instead of nothing
+(SEC-0020-PD2); `protectedChanges` adds that prefix match on top of
+`pathFitsTerritory`, which stays unchanged for `allowed_paths`. A
+`modifies_protected` entry stays an exact file.
+
+`tests.journeys` must end in `.md` and must not be a control file (R6.10:
+`.claude/`, `.git/`, `.aria/`, `.github/`, `node_modules/`, and
+`aria.config.json`, `CLAUDE.md`, `AGENTS.md`, `CODEOWNERS` at any depth),
+compared with case folded, because the `journeys` skill overwrites that
+file (SEC-0020-PD4). `lib/config.mjs` reports it, and the skill refuses
+it again before writing (R4.4).
 
 ## 2. Interfaces and data
 
@@ -190,6 +205,14 @@ The release bumps the patch version (`CLAUDE.md`).
   protect the runner config, auto-loaded setup files and imported helpers
   too (R4.7). Recorded on 2026-12-20 on the owner's decision about
   security pre-review finding SEC-0020-P3.
+- **Plan pre-review amendments (2026-12-20, owner's decision):**
+  SEC-0020-PD1 (renames into a protected path listed in
+  `protected_added`), PD2 (an exact `protected` entry covers its
+  directory), PD3 (T3's verification runs every test of the modules it
+  may change) and PD4 (`tests.journeys` refuses control files and
+  non-`.md` paths) are folded into R4.4, R6.10, R6.11 and `tasks.md`.
+  PD5 (the final review diffs the orchestrate, test and journeys skills
+  and `agents/test.md` in full) is in `tasks.md`'s manual checks.
 - **Risk:** a `test` task that only adds new files can still add a weak
   test. Covered by `pr-review` ("would it fail without the code?") and, in
   spec 0021, by the controller proving the red run.
@@ -205,7 +228,7 @@ The release bumps the patch version (`CLAUDE.md`).
 | R4.1–R4.7 | `test/journeys-skill.test.mjs` (new), and a manual run (tasks.md) |
 | R4.8 | `test/help-skill.test.mjs` |
 | R4.9 | `node bin/aria.mjs validate contracts` |
-| R6.1, R6.9, R6.10 | `test/config.test.mjs`, `test/config-schema.test.mjs`, `test/templates.test.mjs`; R6.10: `e2e/*.spec.ts`, `e2e/**/x.ts`, `/abs/**`, `../e2e/**` and a `journeys` of `../J.md` are reported, `e2e/**` and `e2e/a.spec.ts` are not |
+| R6.1, R6.9, R6.10 | `test/config.test.mjs`, `test/config-schema.test.mjs`, `test/templates.test.mjs`; R6.10: `e2e/*.spec.ts`, `e2e/**/x.ts`, `/abs/**`, `../e2e/**` and a `journeys` of `../J.md`, `e2e/JOURNEYS.txt`, `.claude/settings.json`, `.github/workflows/ci.md` and `docs/CLAUDE.md` (and `docs/claude.md`) are reported, `e2e/**`, `e2e`, `e2e/a.spec.ts` and a `journeys` of `e2e/JOURNEYS.md` are not |
 | R6.2, R6.3 | `test/spec-graph.test.mjs`, including a `modifies_protected` entry with `*` and one with `..` |
-| R6.4–R6.8 | `test/run-cli.test.mjs`: a git fixture with `tests.protected: ["e2e/**"]` and an `e2e/a.spec.ts`; one case each for modify, delete, rename out, rename within, mode change (`M`), file replaced by a link (`T`), a change made with `sed` through Bash (the tree is what is compared), an added file (accepted, and listed in `protected_added`: R6.11), a path listed in `modifies_protected` (accepted) while a sibling protected file changed in the same task is refused, no `tests` key (accepted) |
+| R6.4–R6.8 | `test/run-cli.test.mjs`: a git fixture with `tests.protected: ["e2e/**"]` and an `e2e/a.spec.ts`; one case each for modify, delete, rename out, rename within, mode change (`M`), file replaced by a link (`T`), a change made with `sed` through Bash (the tree is what is compared), an added file (accepted, and listed in `protected_added`: R6.11), a path listed in `modifies_protected` (accepted) while a sibling protected file changed in the same task is refused, no `tests` key (accepted), an unprotected file renamed into `e2e/` (accepted, and its new path listed in `protected_added`: SEC-0020-PD1), and `tests.protected: ["e2e"]` with `e2e/a.spec.ts` deleted (refused: SEC-0020-PD2) |
 | R6.6, R6.7, R6.11 (skill parts) | `test/workflow-steps.test.mjs` or a new `test/orchestrate-skill.test.mjs` |

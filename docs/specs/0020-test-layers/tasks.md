@@ -14,7 +14,9 @@
   `test/spec-graph.test.mjs` (R6.2, R6.3: a `modifies_protected` entry
   outside `allowed_paths`, one matching no protected glob, one with `*`
   and one with `..`), and to `test/run-cli.test.mjs` with the accept cases
-  of `design.md` §5 (R6.4, R6.5, R6.7, R6.8, R6.11). The case for a change made through the shell writes
+  of `design.md` §5 (R6.4, R6.5, R6.7, R6.8, R6.11), including a rename of an
+  unprotected file into `e2e/` (listed in `protected_added`) and an exact
+  `protected` entry `e2e` that still refuses a deleted `e2e/a.spec.ts`. The case for a change made through the shell writes
   the file with `child_process` inside the task, not with `fs`, to show
   that the tool used does not matter. Add to `test/templates.test.mjs` the
   `tests` key of the template config (R6.9) and the boundary example of
@@ -47,7 +49,7 @@
   headings and the phrases each criterion requires, never whole
   paragraphs, so that wording can still be edited. For R4.1, assert the
   frontmatter's `disable-model-invocation: true`; for R4.3, `multiSelect`;
-  for R4.4, the refusal of a path outside the repository; for R4.7, the
+  for R4.4, the refusal of a path outside the repository, of a non-`.md` path and of a control file; for R4.7, the
   runner config, auto-loaded setup files and helpers; for R6.11, that the
   orchestrate skill names `protected_added` in the pull request.
   Record the red run in the handoff.
@@ -94,7 +96,7 @@
     - schema/aria.config.schema.json
   verification:
     - node --test test/config.test.mjs test/config-schema.test.mjs test/spec-graph.test.mjs test/run-cli.test.mjs
-    - node --test test/tool-guard.test.mjs test/validate.test.mjs test/contracts.test.mjs
+    - node --test test/tool-guard.test.mjs test/validate.test.mjs test/contracts.test.mjs test/run-state.test.mjs test/cli.test.mjs test/e2e.test.mjs test/impact.test.mjs test/init-cli.test.mjs test/retro-cli.test.mjs test/cleanup-cli.test.mjs test/token-usage.test.mjs
     - node bin/aria.mjs validate contracts
   ```
 
@@ -150,7 +152,12 @@
   by its own controller. Before `aria run create`, the Lead confirms that
   `command -v aria` resolves outside the worktree. The final security
   review diffs `lib/run-controller.mjs`, `lib/config.mjs`,
-  `lib/validate.mjs` and `lib/execution-graph.mjs` in full.
+  `lib/validate.mjs` and `lib/execution-graph.mjs` in full, and
+  (SEC-0020-PD5) `skills/orchestrate/SKILL.md`, `skills/test/SKILL.md`,
+  `skills/journeys/SKILL.md` and `agents/test.md` in full: approval and
+  escalation unchanged apart from this spec's additions, `tools` lines
+  unchanged, and `journeys` with `disable-model-invocation: true` and no
+  wider tool grant than it needs.
 
 ## Done criteria
 
