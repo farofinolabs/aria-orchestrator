@@ -87,7 +87,9 @@ in `lib/run-controller.mjs` returns the paths where:
 - `status` is `R`, and `from` matches a protected glob (the old file is
   gone even if the new path is also protected).
 
-`A` and `C` are never returned (R6.5). Matching uses `pathFitsTerritory`
+`A` and `C` are never refused (R6.5). They are returned apart, as
+`protected_added` in the accept result (R6.11), and the Lead names them in
+the pull request. Matching uses `pathFitsTerritory`
 (`lib/execution-graph.mjs`), the same matcher as `allowed_paths`, so case
 folding (spec 0017) applies the same way. Each returned path adds the
 finding `protected test changed: <path>`, which runs before the
@@ -98,7 +100,18 @@ The delta is the one after `withoutConcurrentWork`, so another task's
 change to a protected file is judged at that task's accept, not this one's.
 
 `modifies_protected` is parsed by the existing task-meta parser (lists are
-generic). `graphFindings` (`lib/validate.mjs`) gets the two checks of R6.3.
+generic). `graphFindings` (`lib/validate.mjs`) gets the checks of R6.3.
+
+**Patterns that show what they match (R6.10, R6.3).** `pathFitsTerritory`
+knows exact strings and the text before the first `**`; a single `*`, and
+anything after `**`, are ignored. So `e2e/**/checkout.spec.ts` in
+`modifies_protected` would exempt every file under `e2e/`, and
+`e2e/*.spec.ts` in `tests.protected` would protect nothing. To keep each
+entry meaning what the owner reads, a `tests.protected` entry is an exact
+path or ends in one `/**` with no other `*`, and a `modifies_protected`
+entry is an exact path. Both, and `tests.journeys`, must be normalised
+repository-relative paths: `lib/execution-graph.mjs` exports its existing
+`unnormalisedPath` for `lib/config.mjs` and `lib/validate.mjs` to reuse.
 
 ## 2. Interfaces and data
 
@@ -168,6 +181,15 @@ The release bumps the patch version (`CLAUDE.md`).
   there.
 - **Generating the journey list without the owner.** Rejected: the article
   calls the human review of the list the most important step.
+- **Risk: an added file that disables protected tests without changing
+  them**, such as a `conftest.py` that skips every test, or a change to the
+  runner config or a shared helper outside the protected path. R6.4 cannot
+  see it, because nothing protected changed. Mitigated, not closed:
+  `protected_added` puts every added file under a protected path in the
+  pull request (R6.11), and the `journeys` skill tells the owner to
+  protect the runner config, auto-loaded setup files and imported helpers
+  too (R4.7). Recorded on 2026-12-20 on the owner's decision about
+  security pre-review finding SEC-0020-P3.
 - **Risk:** a `test` task that only adds new files can still add a weak
   test. Covered by `pr-review` ("would it fail without the code?") and, in
   spec 0021, by the controller proving the red run.
@@ -183,7 +205,7 @@ The release bumps the patch version (`CLAUDE.md`).
 | R4.1–R4.7 | `test/journeys-skill.test.mjs` (new), and a manual run (tasks.md) |
 | R4.8 | `test/help-skill.test.mjs` |
 | R4.9 | `node bin/aria.mjs validate contracts` |
-| R6.1, R6.9 | `test/config.test.mjs`, `test/config-schema.test.mjs`, `test/templates.test.mjs` |
-| R6.2, R6.3 | `test/spec-graph.test.mjs` |
-| R6.4–R6.8 | `test/run-cli.test.mjs`: a git fixture with `tests.protected: ["e2e/**"]` and an `e2e/a.spec.ts`; one case each for modify, delete, rename out, rename within, mode change (`M`), file replaced by a link (`T`), a change made with `sed` through Bash (the tree is what is compared), an added file (accepted), a path listed in `modifies_protected` (accepted), no `tests` key (accepted) |
-| R6.6 (skill part), R6.7 (skill part) | `test/workflow-steps.test.mjs` or a new `test/orchestrate-skill.test.mjs` |
+| R6.1, R6.9, R6.10 | `test/config.test.mjs`, `test/config-schema.test.mjs`, `test/templates.test.mjs`; R6.10: `e2e/*.spec.ts`, `e2e/**/x.ts`, `/abs/**`, `../e2e/**` and a `journeys` of `../J.md` are reported, `e2e/**` and `e2e/a.spec.ts` are not |
+| R6.2, R6.3 | `test/spec-graph.test.mjs`, including a `modifies_protected` entry with `*` and one with `..` |
+| R6.4–R6.8 | `test/run-cli.test.mjs`: a git fixture with `tests.protected: ["e2e/**"]` and an `e2e/a.spec.ts`; one case each for modify, delete, rename out, rename within, mode change (`M`), file replaced by a link (`T`), a change made with `sed` through Bash (the tree is what is compared), an added file (accepted, and listed in `protected_added`: R6.11), a path listed in `modifies_protected` (accepted) while a sibling protected file changed in the same task is refused, no `tests` key (accepted) |
+| R6.6, R6.7, R6.11 (skill parts) | `test/workflow-steps.test.mjs` or a new `test/orchestrate-skill.test.mjs` |

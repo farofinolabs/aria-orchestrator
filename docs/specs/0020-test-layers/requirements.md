@@ -76,10 +76,10 @@ spec 0021.
 - **R4.1** The plugin SHALL ship a skill `journeys` (`skills/journeys/SKILL.md`) invoked as `/aria-orchestrator:journeys`, with `disable-model-invocation: true`.
 - **R4.2** The skill SHALL first read the codebase (routes, pages, commands, API handlers) and propose a list of journeys, each with a name, the steps a user takes, at least two observation points that prove it succeeded (for example the confirmation page and the order history), and at least one failure path.
 - **R4.3** The skill SHALL present the proposal to the owner through `AskUserQuestion`, with `multiSelect: true`, and SHALL write nothing before the owner's selection.
-- **R4.4** WHEN the owner selects journeys, the skill SHALL write them to the file named by `tests.journeys` in `aria.config.json` (default `e2e/JOURNEYS.md`), as `J1..Jn` in the format of `design.md` §2, and SHALL keep the numbers of journeys already in the file.
+- **R4.4** WHEN the owner selects journeys, the skill SHALL write them to the file named by `tests.journeys` in `aria.config.json` (default `e2e/JOURNEYS.md`), as `J1..Jn` in the format of `design.md` §2, and SHALL keep the numbers of journeys already in the file. IF that path is absolute or leaves the repository, THEN the skill SHALL write nothing and tell the owner so.
 - **R4.5** IF the project has no end-to-end framework, THEN the skill SHALL NOT install one, and SHALL tell the owner that choosing one is a spec decision, suggesting Playwright as a default for web projects.
 - **R4.6** WHEN the registry is written, the skill SHALL offer to draft a spec, through the `spec` skill, whose tasks build the suite in this order: the framework (if the owner chose one), one complex journey made green with seeded data and a one-line command, then one task per remaining journey.
-- **R4.7** The skill SHALL tell the owner to add the end-to-end directory to `tests.protected` (R6) and, where the project uses GitHub, to `CODEOWNERS`.
+- **R4.7** The skill SHALL tell the owner to add the end-to-end directory to `tests.protected` (R6) and, where the project uses GitHub, to `CODEOWNERS`, and SHALL name what else can disable a protected test without changing it, to protect as well: the runner's config, setup files the runner loads on its own (such as `conftest.py` or a global setup) and the helpers the suite imports.
 - **R4.8** The `help` skill and the README SHALL list `/aria-orchestrator:journeys`.
 - **R4.9** `lib/model-policy.mjs` SHALL give the `journeys` skill an entry in `SKILL_POLICY`, so that `aria validate contracts` passes.
 
@@ -94,15 +94,17 @@ spec 0021.
 
 ### R6. As an owner, I want existing tests under protected paths to change only when I approved it, so that an agent cannot make a check pass by weakening it
 
-- **R6.1** `aria.config.json` SHALL accept an optional object `tests` with the keys `journeys` (a repository-relative path) and `protected` (an array of globs, matched as `allowedPaths` globs are); `aria validate config` SHALL report any other key, a non-string `journeys`, and a `protected` that is not an array of non-empty strings.
-- **R6.2** A task's `task-meta` SHALL accept an optional list `modifies_protected` of repository-relative paths or globs.
-- **R6.3** IF an entry of `modifies_protected` is not covered by the task's `allowed_paths`, or matches no glob of `tests.protected`, THEN `aria validate graph` SHALL report it.
+- **R6.1** `aria.config.json` SHALL accept an optional object `tests` with the keys `journeys` (a repository-relative path) and `protected` (an array of patterns, matched as `allowedPaths` globs are); `aria validate config` SHALL report any other key, a non-string `journeys`, and a `protected` that is not an array of non-empty strings.
+- **R6.2** A task's `task-meta` SHALL accept an optional list `modifies_protected` of exact repository-relative file paths.
+- **R6.3** IF an entry of `modifies_protected` is not covered by the task's `allowed_paths`, matches no pattern of `tests.protected`, contains `*`, or is not a normalised repository-relative path (as in R6.10), THEN `aria validate graph` SHALL report it.
 - **R6.4** WHEN `aria run accept` compares a task's delta, IF an entry of the delta modifies, deletes or renames away a file that matches `tests.protected` and existed at the task's start tree, and the path is not covered by the task's `modifies_protected`, THEN the system SHALL refuse the task with the finding `protected test changed: <path>`.
 - **R6.5** A file added under a protected path SHALL NOT be refused by R6.4.
 - **R6.6** The finding of R6.4 SHALL be categorized `protected_test` (`FINDING_CATEGORIES`, `lib/run-controller.mjs`), and the `orchestrate` skill SHALL list that category among the reasons to escalate to the owner at once, without an automatic retry.
 - **R6.7** `aria run plan --json` SHALL include `modifies_protected` for each task that has it, and the `orchestrate` skill SHALL show those paths in the plan the owner approves, under their own heading.
 - **R6.8** WHERE `tests.protected` is absent or empty, `aria run accept` SHALL behave as before this spec.
-- **R6.9** `schema/aria.config.schema.json` SHALL describe `tests` with the same rules as R6.1, and the templates' `aria.config.json` SHALL include `"tests": { "journeys": "e2e/JOURNEYS.md", "protected": ["e2e/**"] }`.
+- **R6.9** `schema/aria.config.schema.json` SHALL describe `tests` with the same rules as R6.1 and R6.10, and the templates' `aria.config.json` SHALL include `"tests": { "journeys": "e2e/JOURNEYS.md", "protected": ["e2e/**"] }`.
+- **R6.10** `aria validate config` SHALL also report a `journeys` or `protected` entry that is not a normalised repository-relative path (a leading `/` or `./`, a backslash, or an empty, `.` or `..` segment), and a `protected` entry that contains `*` anywhere other than one trailing `/**`. A `protected` entry is therefore an exact file or a whole directory, and matches what it shows.
+- **R6.11** WHEN `aria run accept` accepts a task whose delta adds (`A` or `C`) a file under a protected path, its result SHALL list those paths in `protected_added`, and the `orchestrate` skill SHALL require the Lead to name them in the pull request description, so that a new file that disables existing tests (an auto-loaded setup file, for example) is in front of a reviewer.
 
 ### R7. As a Lead, I want property tests that are hard to satisfy trivially, so that pricing, permissions, parsing and dates are checked on inputs nobody listed
 

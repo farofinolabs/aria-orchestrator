@@ -5,15 +5,16 @@
 
 ## Tasks
 
-- [ ] **T1** Write the failing tests for the `tests` config and protected tests (`test`) → R6.1, R6.2, R6.3, R6.4, R6.5, R6.7, R6.8, R6.9, R2.2
+- [ ] **T1** Write the failing tests for the `tests` config and protected tests (`test`) → R6.1, R6.2, R6.3, R6.4, R6.5, R6.7, R6.8, R6.9, R6.10, R6.11, R2.2
 
   Add cases to `test/config.test.mjs` and `test/config-schema.test.mjs`
   (R6.1, R6.9: a valid `tests`; an unknown key under `tests`; a numeric
-  `journeys`; a `protected` holding an empty string), to
+  `journeys`; a `protected` holding an empty string; R6.10: the reported
+  and accepted patterns listed in `design.md` §5), to
   `test/spec-graph.test.mjs` (R6.2, R6.3: a `modifies_protected` entry
-  outside `allowed_paths`, and one matching no protected glob), and to
-  `test/run-cli.test.mjs` with the accept cases of `design.md` §5 (R6.4,
-  R6.5, R6.7, R6.8). The case for a change made through the shell writes
+  outside `allowed_paths`, one matching no protected glob, one with `*`
+  and one with `..`), and to `test/run-cli.test.mjs` with the accept cases
+  of `design.md` §5 (R6.4, R6.5, R6.7, R6.8, R6.11). The case for a change made through the shell writes
   the file with `child_process` inside the task, not with `fs`, to show
   that the tool used does not matter. Add to `test/templates.test.mjs` the
   `tests` key of the template config (R6.9) and the boundary example of
@@ -37,7 +38,7 @@
     - node --check test/templates.test.mjs
   ```
 
-- [ ] **T2** Write the failing tests for the skill and agent texts (`test`) → R1.1, R1.2, R1.3, R1.4, R1.5, R2.1, R2.3, R2.4, R3.1, R3.2, R3.3, R4.1, R4.2, R4.3, R4.4, R4.5, R4.6, R4.7, R4.8, R5.1, R5.2, R5.3, R5.4, R5.5, R5.6, R6.6, R6.7, R7.1, R7.2, R7.3
+- [ ] **T2** Write the failing tests for the skill and agent texts (`test`) → R1.1, R1.2, R1.3, R1.4, R1.5, R2.1, R2.3, R2.4, R3.1, R3.2, R3.3, R4.1, R4.2, R4.3, R4.4, R4.5, R4.6, R4.7, R4.8, R5.1, R5.2, R5.3, R5.4, R5.5, R5.6, R6.6, R6.7, R6.11, R7.1, R7.2, R7.3
 
   Create `test/test-skill.test.mjs` (the `test` skill and `agents/test.md`),
   `test/spec-skill.test.mjs`, `test/journeys-skill.test.mjs` and
@@ -45,7 +46,10 @@
   `test/help-skill.test.mjs`. Follow `test/setup-skill.test.mjs`: assert
   headings and the phrases each criterion requires, never whole
   paragraphs, so that wording can still be edited. For R4.1, assert the
-  frontmatter's `disable-model-invocation: true`; for R4.3, `multiSelect`.
+  frontmatter's `disable-model-invocation: true`; for R4.3, `multiSelect`;
+  for R4.4, the refusal of a path outside the repository; for R4.7, the
+  runner config, auto-loaded setup files and helpers; for R6.11, that the
+  orchestrate skill names `protected_added` in the pull request.
   Record the red run in the handoff.
 
   ```yaml task-meta
@@ -65,13 +69,16 @@
     - node --check test/help-skill.test.mjs
   ```
 
-- [ ] **T3** Add the `tests` config, `modifies_protected` and the protected-test check (`engine`) → R6.1, R6.2, R6.3, R6.4, R6.5, R6.6, R6.7, R6.8, R6.9, R4.9
+- [ ] **T3** Add the `tests` config, `modifies_protected` and the protected-test check (`engine`) → R6.1, R6.2, R6.3, R6.4, R6.5, R6.6, R6.7, R6.8, R6.9, R6.10, R6.11, R4.9
 
   Per `design.md` §1 and §2: `tests` in `KNOWN_KEYS` and its validation
   (`lib/config.mjs`), the schema (`schema/aria.config.schema.json`),
   the R6.3 checks in `graphFindings` (`lib/validate.mjs`),
-  `protectedChanges` and its category in `lib/run-controller.mjs`, and
-  `modifies_protected` in the `aria run plan --json` output. Add
+  `protectedChanges`, `protected_added` in the accept result and the
+  category in `lib/run-controller.mjs`, `modifies_protected` in the
+  `aria run plan --json` output, and the pattern and path rules of R6.10
+  and R6.3, reusing `unnormalisedPath` exported from
+  `lib/execution-graph.mjs`. Add
   `journeys: { effort: "medium" }` to `SKILL_POLICY`
   (`lib/model-policy.mjs`). The templates' config is `content`'s (T4).
 
@@ -83,18 +90,22 @@
     - lib/validate.mjs
     - lib/run-controller.mjs
     - lib/model-policy.mjs
+    - lib/execution-graph.mjs
     - schema/aria.config.schema.json
   verification:
     - node --test test/config.test.mjs test/config-schema.test.mjs test/spec-graph.test.mjs test/run-cli.test.mjs
+    - node --test test/tool-guard.test.mjs test/validate.test.mjs test/contracts.test.mjs
+    - node bin/aria.mjs validate contracts
   ```
 
-- [ ] **T4** Write the test layers into the skills, agent and templates (`content`) → R1.1, R1.2, R1.3, R1.4, R1.5, R2.1, R2.2, R2.3, R2.4, R3.1, R3.2, R3.3, R4.1, R4.2, R4.3, R4.4, R4.5, R4.6, R4.7, R4.8, R5.1, R5.2, R5.3, R5.4, R5.5, R5.6, R6.6, R6.7, R6.9, R7.1, R7.2, R7.3
+- [ ] **T4** Write the test layers into the skills, agent and templates (`content`) → R1.1, R1.2, R1.3, R1.4, R1.5, R2.1, R2.2, R2.3, R2.4, R3.1, R3.2, R3.3, R4.1, R4.2, R4.3, R4.4, R4.5, R4.6, R4.7, R4.8, R5.1, R5.2, R5.3, R5.4, R5.5, R5.6, R6.6, R6.7, R6.9, R6.11, R7.1, R7.2, R7.3
 
   Per `design.md` §1: rewrite `skills/test/SKILL.md` and `agents/test.md`;
   update `skills/spec/SKILL.md` and `templates/spec/requirements.md`;
   create `skills/journeys/SKILL.md`; add `protected_test` to the
-  escalation list and `modifies_protected` to the plan shown for approval
-  in `skills/orchestrate/SKILL.md`; add `tests` to
+  escalation list, `modifies_protected` to the plan shown for approval and
+  `protected_added` to the pull request description in
+  `skills/orchestrate/SKILL.md`; add `tests` to
   `templates/aria.config.json`; list the journeys skill in
   `skills/help/SKILL.md` and the README; add one `## Unreleased` line to
   `CHANGELOG.md`. Credit the article in the `test` skill as the Prove-It
@@ -133,6 +144,13 @@
   `security` reviews the plan before dispatch and the committed change
   before close, with attention to R6.4 (renames, case folding, links and
   a `modifies_protected` glob wider than the owner meant).
+- Run on the installed plugin: the owner decided on 2026-12-20
+  (SEC-0020-P1) that this spec's run uses the installed plugin from the
+  cache (0.2.14), not this worktree's `bin/aria`, so that T3 is not judged
+  by its own controller. Before `aria run create`, the Lead confirms that
+  `command -v aria` resolves outside the worktree. The final security
+  review diffs `lib/run-controller.mjs`, `lib/config.mjs`,
+  `lib/validate.mjs` and `lib/execution-graph.mjs` in full.
 
 ## Done criteria
 
