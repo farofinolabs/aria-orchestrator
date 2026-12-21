@@ -1855,7 +1855,10 @@ const protectedTasks = (modifies = []) => TASKS_HEAD + protectedTask("T1", "qa",
 const twoTasks = (modifies = []) =>
 	TASKS_HEAD + [protectedTask("T1", "qa", "R1.1", QA_PATHS, modifies), protectedTask("T2", "backend", "R1.2", ["src/server/**"])].join("\n");
 
-function protectedWorkspace(t, { tests = PROTECTED, tasks = protectedTasks() } = {}) {
+function protectedWorkspace(t, options = {}) {
+	const { tasks = protectedTasks() } = options;
+	// An explicit `tests: undefined` means no tests key in the config at all.
+	const tests = "tests" in options ? options.tests : PROTECTED;
 	const root = workspace(t, { tasks, config: protectedConfig(tests) });
 	writeFile(root, "e2e/a.spec.ts", "export const a = 1;\n");
 	writeFile(root, "e2e/b.spec.ts", "export const b = 1;\n");

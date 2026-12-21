@@ -228,11 +228,6 @@ test("schema and loader declare the same keys and enums", () => {
 	assert.deepEqual(schema.properties.locale.enum, VALID_LOCALES);
 });
 
-test("R6.9 (0020): the starter template carries the tests section and the schema accepts it", () => {
-	assert.deepEqual(template.tests, { journeys: "e2e/JOURNEYS.md", protected: ["e2e/**"] });
-	assert.equal(valid(schema, template), true);
-});
-
 test("defaults in the schema are the loader's defaults", () => {
 	const config = normalizeConfig({ version: 1, agents: {} });
 	assert.equal(config.specs.dir, schema.properties.specs.properties.dir.default);

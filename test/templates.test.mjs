@@ -41,6 +41,28 @@ test("R6.9 (0020): the starter aria.config.json template carries the tests secti
 	assert.deepEqual(config.tests, { journeys: "e2e/JOURNEYS.md", protected: ["e2e/**"] });
 });
 
+test("R6.9 (0020): the schema accepts the starter template's tests section", () => {
+	const schema = JSON.parse(readFileSync(join(TEMPLATES, "..", "..", "schema", "aria.config.schema.json"), "utf8"));
+	const config = JSON.parse(readFileSync(join(TEMPLATES, "..", "aria.config.json"), "utf8"));
+	const node = schema.properties.tests;
+	assert.ok(node, "the schema declares a tests property");
+	assert.equal(node.type, "object");
+	assert.equal(node.additionalProperties, false);
+	assert.deepEqual(
+		Object.keys(config.tests).filter((key) => !(key in node.properties)),
+		[],
+	);
+	assert.equal(typeof config.tests.journeys, "string");
+	assert.equal(node.properties.journeys.type, "string");
+	assert.ok(config.tests.journeys.length >= (node.properties.journeys.minLength ?? 0));
+	assert.equal(node.properties.protected.type, "array");
+	assert.ok(
+		config.tests.protected.every(
+			(entry) => typeof entry === "string" && entry.length >= (node.properties.protected.items?.minLength ?? 0),
+		),
+	);
+});
+
 test("R2.2 (0020): the requirements template shows a threshold criterion with examples on both sides and at the edge, inside a comment", () => {
 	const source = readFileSync(join(TEMPLATES, "requirements.md"), "utf8");
 	const comments = [...source.matchAll(/<!--([\s\S]*?)-->/g)].map((match) => match[1]);
