@@ -5,7 +5,7 @@
 
 ## Tasks
 
-- [ ] **T1** Write the failing tests for the `tests` config and protected tests (`test`) → R6.1, R6.2, R6.3, R6.4, R6.5, R6.7, R6.8, R6.9, R6.10, R6.11, R2.2
+- [ ] **T1** Write the failing tests for the `tests` config and protected tests (`test`) → R6.1, R6.2, R6.3, R6.4, R6.5, R6.7, R6.8, R6.9, R6.10, R6.11, R6.12, R6.13, R6.14, R6.15, R2.2
 
   Add cases to `test/config.test.mjs` and `test/config-schema.test.mjs`
   (R6.1, R6.9: a valid `tests`; an unknown key under `tests`; a numeric
@@ -18,7 +18,15 @@
   unprotected file into `e2e/` (listed in `protected_added`) and an exact
   `protected` entry `e2e` that still refuses a deleted `e2e/a.spec.ts`, and
   `modifies_protected` added to `tasks.md` after the click (the digest
-  changes and accept refuses; a task without it keeps its digest). The case for a change made through the shell writes
+  changes, accept refuses with `protected test changed: <path>`, and the
+  next `start` refuses on the digest mismatch; a task without it keeps its
+  digest). Also: R6.12, a task with `modifies_protected` and another write
+  task cannot run at once, in either order; R6.13, `aria.config.json`
+  edited during the task refuses accept; R6.14, `protected_added` is in the
+  task's state after accept; R6.15, `tests.protected: ["E2E/**"]` still
+  refuses a change to a tracked `e2e/a.spec.ts`, while a `modifies_protected`
+  of `E2E/a.spec.ts` does not exempt it; R6.10 and R6.3, a `!e2e/**` entry is
+  reported. The case for a change made through the shell writes
   the file with `child_process` inside the task, not with `fs`, to show
   that the tool used does not matter. Add to `test/templates.test.mjs` the
   `tests` key of the template config (R6.9) and the boundary example of
@@ -73,7 +81,7 @@
     - node --check test/help-skill.test.mjs
   ```
 
-- [ ] **T3** Add the `tests` config, `modifies_protected` and the protected-test check (`engine`) → R6.1, R6.2, R6.3, R6.4, R6.5, R6.6, R6.7, R6.8, R6.9, R6.10, R6.11, R4.9
+- [ ] **T3** Add the `tests` config, `modifies_protected` and the protected-test check (`engine`) → R6.1, R6.2, R6.3, R6.4, R6.5, R6.6, R6.7, R6.8, R6.9, R6.10, R6.11, R6.12, R6.13, R6.14, R6.15, R4.9
 
   Per `design.md` §1 and §2: `tests` in `KNOWN_KEYS` and its validation
   (`lib/config.mjs`), the schema (`schema/aria.config.schema.json`),
@@ -81,7 +89,10 @@
   `protectedChanges`, `protected_added` in the accept result and the
   category in `lib/run-controller.mjs`, `modifies_protected` in the plan
   node and `nodeDigest` (`lib/run-state.mjs`, only when declared) and in
-  the `aria run plan --json` output, and the pattern and path rules of R6.10
+  the `aria run plan --json` output, an exempted task running alone in
+  `concurrencyConflicts` (R6.12), the governance digest check (R6.13),
+  `protected_added` in the task state (R6.14), case folding for
+  `tests.protected` (R6.15), and the pattern and path rules of R6.10
   and R6.3, reusing `unnormalisedPath` exported from
   `lib/execution-graph.mjs`. Add
   `journeys: { effort: "medium" }` to `SKILL_POLICY`

@@ -92,14 +92,29 @@ in `lib/run-controller.mjs` returns the paths where:
 whose `from` is not protected and whose new `path` is (a file moved into
 a protected path, such as a helper renamed to `e2e/global-setup.ts`: SEC-0020-PD1), and the Lead names them in
 the pull request. Matching uses `pathFitsTerritory`
-(`lib/execution-graph.mjs`), the same matcher as `allowed_paths`, so case
-folding (spec 0017) applies the same way. Each returned path adds the
+(`lib/execution-graph.mjs`), the same matcher as `allowed_paths`, which
+compares case-sensitively; `protectedChanges` therefore folds both the
+path and each `tests.protected` entry (`foldCase`, spec 0017) before
+matching, and compares `modifies_protected` exactly, so a case mismatch
+refuses (R6.15, SEC-0020-PD16). `protected_added` is also written to the
+task's state, next to its evidence (R6.14, SEC-0020-PD19). Each returned path adds the
 finding `protected test changed: <path>`, which runs before the
 verification, as the territory findings do. `FINDING_CATEGORIES` gets
 `[/^protected test changed/, "protected_test"]`.
 
-The delta is the one after `withoutConcurrentWork`, so another task's
-change to a protected file is judged at that task's accept, not this one's.
+The delta is the one after `withoutConcurrentWork`, which credits a path
+outside a task's territory to a concurrent running task that owns it. A
+change that one task makes to a protected file inside another running
+task's territory would therefore be judged at the other task's accept, and
+pass under that task's exemption (SEC-0020-PD15). So a task whose node
+declares `modifies_protected` runs alone: `concurrencyConflicts`
+(`lib/run-controller.mjs`) treats it as conflicting with every other write
+task (R6.12).
+
+`protectedChanges` reads `tests.protected` only when the digest of
+`aria.config.json` equals the one in the approved plan's `governance`;
+otherwise accept refuses the task (R6.13, SEC-0020-PD18), so emptying the
+list through the shell mid-task does not switch the check off.
 
 `modifies_protected` is parsed by the existing task-meta parser (lists are
 generic). `accept` reads the task from the stored plan, not from the live
@@ -107,9 +122,13 @@ generic). `accept` reads the task from the stored plan, not from the live
 (SEC-0020-PD6): `planContract` (`lib/run-state.mjs`) copies
 `modifies_protected` into the task's node, and `nodeDigest` hashes it, both
 only when the task declares it, so every existing plan digest stays the
-same (R6.8). `protectedChanges` reads it from the plan node. Adding an
-exemption to `tasks.md` later changes `plan_digest_current`, and `accept`
-refuses on the digest mismatch. `graphFindings` (`lib/validate.mjs`) gets the checks of R6.3.
+same (R6.8). `protectedChanges` reads it from the plan node. An exemption
+added to `tasks.md` later is not in the stored node, so `accept` refuses the
+change with `protected test changed: <path>`; it also changes
+`plan_digest_current`, so `aria run start` refuses the next task on the
+digest mismatch (SEC-0020-PD17). A `!` entry, which `pathFitsTerritory`
+reads as an exclusion, is reported in both `tests.protected` and
+`modifies_protected` (R6.10, R6.3, SEC-0020-PD20). `graphFindings` (`lib/validate.mjs`) gets the checks of R6.3.
 
 **Patterns that show what they match (R6.10, R6.3).** `pathFitsTerritory`
 knows exact strings and the text before the first `**`; a single `*`, and
@@ -237,6 +256,14 @@ The release bumps the patch version (`CLAUDE.md`).
   checked as additive) and PD14 (the `journeys` skill resolves real paths
   and refuses a symbolic link, a control file reached through one, and an
   existing file that is not a journey registry: R4.4) are folded in.
+- **Fourth plan pre-review (2026-12-21):** SEC-0020-PD15 (R6.12: an
+  exempted task runs alone), PD16 (R6.15: case folded for `tests.protected`),
+  PD17 (the design's refusal mechanism corrected), PD18 (R6.13: the config
+  must match the approved governance digest), PD19 (R6.14: `protected_added`
+  kept in task state) and PD20 (`!` entries reported) are folded in. The
+  owner set a stopping rule: after this amendment, the plan goes to approval
+  unless the next pre-review finds a High or Critical; lower findings go to
+  the final security review or a follow-up spec.
 - **Risk:** a `test` task that only adds new files can still add a weak
   test. Covered by `pr-review` ("would it fail without the code?") and, in
   spec 0021, by the controller proving the red run.
@@ -254,5 +281,5 @@ The release bumps the patch version (`CLAUDE.md`).
 | R4.9 | `node bin/aria.mjs validate contracts` |
 | R6.1, R6.9, R6.10 | `test/config.test.mjs`, `test/config-schema.test.mjs`, `test/templates.test.mjs`; R6.10: `e2e/*.spec.ts`, `e2e/**/x.ts`, `/abs/**`, `../e2e/**` and a `journeys` of `../J.md`, `e2e/JOURNEYS.txt`, `.claude/settings.json`, `.github/workflows/ci.md` and `docs/CLAUDE.md` (and `docs/claude.md`) are reported, `e2e/**`, `e2e`, `e2e/a.spec.ts` and a `journeys` of `e2e/JOURNEYS.md` are not |
 | R6.2, R6.3 | `test/spec-graph.test.mjs`, including a `modifies_protected` entry with `*` and one with `..` |
-| R6.4–R6.8 | `test/run-cli.test.mjs`: a git fixture with `tests.protected: ["e2e/**"]` and an `e2e/a.spec.ts`; one case each for modify, delete, rename out, rename within, mode change (`M`), file replaced by a link (`T`), a change made with `sed` through Bash (the tree is what is compared), an added file (accepted, and listed in `protected_added`: R6.11), a path listed in `modifies_protected` (accepted) while a sibling protected file changed in the same task is refused, no `tests` key (accepted), an unprotected file renamed into `e2e/` (accepted, and its new path listed in `protected_added`: SEC-0020-PD1), `tests.protected: ["e2e"]` with `e2e/a.spec.ts` deleted (refused: SEC-0020-PD2), and `modifies_protected` added to `tasks.md` after the click (`plan_digest_current` changes and accept refuses: SEC-0020-PD6) while a plan with no `modifies_protected` keeps its digest (R6.8) |
+| R6.4–R6.8, R6.12–R6.15 | `test/run-cli.test.mjs` (R6.12–R6.15: the cases listed in T1 of `tasks.md`): a git fixture with `tests.protected: ["e2e/**"]` and an `e2e/a.spec.ts`; one case each for modify, delete, rename out, rename within, mode change (`M`), file replaced by a link (`T`), a change made with `sed` through Bash (the tree is what is compared), an added file (accepted, and listed in `protected_added`: R6.11), a path listed in `modifies_protected` (accepted) while a sibling protected file changed in the same task is refused, no `tests` key (accepted), an unprotected file renamed into `e2e/` (accepted, and its new path listed in `protected_added`: SEC-0020-PD1), `tests.protected: ["e2e"]` with `e2e/a.spec.ts` deleted (refused: SEC-0020-PD2), and `modifies_protected` added to `tasks.md` after the click (`plan_digest_current` changes and accept refuses: SEC-0020-PD6) while a plan with no `modifies_protected` keeps its digest (R6.8) |
 | R6.6, R6.7, R6.11 (skill parts) | `test/workflow-steps.test.mjs` or a new `test/orchestrate-skill.test.mjs` |
