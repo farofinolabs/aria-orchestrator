@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Test layers (spec 0020): the `test` skill and agent cover agent-usable checks, integration, end-to-end journeys and property tests; the new `/aria-orchestrator:journeys` skill keeps an owner-approved journey registry; `tests.protected` makes `aria run accept` refuse changes to existing protected tests the plan did not list.
+
 ## 0.2.14 — 2026-12-15
 
 ### Fixed

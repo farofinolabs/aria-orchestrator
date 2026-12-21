@@ -33,6 +33,20 @@ outside, so each one becomes a test.
 - **R1.1** WHEN <trigger>, the system SHALL <observable response>.
 - **R1.2** IF <unwanted condition>, THEN the system SHALL <safe response>.
 
+<!-- A criterion with a threshold (a number, a date or an order) gives an
+     example on each side of it and one at the threshold, so the code and
+     its test cannot share the same misreading. Example, boundary at 100.00:
+
+     - **R1.3** WHEN an order total is above 100.00, the system SHALL charge
+       90% of it; at 100.00 or below, the full total.
+
+     | Order total | Charged |
+     |---|---|
+     | 99.99 | 99.99 |
+     | 100.00 | 100.00 |
+     | 100.01 | 90.01 |
+-->
+
 ## 5. Constraints and assumptions
 
 - What you assumed that, if false, invalidates the design.
