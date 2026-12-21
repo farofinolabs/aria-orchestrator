@@ -44,6 +44,16 @@ test("R6.9 (0020): the starter aria.config.json template carries the tests secti
 test("R6.9 (0020): the schema accepts the starter template's tests section", () => {
 	const schema = JSON.parse(readFileSync(join(TEMPLATES, "..", "..", "schema", "aria.config.schema.json"), "utf8"));
 	const config = JSON.parse(readFileSync(join(TEMPLATES, "..", "aria.config.json"), "utf8"));
+	// Follow a same-schema `$ref` of the form #/$defs/<name>, repeatedly if needed.
+	const resolve = (entry) => {
+		let current = entry;
+		while (current?.$ref) {
+			const match = /^#\/\$defs\/([^/]+)$/.exec(current.$ref);
+			assert.ok(match, `a same-schema $defs reference: ${current.$ref}`);
+			current = schema.$defs[match[1]];
+		}
+		return current;
+	};
 	const node = schema.properties.tests;
 	assert.ok(node, "the schema declares a tests property");
 	assert.equal(node.type, "object");
@@ -53,12 +63,15 @@ test("R6.9 (0020): the schema accepts the starter template's tests section", () 
 		[],
 	);
 	assert.equal(typeof config.tests.journeys, "string");
-	assert.equal(node.properties.journeys.type, "string");
-	assert.ok(config.tests.journeys.length >= (node.properties.journeys.minLength ?? 0));
-	assert.equal(node.properties.protected.type, "array");
+	const journeys = resolve(node.properties.journeys);
+	const protectedNode = resolve(node.properties.protected);
+	const protectedItems = resolve(protectedNode.items);
+	assert.equal(journeys.type, "string");
+	assert.ok(config.tests.journeys.length >= (journeys.minLength ?? 0));
+	assert.equal(protectedNode.type, "array");
 	assert.ok(
 		config.tests.protected.every(
-			(entry) => typeof entry === "string" && entry.length >= (node.properties.protected.items?.minLength ?? 0),
+			(entry) => typeof entry === "string" && entry.length >= (protectedItems?.minLength ?? 0),
 		),
 	);
 });
