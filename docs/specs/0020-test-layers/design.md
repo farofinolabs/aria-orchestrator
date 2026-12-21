@@ -230,6 +230,13 @@ The release bumps the patch version (`CLAUDE.md`).
   `lib/model-policy.mjs`, which T3 may change. Mitigated by
   `test/contracts.test.mjs` (outside T3's territory) in T3's verification
   and by the run's controller being the installed plugin.
+- **Third plan pre-review (2026-12-20):** SEC-0020-PD11 (T3 also runs the
+  prompt-hook, approval-flow, status-cli, loop and workflows tests), PD12
+  (the final review reads `lib/run-state.mjs`, `lib/model-policy.mjs` and
+  the schema in full), PD13 (T2's edit to `test/help-skill.test.mjs` is
+  checked as additive) and PD14 (the `journeys` skill resolves real paths
+  and refuses a symbolic link, a control file reached through one, and an
+  existing file that is not a journey registry: R4.4) are folded in.
 - **Risk:** a `test` task that only adds new files can still add a weak
   test. Covered by `pr-review` ("would it fail without the code?") and, in
   spec 0021, by the controller proving the red run.

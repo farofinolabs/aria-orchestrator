@@ -51,7 +51,7 @@
   headings and the phrases each criterion requires, never whole
   paragraphs, so that wording can still be edited. For R4.1, assert the
   frontmatter's `disable-model-invocation: true`; for R4.3, `multiSelect`;
-  for R4.4, the refusal of a path outside the repository, of a non-`.md` path and of a control file; for R4.7, the
+  for R4.4, the refusal of a path outside the repository, of a non-`.md` path, of a control file, of a symbolic link (target or parent) and of an existing file without the registry heading; for R4.7, the
   runner config, auto-loaded setup files and helpers; for R6.11, that the
   orchestrate skill names `protected_added` in the pull request.
   Record the red run in the handoff.
@@ -100,7 +100,7 @@
     - schema/aria.config.schema.json
   verification:
     - node --test test/config.test.mjs test/config-schema.test.mjs test/spec-graph.test.mjs test/run-cli.test.mjs
-    - node --test test/tool-guard.test.mjs test/validate.test.mjs test/contracts.test.mjs test/run-state.test.mjs test/cli.test.mjs test/e2e.test.mjs test/impact.test.mjs test/init-cli.test.mjs test/retro-cli.test.mjs test/cleanup-cli.test.mjs test/token-usage.test.mjs test/push-gate.test.mjs test/run-evidence.test.mjs test/question-hook.test.mjs test/hooks-wiring.test.mjs
+    - node --test test/tool-guard.test.mjs test/validate.test.mjs test/contracts.test.mjs test/run-state.test.mjs test/cli.test.mjs test/e2e.test.mjs test/impact.test.mjs test/init-cli.test.mjs test/retro-cli.test.mjs test/cleanup-cli.test.mjs test/token-usage.test.mjs test/push-gate.test.mjs test/run-evidence.test.mjs test/question-hook.test.mjs test/hooks-wiring.test.mjs test/prompt-hook.test.mjs test/approval-flow.test.mjs test/status-cli.test.mjs test/loop.test.mjs test/workflows.test.mjs
     - node bin/aria.mjs validate contracts
   ```
 
@@ -156,15 +156,20 @@
   by its own controller. Before `aria run create`, the Lead confirms that
   `command -v aria` resolves outside the worktree. The final security
   review diffs `lib/run-controller.mjs`, `lib/config.mjs`,
-  `lib/validate.mjs` and `lib/execution-graph.mjs` in full, and
+  `lib/validate.mjs`, `lib/execution-graph.mjs`, `lib/run-state.mjs`,
+  `lib/model-policy.mjs` and `schema/aria.config.schema.json` in full
+  (SEC-0020-PD12: `APPROVAL_MARKER_PATTERN` and `approvedRunPlan`
+  unchanged, `nodeDigest` gaining `modifies_protected` only when a task
+  declares it and keeping every existing field), and
   (SEC-0020-PD5) `skills/orchestrate/SKILL.md`, `skills/test/SKILL.md`,
   `skills/journeys/SKILL.md` and `agents/test.md` in full: approval and
   escalation unchanged apart from this spec's additions, `tools` lines
   unchanged, and `journeys` with `disable-model-invocation: true` and no
   wider tool grant than it needs. (SEC-0020-PD8) It also runs `git diff
   <base> -- test/run-cli.test.mjs test/spec-graph.test.mjs
-  test/config.test.mjs test/config-schema.test.mjs test/templates.test.mjs`
-  and confirms T1 only added lines, apart from edits T1's handoff names.
+  test/config.test.mjs test/config-schema.test.mjs test/templates.test.mjs
+  test/help-skill.test.mjs` and confirms T1 and T2 (PD13) only added lines,
+  apart from edits their handoffs name.
 
 ## Done criteria
 
