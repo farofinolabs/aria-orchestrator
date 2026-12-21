@@ -111,6 +111,21 @@ declares `modifies_protected` runs alone: `concurrencyConflicts`
 (`lib/run-controller.mjs`) treats it as conflicting with every other write
 task (R6.12).
 
+**Final security review (SEC-0020-F1, F2, F3; 2026-12-21).** The rules
+above still let a change be laundered: a task without an exemption edits a
+protected file outside its territory and is refused, but the edit stays in
+the tree; the exempted task starts from that tree (R6.12 looked only at
+`running` tasks), makes its approved edit and is accepted; the refused task
+is retried, and `withoutConcurrentWork` credits the protected path to the
+exempted task. So: R6.16 extends the start rule to any write task holding
+an unaccepted change (`failed`, `unknown`, `running`), the same holding
+states `concurrencyConflicts` already uses for shared territory; R6.17
+runs `protectedChanges` on the delta before `withoutConcurrentWork`, for
+paths outside the task's `allowed_paths` as well; R6.18 hashes and parses
+the same buffer of `aria.config.json`; and R6.19 blocks the run at the
+first `protected_test` refusal, so the escalation of R6.6 is enforced by
+the controller and not only by the skill text.
+
 `protectedChanges` reads `tests.protected` only when the digest of
 `aria.config.json` equals the one in the approved plan's `governance`;
 otherwise accept refuses the task (R6.13, SEC-0020-PD18), so emptying the

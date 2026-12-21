@@ -109,6 +109,10 @@ spec 0021.
 - **R6.13** WHEN `aria run accept` checks protected tests, IF the digest of `aria.config.json` differs from the one recorded in the approved plan's governance, THEN the system SHALL refuse the task with the finding `protected test changed: aria.config.json differs from the approved plan`, instead of reading `tests.protected` from the changed file.
 - **R6.14** The system SHALL store `protected_added` in the task's state as well as in the accept result, so that `aria status` and a resumed session can still list it.
 - **R6.15** Matching a path against `tests.protected`, for R6.4 and R6.11, SHALL fold case on both sides as spec 0017 does for territory; `modifies_protected` SHALL stay an exact, case-sensitive match, so that a case mismatch refuses instead of exempting.
+- **R6.16** `aria run start` SHALL refuse a task whose plan node declares `modifies_protected` WHILE any other write task of the run holds an unaccepted change (state `running`, `failed` or `unknown`), and SHALL refuse any write task WHILE a task that declares `modifies_protected` holds one, so that the exempted task never starts from a tree that already contains another task's unaccepted change.
+- **R6.17** `aria run accept` SHALL judge protected paths (R6.4) on the task's delta before paths are credited to concurrent or completed tasks, so that a change to a protected file outside the task's own `allowed_paths` is refused for this task and is never credited to another task's exemption.
+- **R6.18** `aria run accept` SHALL read `aria.config.json` once for R6.13: it SHALL compare the digest of those bytes with the approved governance and take `tests.protected` from the same bytes.
+- **R6.19** WHEN a task is refused with a `protected_test` finding, the system SHALL block the run at that first occurrence, as it does at the third failure of a defect, so that no automatic re-dispatch happens before the owner decides (R6.6).
 
 ### R7. As a Lead, I want property tests that are hard to satisfy trivially, so that pricing, permissions, parsing and dates are checked on inputs nobody listed
 

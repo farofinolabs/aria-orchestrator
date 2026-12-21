@@ -131,7 +131,7 @@
 
   ```yaml task-meta
   id: T4
-  depends_on: [T1, T2, T3, T6]
+  depends_on: [T1, T2, T3, T6, T7, T8]
   allowed_paths:
     - skills/test/SKILL.md
     - skills/spec/SKILL.md
@@ -206,6 +206,51 @@
     - node --check test/templates.test.mjs
   ```
 
+- [ ] **T7** Write the failing tests for the final review's findings (`test`) → R6.16, R6.17, R6.19
+
+  Add to `test/run-cli.test.mjs`, in the style of the R6.12 cases:
+  R6.16 and R6.17, the scenario of SEC-0020-F1 (a task without an
+  exemption edits the protected `e2e/a.spec.ts` outside its territory and
+  is refused; the exempted task then refuses to start while that change is
+  held; and, after the held change is reverted and the exempted task is
+  accepted, a retry of the first task is refused with `protected test
+  changed: e2e/a.spec.ts` instead of the path being credited to the
+  exempted task); a write task refusing to start while an exempted task
+  holds a `failed` change; R6.19, a `protected_test` refusal blocks the run
+  and `aria run start` of that task is refused at once. Only add cases;
+  change no existing assertion. Record the red run in the handoff.
+
+  ```yaml task-meta
+  id: T7
+  depends_on: []
+  allowed_paths:
+    - test/run-cli.test.mjs
+  verification:
+    - node --check test/run-cli.test.mjs
+  ```
+
+- [ ] **T8** Close the laundering path, read the config once, block on protected_test (`engine`) → R6.16, R6.17, R6.18, R6.19
+
+  Per `design.md` §1 (final security review): R6.16 in
+  `concurrencyConflicts` (`lib/run-state.mjs`), using the holding states
+  it already uses for shared territory; R6.17 by running `protectedChanges`
+  on the delta before `withoutConcurrentWork` in `acceptCommand`
+  (`lib/run-controller.mjs`); R6.18 by hashing and parsing one buffer of
+  `aria.config.json`; R6.19 by blocking the run on a `protected_test`
+  defect at its first occurrence. Keep `pathFitsTerritory`,
+  `APPROVAL_MARKER_PATTERN`, `approvedRunPlan` and `nodeDigest` unchanged.
+
+  ```yaml task-meta
+  id: T8
+  depends_on: [T1, T3, T7]
+  allowed_paths:
+    - lib/run-controller.mjs
+    - lib/run-state.mjs
+  verification:
+    - node --test test/config.test.mjs test/config-schema.test.mjs test/spec-graph.test.mjs test/run-cli.test.mjs
+    - node --test test/tool-guard.test.mjs test/validate.test.mjs test/contracts.test.mjs test/run-state.test.mjs test/cli.test.mjs test/e2e.test.mjs test/impact.test.mjs test/init-cli.test.mjs test/retro-cli.test.mjs test/cleanup-cli.test.mjs test/token-usage.test.mjs test/push-gate.test.mjs test/run-evidence.test.mjs test/question-hook.test.mjs test/hooks-wiring.test.mjs test/prompt-hook.test.mjs test/approval-flow.test.mjs test/status-cli.test.mjs test/loop.test.mjs test/workflows.test.mjs
+  ```
+
 ## Execution order
 
 Run 20261221T011900Z-77b36a (T2 and T3 in the same round) showed that two
@@ -220,6 +265,12 @@ c63361f, 0afa853, 03fe87f) and stopped at T4 on the defect T6 fixes. In
 the next run: T6, then T1 and T5 again if T6's edit to
 `test/templates.test.mjs` voids their carry (confirm-only: no edits,
 `changed_files: []`), then T4, restarting from its first attempt's change.
+
+Run 20261221T163402Z-dd48f1 accepted all six (T6 eb8bd5a, T4 db6e0da), and
+its final security review blocked closing on SEC-0020-F1 (High). In the
+next run: T7, then T8, then confirm-only rounds for the carried tasks whose
+files T7 and T8 change (T1 and T5 for `test/run-cli.test.mjs`, T3 for
+`lib/`), then the final review again.
 
 ## Manual/external verification
 
