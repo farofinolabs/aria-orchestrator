@@ -35,3 +35,29 @@ test("every template states its spec id and status in the header", () => {
 		assert.match(head, /\*\*Status:\*\* Draft/, file);
 	}
 });
+
+test("R6.9 (0020): the starter aria.config.json template carries the tests section", () => {
+	const config = JSON.parse(readFileSync(join(TEMPLATES, "..", "aria.config.json"), "utf8"));
+	assert.deepEqual(config.tests, { journeys: "e2e/JOURNEYS.md", protected: ["e2e/**"] });
+});
+
+test("R2.2 (0020): the requirements template shows a threshold criterion with examples on both sides and at the edge, inside a comment", () => {
+	const source = readFileSync(join(TEMPLATES, "requirements.md"), "utf8");
+	const comments = [...source.matchAll(/<!--([\s\S]*?)-->/g)].map((match) => match[1]);
+	const example = comments.find((comment) => /^\s*\|\s*-{3,}/m.test(comment) && /threshold|boundary/i.test(comment));
+	assert.ok(example, "a comment with a boundary table and the word threshold or boundary");
+	const rows = example.split("\n").filter((line) => /^\s*\|/.test(line) && !/^\s*\|[\s|:-]+$/.test(line));
+	// A header row plus one input/output example below, at and above the threshold.
+	assert.ok(rows.length >= 4, `header and at least three example rows; found ${rows.length}`);
+	assert.match(example, /R\d+\.\d+/, "the example criterion is written as an R#.#");
+});
+
+test("R2.2 (0020): the example in the template is not parsed as a requirement", (t) => {
+	const root = workspace(t);
+	writeFile(root, `specs/${NAME}/requirements.md`, fill(readFileSync(join(TEMPLATES, "requirements.md"), "utf8")));
+	for (const file of ["design.md", "tasks.md"]) {
+		writeFile(root, `specs/${NAME}/${file}`, fill(readFileSync(join(TEMPLATES, file), "utf8")));
+	}
+	const spec = aria(["validate", "spec", NAME, "--json"], { cwd: root });
+	assert.equal(spec.code, 0, spec.stdout + spec.stderr);
+});

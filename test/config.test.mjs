@@ -218,3 +218,122 @@ test("R4.1 (0017): the case variants fail loading a file, next to valid agents, 
 	writeFileSync(join(root, "aria.config.json"), JSON.stringify(withAgents({ api: writer, leader: writer, Leader: writer })));
 	assert.doesNotThrow(() => loadConfig(root));
 });
+
+// --- Spec 0020: the `tests` section (R6.1, R6.9, R6.10) ------------------------------
+
+const withTests = (tests) => withAgents({ a: writer }, { tests });
+const problemsOf = (config) => {
+	try {
+		normalizeConfig(config);
+	} catch (error) {
+		assert.ok(error instanceof ConfigError, String(error));
+		return error.problems;
+	}
+	return [];
+};
+
+test("R6.1: a valid tests section is accepted and kept", () => {
+	const config = normalizeConfig(withTests({ journeys: "e2e/JOURNEYS.md", protected: ["e2e/**", "test/contract/**"] }));
+	assert.equal(config.tests.journeys, "e2e/JOURNEYS.md");
+	assert.deepEqual(config.tests.protected, ["e2e/**", "test/contract/**"]);
+	assert.doesNotThrow(() => normalizeConfig(withTests({})));
+	assert.doesNotThrow(() => normalizeConfig(withTests({ protected: [] })));
+	assert.doesNotThrow(() => normalizeConfig(withAgents({ a: writer })), "tests is optional");
+});
+
+test("R6.1: an unknown key under tests, a numeric journeys and an empty protected entry are reported with their location", () => {
+	assert.ok(problemsOf(withTests({ folder: "e2e" })).some((p) => p.startsWith("tests.folder: unknown key")));
+	assert.ok(problemsOf(withTests({ journeys: 7 })).some((p) => p.startsWith("tests.journeys:")));
+	assert.ok(problemsOf(withTests({ protected: [""] })).some((p) => p.startsWith("tests.protected[0]:")));
+	assert.ok(problemsOf(withTests({ protected: "e2e/**" })).some((p) => p.startsWith("tests.protected:")));
+	assert.ok(problemsOf(withTests({ protected: ["e2e/**", 3] })).some((p) => p.startsWith("tests.protected[1]:")));
+	assert.ok(problemsOf(withAgents({ a: writer }, { tests: [] })).some((p) => p.startsWith("tests:")));
+});
+
+test("R6.10: a protected entry that does not show what it matches is reported", () => {
+	const bad = [
+		"e2e/*.spec.ts",
+		"e2e/**/x.ts",
+		"*",
+		"e2e/**/",
+		"e2e/***",
+		"/abs/**",
+		"../e2e/**",
+		"e2e/../x/**",
+		"./e2e/**",
+		"e2e\\a.spec.ts",
+		"e2e//a.spec.ts",
+		"e2e/./a.spec.ts",
+		"e2e/",
+		".",
+		"!e2e/**",
+		"!e2e/a.spec.ts",
+	];
+	for (const entry of bad) {
+		const problems = problemsOf(withTests({ protected: [entry] }));
+		assert.ok(
+			problems.some((p) => p.startsWith("tests.protected[0]:")),
+			`protected entry ${JSON.stringify(entry)} must be reported; got ${JSON.stringify(problems)}`,
+		);
+	}
+});
+
+test("R6.10: an exact path, a directory and one trailing /** are accepted as protected entries", () => {
+	for (const entry of ["e2e/**", "e2e", "e2e/a.spec.ts", "test/contract/**", "a.b/c-d_e/**"]) {
+		assert.deepEqual(problemsOf(withTests({ protected: [entry] })), [], entry);
+	}
+});
+
+test("R6.10: a journeys path that leaves the repository, is not .md or is a control file is reported", () => {
+	const bad = [
+		"../J.md",
+		"/abs/J.md",
+		"./e2e/J.md",
+		"e2e\\J.md",
+		"e2e//J.md",
+		"e2e/JOURNEYS.txt",
+		"e2e/JOURNEYS",
+		".claude/settings.json",
+		".claude/J.md",
+		".Claude/J.md",
+		".git/J.md",
+		".aria/J.md",
+		".github/workflows/ci.md",
+		"node_modules/pkg/J.md",
+		"aria.config.json",
+		"CLAUDE.md",
+		"docs/CLAUDE.md",
+		"docs/claude.md",
+		"docs/Claude.MD",
+		"CLAUDE.local.md",
+		"docs/claude.local.md",
+		"AGENTS.md",
+		"sub/agents.md",
+		"CODEOWNERS",
+		"docs/CODEOWNERS",
+	];
+	for (const entry of bad) {
+		const problems = problemsOf(withTests({ journeys: entry }));
+		assert.ok(
+			problems.some((p) => p.startsWith("tests.journeys:")),
+			`journeys ${JSON.stringify(entry)} must be reported; got ${JSON.stringify(problems)}`,
+		);
+	}
+});
+
+test("R6.10: ordinary journeys paths are accepted", () => {
+	for (const entry of ["e2e/JOURNEYS.md", "docs/journeys.md", "J.md", "docs/CLAUDE-notes.md"]) {
+		assert.deepEqual(problemsOf(withTests({ journeys: entry })), [], entry);
+	}
+});
+
+test("R6.1: loadConfig reads a tests section from the file and reports a bad one", (t) => {
+	const root = workspace(t);
+	writeFileSync(
+		join(root, "aria.config.json"),
+		JSON.stringify({ ...CONFIG, tests: { journeys: "e2e/JOURNEYS.md", protected: ["e2e/**"] } }),
+	);
+	assert.deepEqual(loadConfig(root).tests.protected, ["e2e/**"]);
+	writeFileSync(join(root, "aria.config.json"), JSON.stringify({ ...CONFIG, tests: { protected: ["e2e/*.ts"] } }));
+	assert.throws(() => loadConfig(root), /tests\.protected\[0\]/);
+});

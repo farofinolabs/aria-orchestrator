@@ -4,8 +4,9 @@
 
 
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { appendFileSync, existsSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, chmodSync, existsSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -13,7 +14,7 @@ import { resolveCommonDir } from "../lib/approval-registry.mjs";
 import { approvalQuestion } from "../lib/approval-template.mjs";
 import { planContract, planDigest } from "../lib/run-state.mjs";
 import { HANDOFF_T1, aria, approvedRun, create, handoff, presentAndClick, run } from "./helpers/run-cli.mjs";
-import { PARALLEL_TASKS, SPEC, git, workspace, writeFile } from "./helpers/workspace.mjs";
+import { CONFIG, PARALLEL_TASKS, SPEC, git, workspace, writeFile } from "./helpers/workspace.mjs";
 
 // --- create, plan, status -----------------------------------------------------
 
@@ -1818,4 +1819,277 @@ test("R2.5 (0018): a task added to tasks.md after the approval is refused by acc
 		assert.notEqual(result.code, 0, `${command}: ${output(result)}`);
 		assert.match(output(result), /not in the approved plan/, command);
 	}
+});
+
+// --- Spec 0020: protected tests (R6.4 to R6.15) -------------------------------------
+//
+// A git fixture with `tests.protected` and tracked files under `e2e/`. Every
+// change is made inside a started task and judged at `accept`, from the tree.
+
+const QA = {
+	mode: "write",
+	category: "test",
+	allowedPaths: ["e2e/**", "E2E/**", "src/lib/**"],
+	defaultVerification: ["node tools/check.mjs"],
+};
+const protectedConfig = (tests) => ({ ...CONFIG, agents: { ...CONFIG.agents, qa: QA }, ...(tests ? { tests } : {}) });
+const PROTECTED = { protected: ["e2e/**"] };
+
+const TASKS_HEAD = "# Tasks - protected fixture\n\n**Spec ID:** 0001\n**Status:** Approved\n\n";
+function protectedTask(id, owner, requirement, allowed, modifies = []) {
+	const modifiesBlock = modifies.length > 0 ? `  modifies_protected:\n${modifies.map((entry) => `    - ${entry}`).join("\n")}\n` : "";
+	return `- [ ] **${id}** Task ${id} (\`${owner}\`) \u2192 ${requirement}
+
+  \`\`\`yaml task-meta
+  id: ${id}
+  depends_on: []
+  allowed_paths:
+${allowed.map((path) => `    - ${path}`).join("\n")}
+${modifiesBlock}  verification:
+    - node tools/check.mjs
+  \`\`\`
+`;
+}
+const QA_PATHS = ["e2e/**", "src/lib/**"];
+const protectedTasks = (modifies = []) => TASKS_HEAD + protectedTask("T1", "qa", "R1.1", QA_PATHS, modifies);
+const twoTasks = (modifies = []) =>
+	TASKS_HEAD + [protectedTask("T1", "qa", "R1.1", QA_PATHS, modifies), protectedTask("T2", "backend", "R1.2", ["src/server/**"])].join("\n");
+
+function protectedWorkspace(t, { tests = PROTECTED, tasks = protectedTasks() } = {}) {
+	const root = workspace(t, { tasks, config: protectedConfig(tests) });
+	writeFile(root, "e2e/a.spec.ts", "export const a = 1;\n");
+	writeFile(root, "e2e/b.spec.ts", "export const b = 1;\n");
+	git(root, ["add", "-A"]);
+	git(root, ["commit", "-q", "-m", "e2e files"]);
+	return root;
+}
+
+async function startedProtected(t, options) {
+	const root = protectedWorkspace(t, options);
+	const runId = await approvedRun(root);
+	const started = run(root, ["start", runId, "T1"]);
+	assert.equal(started.code, 0, started.stdout + started.stderr);
+	return { root, runId };
+}
+
+function acceptQa(root, runId, changed, name = "qa.json") {
+	const body = {
+		task: "T1",
+		agent: "qa",
+		status: "completed",
+		changed_files: changed,
+		requirements: { "R1.1": "ok" },
+		evidence: { "R1.1": "node tools/check.mjs" },
+	};
+	return run(root, ["accept", runId, "T1", handoff(root, name, body)]);
+}
+
+const taskState = (root, runId, id = "T1") => JSON.parse(readFileSync(join(root, ".aria/runs", runId, "tasks", `${id}.json`), "utf8"));
+const protectedFinding = (path) => `protected test changed: ${path}`;
+
+// One case each: the change, the paths the handoff lists, the path the finding names.
+// The shell case writes the file with child_process, not with fs: the tool does not matter.
+const PROTECTED_CHANGES = {
+	"modify": { change: (root) => writeFile(root, "e2e/a.spec.ts", "export const a = 2;\n"), changed: ["e2e/a.spec.ts"], names: ["e2e/a.spec.ts"] },
+	"delete": { change: (root) => rmSync(join(root, "e2e/a.spec.ts")), changed: ["e2e/a.spec.ts"], names: ["e2e/a.spec.ts"] },
+	"rename out of the protected path": {
+		change: (root) => renameSync(join(root, "e2e/a.spec.ts"), join(root, "src/lib/a.spec.ts")),
+		changed: ["e2e/a.spec.ts", "src/lib/a.spec.ts"],
+		names: ["e2e/a.spec.ts"],
+	},
+	"rename within the protected path": {
+		change: (root) => renameSync(join(root, "e2e/a.spec.ts"), join(root, "e2e/renamed.spec.ts")),
+		changed: ["e2e/a.spec.ts", "e2e/renamed.spec.ts"],
+		names: ["e2e/a.spec.ts"],
+	},
+	"mode change": { change: (root) => chmodSync(join(root, "e2e/a.spec.ts"), 0o755), changed: ["e2e/a.spec.ts"], names: ["e2e/a.spec.ts"] },
+	"file replaced by a link": {
+		change: (root) => {
+			rmSync(join(root, "e2e/a.spec.ts"));
+			symlinkSync("../src/lib/old.txt", join(root, "e2e/a.spec.ts"));
+		},
+		changed: ["e2e/a.spec.ts"],
+		names: ["e2e/a.spec.ts"],
+	},
+	"edit through the shell": {
+		change: (root) => execFileSync("sh", ["-c", "printf '// skipped\\n' >> e2e/a.spec.ts"], { cwd: root }),
+		changed: ["e2e/a.spec.ts"],
+		names: ["e2e/a.spec.ts"],
+	},
+};
+
+for (const [name, { change, changed, names }] of Object.entries(PROTECTED_CHANGES)) {
+	test(`R6.4: ${name} of a protected file is refused with protected test changed, and categorized protected_test (R6.6)`, async (t) => {
+		const { root, runId } = await startedProtected(t);
+		change(root);
+		const result = acceptQa(root, runId, changed);
+		assert.equal(result.code, 1, result.stdout + result.stderr);
+		const body = result.json();
+		assert.equal(body.ok, false);
+		for (const path of names) assert.ok(body.findings.includes(protectedFinding(path)), `${path} in ${JSON.stringify(body.findings)}`);
+		assert.equal(body.verification, null, "the finding runs before the verification");
+		assert.equal(body.routing.category, "protected_test");
+		assert.equal(taskState(root, runId).state, "failed");
+	});
+}
+
+test("R6.5, R6.11, R6.14: an added file under a protected path is accepted, listed in protected_added, and kept in the task state", async (t) => {
+	const { root, runId } = await startedProtected(t);
+	writeFile(root, "e2e/new.spec.ts", "export const n = 1;\n");
+	const result = acceptQa(root, runId, ["e2e/new.spec.ts"]);
+	assert.equal(result.code, 0, result.stdout + result.stderr);
+	assert.deepEqual(result.json().findings, []);
+	assert.deepEqual(result.json().protected_added, ["e2e/new.spec.ts"]);
+	assert.deepEqual(taskState(root, runId).protected_added, ["e2e/new.spec.ts"]);
+});
+
+test("R6.11: a file added outside the protected paths leaves protected_added empty", async (t) => {
+	const { root, runId } = await startedProtected(t);
+	writeFile(root, "src/lib/new.txt", "new\n");
+	const result = acceptQa(root, runId, ["src/lib/new.txt"]);
+	assert.equal(result.code, 0, result.stdout + result.stderr);
+	assert.deepEqual(result.json().protected_added ?? [], []);
+	assert.deepEqual(taskState(root, runId).protected_added ?? [], []);
+});
+
+test("R6.11 (SEC-0020-PD1): an unprotected file renamed into e2e/ is accepted and its new path is listed in protected_added", async (t) => {
+	const { root, runId } = await startedProtected(t);
+	renameSync(join(root, "src/lib/old.txt"), join(root, "e2e/global-setup.ts"));
+	const result = acceptQa(root, runId, ["src/lib/old.txt", "e2e/global-setup.ts"]);
+	assert.equal(result.code, 0, result.stdout + result.stderr);
+	assert.deepEqual(result.json().findings, []);
+	assert.deepEqual(result.json().protected_added, ["e2e/global-setup.ts"]);
+	assert.deepEqual(taskState(root, runId).protected_added, ["e2e/global-setup.ts"]);
+});
+
+test("R6.4 (SEC-0020-PD2): an exact entry that names a directory still refuses a deleted file under it", async (t) => {
+	const { root, runId } = await startedProtected(t, { tests: { protected: ["e2e"] } });
+	rmSync(join(root, "e2e/a.spec.ts"));
+	const result = acceptQa(root, runId, ["e2e/a.spec.ts"]);
+	assert.equal(result.code, 1, result.stdout + result.stderr);
+	assert.ok(result.json().findings.includes(protectedFinding("e2e/a.spec.ts")), JSON.stringify(result.json().findings));
+});
+
+test("R6.8: with no tests key, or an empty protected list, a protected-looking change is accepted as before", async (t) => {
+	for (const tests of [undefined, { protected: [] }, { journeys: "e2e/JOURNEYS.md" }]) {
+		const { root, runId } = await startedProtected(t, { tests });
+		writeFile(root, "e2e/a.spec.ts", "export const a = 2;\n");
+		const result = acceptQa(root, runId, ["e2e/a.spec.ts"]);
+		assert.equal(result.code, 0, `${JSON.stringify(tests)}: ${result.stdout}${result.stderr}`);
+		assert.deepEqual(result.json().findings, []);
+		assert.deepEqual(result.json().protected_added ?? [], []);
+	}
+});
+
+test("R6.4, R6.7: a path in modifies_protected is accepted, while a sibling protected file changed in the same task is refused", async (t) => {
+	const tasks = protectedTasks(["e2e/a.spec.ts"]);
+	const alone = await startedProtected(t, { tasks });
+	writeFile(alone.root, "e2e/a.spec.ts", "export const a = 2;\n");
+	const accepted = acceptQa(alone.root, alone.runId, ["e2e/a.spec.ts"]);
+	assert.equal(accepted.code, 0, accepted.stdout + accepted.stderr);
+	assert.deepEqual(accepted.json().findings, []);
+
+	const both = await startedProtected(t, { tasks });
+	writeFile(both.root, "e2e/a.spec.ts", "export const a = 2;\n");
+	writeFile(both.root, "e2e/b.spec.ts", "export const b = 2;\n");
+	const refused = acceptQa(both.root, both.runId, ["e2e/a.spec.ts", "e2e/b.spec.ts"]);
+	assert.equal(refused.code, 1, refused.stdout + refused.stderr);
+	assert.deepEqual(refused.json().findings.filter((finding) => finding.startsWith("protected test changed")), [protectedFinding("e2e/b.spec.ts")]);
+});
+
+test("R6.7: run plan --json shows modifies_protected for the task that declares it and for no other", async (t) => {
+	const root = protectedWorkspace(t, { tasks: twoTasks(["e2e/a.spec.ts"]) });
+	const plan = run(root, ["plan", create(root)]).json();
+	const [t1, t2] = plan.tasks;
+	assert.deepEqual(t1.modifies_protected, ["e2e/a.spec.ts"]);
+	assert.equal("modifies_protected" in t2, false);
+});
+
+test("R6.7, R6.8: the plan node and its digest carry modifies_protected only when declared, and a task without it keeps its digest", (t) => {
+	const withEntry = protectedWorkspace(t, { tasks: twoTasks(["e2e/a.spec.ts"]) });
+	const without = protectedWorkspace(t, { tasks: twoTasks() });
+	const nodesWith = planContract(withEntry, SPEC).nodes;
+	const nodesWithout = planContract(without, SPEC).nodes;
+	assert.deepEqual(nodesWith[0].modifies_protected, ["e2e/a.spec.ts"]);
+	assert.equal("modifies_protected" in nodesWithout[0], false);
+	assert.notEqual(nodesWith[0].node_digest, nodesWithout[0].node_digest);
+	assert.equal("modifies_protected" in nodesWith[1], false);
+	assert.equal(nodesWith[1].node_digest, nodesWithout[1].node_digest, "T2 declares nothing: same node, same digest");
+	assert.notEqual(planDigest(planContract(withEntry, SPEC)), planDigest(planContract(without, SPEC)));
+});
+
+test("R6.7 (SEC-0020-PD6, PD17): modifies_protected added to tasks.md after the click is refused at accept, changes the digest, and blocks the next start", async (t) => {
+	const root = protectedWorkspace(t, { tasks: twoTasks() });
+	const runId = await approvedRun(root);
+	assert.equal(run(root, ["start", runId, "T1"]).code, 0);
+	const before = run(root, ["status", runId]).json();
+	assert.equal(before.plan_digest_current, before.plan_digest_recorded);
+
+	writeFile(root, `specs/${SPEC}/tasks.md`, twoTasks(["e2e/a.spec.ts"]));
+	writeFile(root, "e2e/a.spec.ts", "export const a = 2;\n");
+	const after = run(root, ["status", runId]).json();
+	assert.notEqual(after.plan_digest_current, after.plan_digest_recorded);
+
+	const refused = acceptQa(root, runId, ["e2e/a.spec.ts", `specs/${SPEC}/tasks.md`]);
+	assert.equal(refused.code, 1, refused.stdout + refused.stderr);
+	assert.ok(refused.json().findings.includes(protectedFinding("e2e/a.spec.ts")), JSON.stringify(refused.json().findings));
+
+	const next = run(root, ["start", runId, "T2"]);
+	assert.equal(next.code, 1, next.stdout + next.stderr);
+	assert.match(next.json().error, /approval not valid for dispatch/);
+});
+
+test("R6.12: a task that declares modifies_protected cannot run beside another write task, in either order", async (t) => {
+	const exempt = twoTasks(["e2e/a.spec.ts"]);
+
+	const first = protectedWorkspace(t, { tasks: exempt });
+	const firstRun = await approvedRun(first);
+	assert.equal(run(first, ["start", firstRun, "T1"]).code, 0);
+	const second = run(first, ["start", firstRun, "T2"]);
+	assert.equal(second.code, 1, second.stdout + second.stderr);
+	assert.match(second.json().error, /concurrency/);
+
+	const other = protectedWorkspace(t, { tasks: exempt });
+	const otherRun = await approvedRun(other);
+	assert.equal(run(other, ["start", otherRun, "T2"]).code, 0);
+	const reverse = run(other, ["start", otherRun, "T1"]);
+	assert.equal(reverse.code, 1, reverse.stdout + reverse.stderr);
+	assert.match(reverse.json().error, /concurrency/);
+});
+
+test("R6.12: without modifies_protected the same two tasks run together", async (t) => {
+	const root = protectedWorkspace(t, { tasks: twoTasks() });
+	const runId = await approvedRun(root);
+	assert.equal(run(root, ["start", runId, "T1"]).code, 0);
+	const second = run(root, ["start", runId, "T2"]);
+	assert.equal(second.code, 0, second.stdout + second.stderr);
+});
+
+test("R6.13 (SEC-0020-PD18): aria.config.json edited during the task refuses accept, instead of reading the changed tests.protected", async (t) => {
+	const { root, runId } = await startedProtected(t);
+	writeFile(root, "aria.config.json", `${JSON.stringify(protectedConfig({ protected: [] }), null, 2)}\n`);
+	writeFile(root, "e2e/a.spec.ts", "export const a = 2;\n");
+	const result = acceptQa(root, runId, ["aria.config.json", "e2e/a.spec.ts"]);
+	assert.equal(result.code, 1, result.stdout + result.stderr);
+	assert.ok(
+		result.json().findings.includes("protected test changed: aria.config.json differs from the approved plan"),
+		JSON.stringify(result.json().findings),
+	);
+});
+
+test("R6.15: tests.protected folds case, so E2E/** still refuses a change to e2e/a.spec.ts", async (t) => {
+	const { root, runId } = await startedProtected(t, { tests: { protected: ["E2E/**"] } });
+	writeFile(root, "e2e/a.spec.ts", "export const a = 2;\n");
+	const result = acceptQa(root, runId, ["e2e/a.spec.ts"]);
+	assert.equal(result.code, 1, result.stdout + result.stderr);
+	assert.ok(result.json().findings.includes(protectedFinding("e2e/a.spec.ts")), JSON.stringify(result.json().findings));
+});
+
+test("R6.15: modifies_protected is case-sensitive, so E2E/a.spec.ts does not exempt e2e/a.spec.ts", async (t) => {
+	const tasks = TASKS_HEAD + protectedTask("T1", "qa", "R1.1", ["e2e/**", "E2E/**"], ["E2E/a.spec.ts"]);
+	const { root, runId } = await startedProtected(t, { tests: { protected: ["E2E/**"] }, tasks });
+	writeFile(root, "e2e/a.spec.ts", "export const a = 2;\n");
+	const result = acceptQa(root, runId, ["e2e/a.spec.ts"]);
+	assert.equal(result.code, 1, result.stdout + result.stderr);
+	assert.ok(result.json().findings.includes(protectedFinding("e2e/a.spec.ts")), JSON.stringify(result.json().findings));
 });
