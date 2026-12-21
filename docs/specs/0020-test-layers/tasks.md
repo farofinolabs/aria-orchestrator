@@ -100,7 +100,7 @@
 
   ```yaml task-meta
   id: T3
-  depends_on: [T1]
+  depends_on: [T1, T5]
   allowed_paths:
     - lib/config.mjs
     - lib/validate.mjs
@@ -147,6 +147,49 @@
     - npm test
     - node bin/aria.mjs validate contracts
   ```
+
+- [ ] **T5** Fix two defects in T1's tests found by T3's first attempt (`test`) → R6.8, R6.9
+
+  Run 20261221T011900Z-77b36a showed that T3's verification cannot pass
+  with T1's tests as committed (`cdcbefa`):
+
+  - `test/run-cli.test.mjs`, test "R6.8: with no tests key": the helper
+    `startedProtected` destructures `{ tests = PROTECTED }`, so passing
+    `tests: undefined` still protects `e2e/**`. Make the "no tests key"
+    case really have no `tests` key (an `in` check, or an options object
+    without the key).
+  - `test/config-schema.test.mjs`, test "R6.9 (0020): the starter template
+    carries the tests section": it reads `templates/aria.config.json`,
+    which only T4 writes, so it is red until T4 and blocks T3. Move that
+    assertion to `test/templates.test.mjs` (already T4's to turn green),
+    and keep in `config-schema.test.mjs` only the schema and loader cases
+    that do not read the template.
+
+  Change nothing else. The handoff names each edited or removed assertion
+  (PD8). Record the run of `node --test test/config-schema.test.mjs
+  test/run-cli.test.mjs test/templates.test.mjs` before and after.
+
+  ```yaml task-meta
+  id: T5
+  depends_on: [T1]
+  allowed_paths:
+    - test/run-cli.test.mjs
+    - test/config-schema.test.mjs
+    - test/templates.test.mjs
+  verification:
+    - node --check test/run-cli.test.mjs
+    - node --check test/config-schema.test.mjs
+    - node --check test/templates.test.mjs
+  ```
+
+## Execution order
+
+Run 20261221T011900Z-77b36a (T2 and T3 in the same round) showed that two
+writer tasks in one worktree void each other's accept. Dispatch one task
+at a time, and commit each accepted task before the next starts: T5, T3,
+T2, T4. Before T3, the Lead confirms the red run of T1's files; before T4,
+that of T2's files. T2 and T3 restart from their first attempt's change
+(saved by the Lead), which accept checks like any other change.
 
 ## Manual/external verification
 
