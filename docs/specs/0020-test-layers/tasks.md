@@ -131,7 +131,7 @@
 
   ```yaml task-meta
   id: T4
-  depends_on: [T1, T2, T3]
+  depends_on: [T1, T2, T3, T6]
   allowed_paths:
     - skills/test/SKILL.md
     - skills/spec/SKILL.md
@@ -182,6 +182,30 @@
     - node --check test/templates.test.mjs
   ```
 
+- [ ] **T6** Make the template schema test resolve `$ref` (`test`) → R6.9
+
+  Run 20261221T132240Z-159187 showed that T4 cannot pass: in
+  `test/templates.test.mjs`, the test "R6.9 (0020): the schema accepts the
+  starter template's tests section" asserts
+  `schema.properties.tests.properties.journeys.type === "string"`, but the
+  schema (T3) declares `journeys` as `{ description, $ref:
+  "#/$defs/journeysPath" }`, and the type, `minLength` and patterns live in
+  `$defs.journeysPath`. Resolve a local `$ref` (`#/$defs/<name>`) before
+  reading `type` and `minLength`, for `journeys` and for any other
+  property that test reads the same way. Do not loosen what the test
+  checks, and change nothing else. The handoff names each edited
+  assertion (PD8). Record `node --test test/templates.test.mjs` before
+  (red on this case and on the template cases T4 turns green) and after.
+
+  ```yaml task-meta
+  id: T6
+  depends_on: [T1, T3, T5]
+  allowed_paths:
+    - test/templates.test.mjs
+  verification:
+    - node --check test/templates.test.mjs
+  ```
+
 ## Execution order
 
 Run 20261221T011900Z-77b36a (T2 and T3 in the same round) showed that two
@@ -190,6 +214,12 @@ at a time, and commit each accepted task before the next starts: T5, T3,
 T2, T4. Before T3, the Lead confirms the red run of T1's files; before T4,
 that of T2's files. T2 and T3 restart from their first attempt's change
 (saved by the Lead), which accept checks like any other change.
+
+Run 20261221T132240Z-159187 accepted T1, T5, T3 and T2 (commits cdcbefa,
+c63361f, 0afa853, 03fe87f) and stopped at T4 on the defect T6 fixes. In
+the next run: T6, then T1 and T5 again if T6's edit to
+`test/templates.test.mjs` voids their carry (confirm-only: no edits,
+`changed_files: []`), then T4, restarting from its first attempt's change.
 
 ## Manual/external verification
 
