@@ -126,6 +126,26 @@ the same buffer of `aria.config.json`; and R6.19 blocks the run at the
 first `protected_test` refusal, so the escalation of R6.6 is enforced by
 the controller and not only by the skill text.
 
+**Pre-dispatch review of T7 and T8 (SEC-0020-PD-F1 to PD-F8; 2026-12-21).**
+Those rules judge a protected change only inside one task's delta, so a
+change already in a task's start tree is never judged. Two paths stayed
+open, and R6.19 makes both the usual exit from a blocked run: cancelling
+and recreating with `--carry` (the new run starts with every task pending),
+and removing or renaming the refused task in an amended plan
+(`allTaskStates` reads only the plan's nodes). R6.20 closes both: `create`,
+and a task's first `start`, compare the protected paths of the run's base
+commit with the current tree and refuse any difference not credited to an
+accepted exempted task of this run. R6.16 now counts every state file in
+the run's directory, as `cancelCommand` does, and covers read-only tasks
+(PD-F2): the exempted task runs alone. It also goes by state (PD-F3): a
+`failed` task holds until it is accepted, even after a revert. R6.19 is
+recorded in `recordDefect`, decision `blocked` for `protected_test` from
+`accept` or `fail`, on the run only (PD-F5). `startCommand` checks the
+approval before the run's state, so a run that is both blocked and
+unapproved reports the approval (PD-F4; both refuse). R6.18 reads the file
+once without an encoding, hashes the Buffer and parses it with
+`normalizeConfig` (PD-F6).
+
 `protectedChanges` reads `tests.protected` only when the digest of
 `aria.config.json` equals the one in the approved plan's `governance`;
 otherwise accept refuses the task (R6.13, SEC-0020-PD18), so emptying the

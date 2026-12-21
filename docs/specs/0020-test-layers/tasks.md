@@ -206,19 +206,33 @@
     - node --check test/templates.test.mjs
   ```
 
-- [ ] **T7** Write the failing tests for the final review's findings (`test`) → R6.16, R6.17, R6.19
+- [ ] **T7** Write the failing tests for the final review's findings (`test`) → R6.16, R6.17, R6.19, R6.20
 
   Add to `test/run-cli.test.mjs`, in the style of the R6.12 cases:
-  R6.16 and R6.17, the scenario of SEC-0020-F1 (a task without an
-  exemption edits the protected `e2e/a.spec.ts` outside its territory and
-  is refused; the exempted task then refuses to start while that change is
-  held; and, after the held change is reverted and the exempted task is
-  accepted, a retry of the first task is refused with `protected test
-  changed: e2e/a.spec.ts` instead of the path being credited to the
-  exempted task); a write task refusing to start while an exempted task
-  holds a `failed` change; R6.19, a `protected_test` refusal blocks the run
-  and `aria run start` of that task is refused at once. Only add cases;
-  change no existing assertion. Record the red run in the handoff.
+
+  - R6.16 and R6.17, the scenario of SEC-0020-F1 (SEC-0020-PD-F3): task A,
+    without an exemption, edits the protected `e2e/a.spec.ts` outside its
+    territory and is refused; the exempted task T_x is refused at
+    `start`; A retried without reverting is refused again with `protected
+    test changed: e2e/a.spec.ts` (the path is not credited); A reverted and
+    retried is accepted; then T_x starts.
+  - R6.16 by state: T_x is still refused at `start` after A's change is
+    reverted, while A is `failed`; a read-only task (empty
+    `allowed_paths`) that is `running` refuses T_x, and T_x `running`
+    refuses the read-only task (PD-F2); a write task is refused while T_x
+    holds a `failed` change.
+  - R6.19: a `protected_test` refusal from `accept`, and one from `aria run
+    fail --category protected_test`, each block the run at once.
+  - R6.20: `aria run create` refuses, naming the path, when a protected
+    file is changed in the working tree or is untracked; a task's first
+    `start` refuses when a protected path differs from the run's base
+    commit and no accepted exempted task of the run changed it; the same
+    start is allowed when an accepted task that lists the path in
+    `modifies_protected` changed it.
+
+  Only add lines: change and delete no existing line (the Lead checks
+  `git diff --numstat` shows 0 deleted lines, SEC-0020-PD-F8). Record the
+  red run in the handoff: each new case fails on the code at `HEAD`.
 
   ```yaml task-meta
   id: T7
@@ -229,16 +243,36 @@
     - node --check test/run-cli.test.mjs
   ```
 
-- [ ] **T8** Close the laundering path, read the config once, block on protected_test (`engine`) → R6.16, R6.17, R6.18, R6.19
+- [ ] **T8** Close the laundering path, read the config once, block on protected_test (`engine`) → R6.16, R6.17, R6.18, R6.19, R6.20
 
-  Per `design.md` §1 (final security review): R6.16 in
-  `concurrencyConflicts` (`lib/run-state.mjs`), using the holding states
-  it already uses for shared territory; R6.17 by running `protectedChanges`
-  on the delta before `withoutConcurrentWork` in `acceptCommand`
-  (`lib/run-controller.mjs`); R6.18 by hashing and parsing one buffer of
-  `aria.config.json`; R6.19 by blocking the run on a `protected_test`
-  defect at its first occurrence. Keep `pathFitsTerritory`,
-  `APPROVAL_MARKER_PATTERN`, `approvedRunPlan` and `nodeDigest` unchanged.
+  Per `design.md` §1 (final security review and pre-dispatch review):
+
+  - R6.16 in `concurrencyConflicts` (`lib/run-state.mjs`), by state, over
+    every task state file in the run's directory (as `cancelCommand` reads
+    them), read-only tasks included.
+  - R6.17 by running `protectedChanges` on the delta before
+    `withoutConcurrentWork` in `acceptCommand` (`lib/run-controller.mjs`).
+  - R6.18: read `aria.config.json` once with `readFileSync` and no
+    encoding, hash that Buffer with sha256, and parse it with
+    `normalizeConfig(JSON.parse(buffer.toString("utf8")))` (PD-F6).
+  - R6.19 in `recordDefect`: decision `blocked` for category
+    `protected_test`, from `accept` and `fail` alike, blocking the run and
+    leaving no lasting block on the task (PD-F5).
+  - R6.20 in `createCommand` and in `startCommand` at attempt 1.
+  - In `startCommand`, check the approval (`requireValidApproval`) before
+    the run's state, so the existing test that expects `approval not valid
+    for dispatch` after a `protected_test` refusal stays green (PD-F4).
+    If another existing test fails because of the order, report it as a
+    finding; do not edit tests.
+
+  Keep unchanged (PD-F7): `pathFitsTerritory`, `APPROVAL_MARKER_PATTERN`,
+  `approvedRunPlan`, `nodeDigest`, `recordApproval`,
+  `approvalProvenanceProblems`, `approvalStatus`, `humanApprovalEvents`,
+  `TRANSITIONS` and `transition`, `requireValidApproval`, `CONTROL_FILES`,
+  `compareHandoffToDelta`, `sensitiveChanges`, `carriedIsValid` and
+  `completionIsValid`. Change only `concurrencyConflicts`, `recordDefect`,
+  `acceptCommand`'s protected and config block, `startCommand` and
+  `createCommand`, plus any helper they need.
 
   ```yaml task-meta
   id: T8
@@ -270,7 +304,9 @@ Run 20261221T163402Z-dd48f1 accepted all six (T6 eb8bd5a, T4 db6e0da), and
 its final security review blocked closing on SEC-0020-F1 (High). In the
 next run: T7, then T8, then confirm-only rounds for the carried tasks whose
 files T7 and T8 change (T1 and T5 for `test/run-cli.test.mjs`, T3 for
-`lib/`), then the final review again.
+`lib/`), then the final review again. Before T8, the Lead confirms that
+T7's diff of `test/run-cli.test.mjs` deletes no line and that the new
+cases fail at `HEAD` (SEC-0020-PD-F8).
 
 ## Manual/external verification
 
@@ -305,6 +341,9 @@ files T7 and T8 change (T1 and T5 for `test/run-cli.test.mjs`, T3 for
   test/config.test.mjs test/config-schema.test.mjs test/templates.test.mjs
   test/help-skill.test.mjs` and confirms T1 and T2 (PD13) only added lines,
   apart from edits their handoffs name.
+  (SEC-0020-PD-F7) It confirms that T8's diff of `lib/run-controller.mjs`
+  and `lib/run-state.mjs` touches only the functions T8 names, and that
+  the functions T8 must keep unchanged are unchanged.
 
 ## Done criteria
 
