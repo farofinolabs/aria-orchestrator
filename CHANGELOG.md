@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.2.16 — 2026-12-22
+
+Ships spec 0021.
+
 - Proven checks (spec 0021): `expect_red` makes the controller prove a red check before the implementation, `repeat` and `run.verificationRepeats` refuse flaky checks, `checks` and `check:<layer>` expand check layers, `run.closeChecks` run on `HEAD` at `aria run close`, and the spec skill and design template add a concurrency model section.
 
 ## 0.2.15 — 2026-12-22

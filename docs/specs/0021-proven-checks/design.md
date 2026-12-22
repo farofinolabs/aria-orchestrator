@@ -1,7 +1,7 @@
 # Design: checks the controller proves
 
 **Spec ID:** 0021
-**Status:** Draft
+**Status:** Implemented (R1.1 to R4.6, v0.2.16; run 20261222T162323Z-4f085a, 1103/1103 tests). Manual end-to-end check of R3.5 and R3.6 in a scratch project not run; the R3.11 and R3.12 refusals are defensive and not reachable from the CLI (the approval check refuses first); known issues SEC-0021-P13 (Medium) and SEC-0021-F1 to F4 (Low) open, accepted risk P7 (tasks.md)
 
 ## 1. Approach
 
