@@ -2168,14 +2168,28 @@ test("R6.16, R6.17 (SEC-0020-F1): a protected change refused for an ordinary tas
 
 	assert.equal(run(root, ["start", runId, "T2"]).code, 0, "A is retried without reverting");
 	refusedFinding(acceptReview(root, runId, "T2", "backend", ["e2e/a.spec.ts"]));
-	await unblock(root, runId);
 
+	// The owner's way out: cancel, revert the protected file, carry into a new run.
+	// A retry keeps its first start tree, so it is not retried in the same run.
+	const cancelled = run(root, ["cancel", runId, "--reason", "protected file edited by A"]);
+	assert.equal(cancelled.code, 0, cancelled.stdout + cancelled.stderr);
+	const dirty = run(root, ["create", SPEC, "--carry", runId]);
+	assert.equal(dirty.code, 1, "R6.20: the protected file is not reverted yet");
+	assert.match(dirty.json().error, /e2e\/a\.spec\.ts/);
 	revertProtected(root);
-	assert.equal(run(root, ["start", runId, "T2"]).code, 0, "A is retried after the revert");
-	const accepted = acceptReview(root, runId, "T2", "backend", []);
+	const created = run(root, ["create", SPEC, "--carry", runId]);
+	assert.equal(created.code, 0, created.stdout + created.stderr);
+	const newRun = created.json().run.run_id;
+	await presentAndClick(root, newRun);
+	const recorded = run(root, ["record-approval", newRun]);
+	assert.equal(recorded.code, 0, recorded.stdout + recorded.stderr);
+
+	const retried = run(root, ["start", newRun, "T2"]);
+	assert.equal(retried.code, 0, retried.stdout + retried.stderr);
+	const accepted = acceptReview(root, newRun, "T2", "backend", []);
 	assert.equal(accepted.code, 0, accepted.stdout + accepted.stderr);
 
-	const exempted = run(root, ["start", runId, "T1"]);
+	const exempted = run(root, ["start", newRun, "T1"]);
 	assert.equal(exempted.code, 0, exempted.stdout + exempted.stderr);
 });
 
