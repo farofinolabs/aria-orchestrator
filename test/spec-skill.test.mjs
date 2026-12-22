@@ -51,3 +51,38 @@ test("R7.3: an invariant a property test checks is written as an R#.# the owner 
 	assert.match(text, /propose/i);
 	assert.match(text, /(does not|doesn't|not) choose|never choose|SHALL NOT choose/i);
 });
+
+// Spec 0021: the concurrency model section.
+
+test("R4.1 (0021): the skill requires a '## Concurrency model' section in design.md for locking, queues, retries, payment or billing, and device or service sync", () => {
+	const text = body();
+	assert.match(text, /## Concurrency model/);
+	assert.match(text, /locking/i);
+	assert.match(text, /queue/i);
+	assert.match(text, /retries|retry/i);
+	assert.match(text, /payment|billing/i);
+	assert.match(text, /synchroni[sz]ation/i);
+});
+
+test("R4.2 (0021): the section lists actors, events whose order can vary, and invariants each cited as an R#.#", () => {
+	const text = body();
+	const at = text.indexOf("## Concurrency model");
+	assert.ok(at >= 0, "no '## Concurrency model' mention");
+	const around = text.slice(Math.max(0, at - 1500), at + 3000);
+	assert.match(around, /actors?/i);
+	assert.match(around, /order/i);
+	assert.match(around, /invariants?/i);
+	assert.match(around, /R#\.#/);
+});
+
+test("R4.3 (0021): the section names how the design was checked: a model (TLA+) or a property test over interleavings, and a model includes a deliberately broken invariant", () => {
+	const text = body();
+	const at = text.indexOf("## Concurrency model");
+	assert.ok(at >= 0, "no '## Concurrency model' mention");
+	const around = text.slice(Math.max(0, at - 1500), at + 3000);
+	assert.match(around, /TLA\+/);
+	assert.match(around, /checker/i);
+	assert.match(around, /propert(y|ies) test/i);
+	assert.match(around, /interleaving/i);
+	assert.match(around, /broken on purpose|on purpose|deliberately/i);
+});

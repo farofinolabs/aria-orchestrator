@@ -96,3 +96,17 @@ test("R2.2 (0020): the example in the template is not parsed as a requirement", 
 	const spec = aria(["validate", "spec", NAME, "--json"], { cwd: root });
 	assert.equal(spec.code, 0, spec.stdout + spec.stderr);
 });
+
+test("R4.5 (0021): the design template has an optional '## Concurrency model' section with a comment saying when it is required", () => {
+	const design = readFileSync(join(TEMPLATES, "design.md"), "utf8");
+	const at = design.indexOf("## Concurrency model");
+	assert.ok(at >= 0, "no '## Concurrency model' heading");
+	const rest = design.slice(at);
+	const comment = rest.match(/<!--([\s\S]*?)-->/);
+	assert.ok(comment, "no comment under the heading");
+	assert.match(comment[1], /required/i);
+	assert.match(comment[1], /locking/i);
+	assert.match(comment[1], /queue/i);
+	assert.match(comment[1], /payment|billing/i);
+	assert.match(comment[1], /optional|otherwise|skip|delete/i);
+});
