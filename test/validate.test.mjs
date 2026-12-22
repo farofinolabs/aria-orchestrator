@@ -458,3 +458,36 @@ test("R2.10 (0016): plain ASCII lead paths stay accepted", (t) => {
 	const { paths } = leadWorkspace(t);
 	for (const path of [".github/workflows/ci.yml", "scripts/release.sh"]) assert.deepEqual(paths(path), [], path);
 });
+
+// --- Spec 0021, R4.6: a Concurrency model section must cite a requirement ---------------------
+
+const concurrencyDesign = (section) => `# Design\n\n${header()}\n## 1. Approach\n\nText that cites R1.1 outside the section.\n\n${section}`;
+
+test("R4.6: a Concurrency model section that cites no R#.# is reported, in English and in pt-BR", (t) => {
+	const root = workspace(t);
+	for (const heading of ["## Concurrency model", "## Modelo de concorrência"]) {
+		const { findings } = spec(root, { "design.md": concurrencyDesign(`${heading}\n\nActors: a worker and a claim. Invariant: one owner at a time.\n`) });
+		const found = findings.filter((finding) => /concurrency model|modelo de concorr/i.test(finding));
+		assert.equal(found.length, 1, `${heading}: ${findings.join(" | ")}`);
+		assert.ok(found[0].includes(`${SPEC}/design.md`), found[0]);
+	}
+});
+
+test("R4.6: a requirement cited elsewhere in design.md, or in the next section, does not satisfy the section", (t) => {
+	const root = workspace(t);
+	const next = "## Concurrency model\n\nOne owner at a time.\n\n## Verification\n\nR1.2 is checked by a test.\n";
+	const { findings } = spec(root, { "design.md": concurrencyDesign(next) });
+	assert.equal(findings.filter((finding) => /concurrency model/i.test(finding)).length, 1, findings.join(" | "));
+});
+
+test("R4.6: a Concurrency model section that cites an R#.# is not reported, and a design without the section is not either", (t) => {
+	const root = workspace(t);
+	// The unsatisfied case first, so this control cannot pass on a validator that never looks.
+	const bad = spec(root, { "design.md": concurrencyDesign("## Concurrency model\n\nOne owner at a time.\n") });
+	assert.equal(bad.findings.filter((finding) => /concurrency model/i.test(finding)).length, 1, bad.findings.join(" | "));
+	const good = spec(root, { "design.md": concurrencyDesign("## Concurrency model\n\nInvariant: one owner at a time (R1.2).\n") });
+	assert.deepEqual(good.findings, []);
+	const portuguese = spec(root, { "design.md": concurrencyDesign("## Modelo de concorrência\n\nInvariante: um dono por vez (R1.3).\n") });
+	assert.deepEqual(portuguese.findings, []);
+	assert.deepEqual(spec(root, { "design.md": `# Design\n\n${header()}\n## 1. Approach\n\nPlain.\n` }).findings, []);
+});

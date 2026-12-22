@@ -42,7 +42,7 @@ import {
 	transition,
 	writeJsonAtomic,
 } from "../lib/run-state.mjs";
-import { PARALLEL_TASKS, SPEC, TASKS, git, workspace, writeFile } from "./helpers/workspace.mjs";
+import { CONFIG, PARALLEL_TASKS, SPEC, TASKS, git, workspace, writeFile } from "./helpers/workspace.mjs";
 
 const HOOK_DIGEST = "a".repeat(64);
 
@@ -813,4 +813,88 @@ test("R2.3 (0018): approvedRunPlan never throws and never falls back to tasks.md
 	rmSync(approvedPlanPath(root, manifest.run_id));
 	rmSync(join(runPath(root, manifest.run_id), "plan.json"));
 	assert.equal(approvedRunPlan(root, manifest), null);
+});
+
+// --- Spec 0021: expect_red and repeat in the plan node and its digest (R1.10, R1.12, R3.2) ---
+
+function redTasksText({ red, repeat, verification = ["node tools/check.mjs"], t2Verification = ["node tools/check.mjs"] } = {}) {
+	const list = (key, items) => (items === undefined ? "" : `  ${key}:\n${items.map((item) => `    - ${item}`).join("\n")}\n`);
+	const task = (id, dependsOn, requirement, extra, checks) => `- [ ] **${id}** Task ${id} (\`backend\`) → ${requirement}
+
+  Body of task ${id}.
+
+  \`\`\`yaml task-meta
+  id: ${id}
+  depends_on: [${dependsOn.join(", ")}]
+  allowed_paths:
+    - src/lib/**
+${extra}${list("verification", checks)}  \`\`\`
+`;
+	return `# Tasks\n\n**Spec ID:** 0001\n**Status:** Approved\n\n${task("T1", [], "R1.1", `${list("expect_red", red)}${repeat === undefined ? "" : `  repeat: ${repeat}\n`}`, verification)}\n${task("T2", ["T1"], "R1.2", "", t2Verification)}`;
+}
+
+// planContract, as an assertion: a config this spec accepts must load.
+function nodesOf(root) {
+	let contract;
+	assert.doesNotThrow(() => {
+		contract = planContract(root, SPEC);
+	}, "the plan contract loads");
+	return contract.nodes;
+}
+
+test("R1.10: the plan node carries expect_red and repeat when declared, and a task without them has neither key", (t) => {
+	const root = workspace(t, { tasks: redTasksText({ red: ["node tools/exit.mjs 1"], repeat: 3 }) });
+	const [t1, t2] = nodesOf(root);
+	assert.deepEqual(t1.expect_red, ["node tools/exit.mjs 1"]);
+	assert.equal(String(t1.repeat), "3");
+	assert.equal("expect_red" in t2, false);
+	assert.equal("repeat" in t2, false);
+});
+
+test("R1.10: expect_red and repeat change the node digest and the plan digest, only for the task that declares them", (t) => {
+	const digestsOf = (options) => {
+		const root = workspace(t, { tasks: redTasksText(options) });
+		return { nodes: nodesOf(root), plan: planDigest(planContract(root, SPEC)) };
+	};
+	const plain = digestsOf({});
+	const withRed = digestsOf({ red: ["node tools/exit.mjs 1"] });
+	assert.equal("expect_red" in withRed.nodes[0], true, "the node carries expect_red");
+	assert.notEqual(withRed.nodes[0].node_digest, plain.nodes[0].node_digest);
+	assert.equal(withRed.nodes[1].node_digest, plain.nodes[1].node_digest, "T2 declares nothing: same node, same digest");
+	assert.notEqual(withRed.plan, plain.plan);
+
+	const otherRed = digestsOf({ red: ["node tools/exit.mjs 2"] });
+	assert.notEqual(otherRed.nodes[0].node_digest, withRed.nodes[0].node_digest, "another command");
+	const twoReds = digestsOf({ red: ["node tools/exit.mjs 1", "node tools/exit.mjs 2"] });
+	assert.notEqual(twoReds.nodes[0].node_digest, withRed.nodes[0].node_digest, "another list");
+
+	const withRepeat = digestsOf({ repeat: 2 });
+	assert.equal("repeat" in withRepeat.nodes[0], true, "the node carries repeat");
+	assert.notEqual(withRepeat.nodes[0].node_digest, plain.nodes[0].node_digest);
+	assert.notEqual(withRepeat.nodes[0].node_digest, digestsOf({ repeat: 3 }).nodes[0].node_digest, "another count");
+	assert.notEqual(withRepeat.plan, plain.plan);
+});
+
+test("R1.10: a task that declares neither keeps the node digest and the plan digest it had", (t) => {
+	const rootWith = workspace(t, { tasks: redTasksText({ red: ["node tools/exit.mjs 1"], repeat: 2 }) });
+	const rootWithout = workspace(t, { tasks: redTasksText({}) });
+	const without = nodesOf(rootWithout);
+	assert.equal(nodesOf(rootWith)[1].node_digest, without[1].node_digest);
+	assert.deepEqual(Object.keys(without[0]).filter((key) => key === "expect_red" || key === "repeat"), []);
+});
+
+test("R3.2, R1.10: the plan node holds the expanded commands of a check layer, so the digest covers what accept will run", (t) => {
+	const config = { ...CONFIG, checks: { red: ["node tools/exit.mjs 1", "node tools/exit.mjs 2"], unit: ["node tools/check.mjs", "node tools/exit.mjs 0"] } };
+	const layered = workspace(t, { config, tasks: redTasksText({ red: ["check:red"], verification: ["check:unit"], t2Verification: ["check:red"] }) });
+	const spelled = workspace(t, {
+		config,
+		tasks: redTasksText({ red: ["node tools/exit.mjs 1", "node tools/exit.mjs 2"], verification: ["node tools/check.mjs", "node tools/exit.mjs 0"], t2Verification: ["node tools/exit.mjs 1", "node tools/exit.mjs 2"] }),
+	});
+	const [t1] = nodesOf(layered);
+	assert.deepEqual(t1.expect_red, config.checks.red);
+	assert.deepEqual(t1.verification, config.checks.unit);
+	assert.equal(t1.node_digest, nodesOf(spelled)[0].node_digest, "a layer and its spelled-out commands are one node");
+	// A layer edited in aria.config.json changes the governance digest and the expanded node.
+	writeFile(layered, "aria.config.json", JSON.stringify({ ...config, checks: { ...config.checks, red: ["node tools/exit.mjs 9"] } }));
+	assert.notEqual(nodesOf(layered)[0].node_digest, t1.node_digest);
 });
