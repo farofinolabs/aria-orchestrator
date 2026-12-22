@@ -7,11 +7,15 @@ Starts after spec 0020 is merged (requirements §5).
 
 ## Tasks
 
-- [ ] **T1** Write the failing tests for red checks, repeats and close checks (`test`) → R1.1, R1.2, R1.3, R1.4, R1.5, R1.6, R1.7, R1.9, R2.1, R2.2, R2.3, R2.4, R2.5, R3.1, R3.2, R3.3, R3.4, R3.5, R3.6, R3.7, R3.8, R4.6
+- [ ] **T1** Write the failing tests for red checks, repeats and close checks (`test`) → R1.1, R1.2, R1.3, R1.4, R1.5, R1.6, R1.7, R1.9, R1.10, R1.11, R2.1, R2.2, R2.3, R2.4, R2.5, R3.1, R3.2, R3.3, R3.4, R3.5, R3.6, R3.7, R3.8, R3.10, R3.11, R3.12, R3.13, R4.6
 
   Add the cases of `design.md` §5 to `test/run-cli.test.mjs`,
-  `test/spec-graph.test.mjs`, `test/config.test.mjs`,
-  `test/config-schema.test.mjs` and `test/validate.test.mjs`. The flaky
+  `test/run-state.test.mjs`, `test/spec-graph.test.mjs`,
+  `test/config.test.mjs`, `test/config-schema.test.mjs` and
+  `test/validate.test.mjs`, including the security cases of
+  SEC-0021-P1 to P5 (R1.10, R1.11, R3.5, R3.10 to R3.13). Each test fails
+  on an assertion, never on a missing import: import the module and
+  check for the missing behaviour, so the red run shows the gap. The flaky
   fixture keeps its counter file under `os.tmpdir()`, outside the
   repository, because accept runs on a snapshot of the tree. Every fixture
   is a git repository under `os.tmpdir()`. Record the red run in the
@@ -22,12 +26,14 @@ Starts after spec 0020 is merged (requirements §5).
   depends_on: []
   allowed_paths:
     - test/run-cli.test.mjs
+    - test/run-state.test.mjs
     - test/spec-graph.test.mjs
     - test/config.test.mjs
     - test/config-schema.test.mjs
     - test/validate.test.mjs
   verification:
     - node --check test/run-cli.test.mjs
+    - node --check test/run-state.test.mjs
     - node --check test/spec-graph.test.mjs
     - node --check test/config.test.mjs
     - node --check test/config-schema.test.mjs
@@ -56,25 +62,30 @@ Starts after spec 0020 is merged (requirements §5).
     - node --check test/templates.test.mjs
   ```
 
-- [ ] **T3** Prove red checks, catch flakes, expand and run check layers (`engine`) → R1.1, R1.2, R1.3, R1.4, R1.5, R1.6, R1.7, R1.9, R2.1, R2.2, R2.3, R2.4, R2.5, R3.1, R3.2, R3.3, R3.4, R3.5, R3.6, R3.7, R3.8, R4.6
+- [ ] **T3** Prove red checks, catch flakes, expand and run check layers (`engine`) → R1.1, R1.2, R1.3, R1.4, R1.5, R1.6, R1.7, R1.9, R1.10, R1.11, R2.1, R2.2, R2.3, R2.4, R2.5, R3.1, R3.2, R3.3, R3.4, R3.5, R3.6, R3.7, R3.8, R3.10, R3.11, R3.12, R3.13, R4.6
 
   Per `design.md` §1 and §2: `expandChecks` in `lib/execution-graph.mjs`;
-  `expect_red`, `repeat`, `red_evidence`, the carry rule and the close
-  checks in `lib/run-controller.mjs`; the config keys in `lib/config.mjs`
-  and the schema; R1.6, R1.7, R2.2, R3.3 and R4.6 in `lib/validate.mjs`.
-  `runVerification` is called, not changed.
+  `expect_red` and `repeat` in the plan node and `nodeDigest`
+  (`planContract`, `lib/run-state.mjs`), only when declared; `provenRed`,
+  `expect_red`, `repeat`, `red_evidence`, the carry rule, the anchored
+  evidence ids and the close checks on `HEAD^{tree}` with the config read
+  once in `lib/run-controller.mjs`, reading `expect_red` and `repeat` from
+  the approved plan; the config keys, enforced when loading, in
+  `lib/config.mjs` and the schema; R1.6, R1.7, R2.2, R3.3 and R4.6 in
+  `lib/validate.mjs`. `runVerification` is called, not changed.
 
   ```yaml task-meta
   id: T3
   depends_on: [T1]
   allowed_paths:
     - lib/execution-graph.mjs
+    - lib/run-state.mjs
     - lib/run-controller.mjs
     - lib/config.mjs
     - lib/validate.mjs
     - schema/aria.config.schema.json
   verification:
-    - node --test test/run-cli.test.mjs test/spec-graph.test.mjs test/config.test.mjs test/config-schema.test.mjs test/validate.test.mjs
+    - node --test test/run-cli.test.mjs test/run-state.test.mjs test/spec-graph.test.mjs test/config.test.mjs test/config-schema.test.mjs test/validate.test.mjs
   ```
 
 - [ ] **T4** Write `expect_red`, check layers and the concurrency model into the skills and templates (`content`) → R1.8, R3.9, R4.1, R4.2, R4.3, R4.4, R4.5
@@ -106,7 +117,12 @@ Starts after spec 0020 is merged (requirements §5).
 ## Manual/external verification
 
 - Red runs of T1 and T2: checked by the Lead by hand, as in spec 0020.
-  This spec's own tasks cannot use `expect_red` until it ships.
+  This spec's own tasks cannot use `expect_red` until it ships. Before T3
+  is dispatched, the Lead runs T1's tests on the tree after T1 and checks
+  that every failure is an assertion failure, not an import or syntax
+  error (SEC-0021-P6).
+- Accepted risk SEC-0021-P7: close checks run with the session's full
+  environment, as task verification does (requirements §5).
 - R3.5 and R3.6 end to end: in a scratch project with
   `run.closeChecks: ["unit"]`, the owner runs a one-task spec, breaks a
   test after the last accept, commits, and sees `aria run close` refuse

@@ -54,7 +54,9 @@ touches locking, queues, retries, payments or sync.
 - **R1.5** WHEN every `expect_red` command exits with a code other than 0, 126 and 127, the system SHALL count the red check as proven and SHALL NOT refuse the task for it.
 - **R1.6** IF an `expect_red` command of a task does not appear, exactly, in the `verification` of at least one task that depends on it directly or transitively, THEN `aria validate graph` SHALL report it as never proven green.
 - **R1.7** IF a task has an `expect_red` command that is also in its own `verification`, THEN `aria validate graph` SHALL report it.
-- **R1.9** IF a run carries a task with `expect_red` (specs 0009, 0014, 0018) and the source run's state of that task holds no red check proven on its source end tree, THEN the system SHALL NOT carry it, with the reason `red check not proven in the source run`.
+- **R1.9** IF a run carries a task with `expect_red` (specs 0009, 0014, 0018) and the source run's state of that task holds no red check proven (R1.11) on its source end tree, THEN the system SHALL NOT carry it, with the reason `red check not proven in the source run`.
+- **R1.10** The plan's task node and its `node_digest` SHALL carry `expect_red` and `repeat` when the task declares them, so that adding, removing or changing either after the owner's click voids the approval and stops a carry; a task without them SHALL keep the node and digest it had before this spec. `aria run accept` and the carry check SHALL read both from the approved plan, never from `tasks.md` (SEC-0021-P1).
+- **R1.11** The system SHALL count a red check as proven, at accept, in the completion check and in the carry check, only WHEN its records are exactly one per approved, expanded `expect_red` command and per repeat, each with a numeric exit code other than 0, 126 and 127, no signal, no error, and a tree equal to the task's `end_tree` (SEC-0021-P4).
 - **R1.8** The `test` skill and the `orchestrate` skill SHALL say that a Prove-It task declares its red check in `expect_red`, and that the handoff's `failed_before_implementation` record is optional for such a task.
 
 ### R2. As a Lead, I want a check that passes only sometimes to be refused, so that an agent never mistakes a flake for a fix
@@ -71,10 +73,14 @@ touches locking, queues, retries, payments or sync.
 - **R3.2** WHEN a `verification` or `expect_red` entry is `check:<layer>`, the system SHALL replace it with that layer's commands, in their order, wherever it reads the task's commands (`aria run plan`, `aria run start`, `aria run accept`).
 - **R3.3** IF a task cites `check:<layer>` for a layer that `checks` does not define, THEN `aria validate graph` SHALL report it.
 - **R3.4** `aria.config.json` SHALL accept `run.closeChecks`, an array of layer names; `aria validate config` SHALL report a name that `checks` does not define.
-- **R3.5** WHEN `aria run close` has found every task accepted and the accepted change committed, the system SHALL run each command of each `run.closeChecks` layer once on a snapshot of the current tree, and SHALL record each run as evidence of the run (not of a task).
+- **R3.5** WHEN `aria run close` has found every task accepted and the accepted change committed, the system SHALL run each command of each `run.closeChecks` layer once on the committed tree (`HEAD^{tree}`), never on the working tree, and SHALL record each run as evidence of the run (not of a task), with that tree (SEC-0021-P2).
 - **R3.6** IF a close check does not pass, THEN `aria run close` SHALL return `ok: false` with `reason: "close check failed"` and the failing commands, SHALL leave the run's state unchanged and SHALL NOT release its locks.
 - **R3.7** WHERE `run.closeChecks` is absent or empty, `aria run close` SHALL behave as before this spec.
 - **R3.8** `schema/aria.config.schema.json` SHALL describe `checks`, `run.closeChecks` and `run.verificationRepeats` with the same rules.
+- **R3.10** IF `checks` or `run.closeChecks` breaks R3.1 or R3.4, THEN loading the config SHALL fail, as for any other invalid config, so that no command reads a `closeChecks` layer that `checks` does not define (SEC-0021-P3).
+- **R3.11** IF a `run.closeChecks` layer resolves to no command at close, THEN `aria run close` SHALL refuse as R3.6 does, naming the layer.
+- **R3.12** `aria run close` SHALL read `aria.config.json` once: it SHALL compare the digest of those bytes with the approved plan's governance, take `checks` and `run.closeChecks` from the same bytes, and IF the digests differ, THEN refuse with `reason: "close check failed"` and the finding `aria.config.json differs from the approved plan`.
+- **R3.13** The system SHALL read or write an evidence record only under an id that matches one of the anchored forms `<task>-a<n>-c<n>`, `<task>-a<n>-c<n>-r<n>`, `<task>-a<n>-red<n>-r<n>` or `close-<layer>-c<n>`, with `<layer>` checked against R3.1's pattern again where the path is built; IF an id matches none, THEN the system SHALL NOT read or write it (SEC-0021-P5).
 - **R3.9** The `orchestrate` skill's spec-verify step SHALL say that the project's closing commands belong in `run.closeChecks`, and that `aria run close` runs them.
 
 ### R4. As an owner, I want a design that changes concurrent behaviour to state its invariants, so that orderings nobody tried are checked before the code
@@ -96,10 +102,12 @@ touches locking, queues, retries, payments or sync.
 - Repeats multiply the time of a task's verification. The cap of 5 and the
   default of 1 keep that the owner's choice.
 - `expect_red`, `repeat` and `check:` entries live in `tasks.md`, which the
-  plan approval covers; `checks` and `run` live in `aria.config.json`, in
+  plan approval covers once R1.10 puts them in the plan node and digest; `checks` and `run` live in `aria.config.json`, in
   the sensitive set (a change during a task refuses it).
 - Close checks run project code, as task verification already does, under
-  the same snapshot and timeout.
+  the same snapshot and timeout, with the session's full environment.
+  Accepted risk (SEC-0021-P7): a reduced environment for close checks is
+  left for a later spec.
 
 ## 6. Open questions
 
