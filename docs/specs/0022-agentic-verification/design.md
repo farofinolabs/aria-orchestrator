@@ -24,7 +24,9 @@ spec 0021, and only when both passed:
 base  = state(baseline).end_tree        # baseline completed, valid tree id (R1.19)
 cand  = verification.tree
 if base == cand                                     → "differential did not run: baseline tree equals candidate"
-script = first operand of command naming a repository file
+script = the single operand of `node <file>` (R1.3)
+if commandChainDigest(base snapshot) != commandChainDigest(cand snapshot)
+                                                    → "differential harness changed: command chain"
 for path in diff-tree(base, cand) under dirname(script)
                                                     → "differential harness changed: <path>" (R1.17)
 b = runVerification(root, { tree: base, command, keepStdout: true })
@@ -89,9 +91,13 @@ path it uses today.
 **Evidence ids (R1.10, SEC-0022-P4).** `EVIDENCE_ID_FORMS` gains exactly
 `^(?:T\d+|TN)-a\d+-diff-(?:baseline|candidate)$`, and nothing looser.
 
-**Printing results (R1.20).** Any place that prints a `differences`
-result goes through `lib/terminal-text.mjs`. Findings carry case ids
-only.
+**Results out of the controller (R1.20, R1.21).** The controller escapes
+each stored `differences` result with `lib/terminal-text.mjs` before it
+writes or returns it, because the printers (`bin/aria.mjs`, the status
+view) are outside this spec. The accept result never carries the
+differential runs' `output_tail`. `runVerification` returns `stdout`
+beside the record, not inside it, so the usual
+`{ output_tail, ...persisted }` write cannot store it.
 
 ### Registry: feature map and driving the app (R2)
 
@@ -214,6 +220,9 @@ bumps the patch version (`CLAUDE.md`).
   that adds a dispatch round trip per task. The dispatch prompt asks for
   it first. The final handoff carries it, and the Lead reads it before
   accepting.
+- **Accepted residual (SEC-0022-P17):** the code under test can detect
+  the harness and fake the baseline's results. The differential catches
+  mistakes, not a worker gaming it; `pr-review` is the control.
 - **Risk:** differential output is project text that enters the evidence.
   Mitigated by the 50-case and 200-character caps. Stdout is never stored.
 - **Risk:** `understood` becomes boilerplate. Mitigated by R5.5: the Lead
@@ -225,11 +234,11 @@ bumps the patch version (`CLAUDE.md`).
 | Requirement | Proof |
 |---|---|
 | R1.1–R1.4, R1.16, R1.18 | `test/spec-graph.test.mjs`: baseline not a dependency (also refused by `run create`), unparsable command, `check:` command, bad keys, empty reason, bad and duplicate cases, a harness inside the task's own paths; parser scoping: a top-level `allowed_paths`/`verification` after the block stays top-level, a key indented under `differential` never leaks out, the same task with and without `differential` has identical `allowed_paths`, `verification` and `depends_on`, the design's example parses exactly, unknown nested indentation is a problem |
-| R1.5–R1.10 | `test/run-cli.test.mjs`: a git fixture whose harness prints cases from a file the implementation task changes; same results (accepted), one unapproved difference (refused `differential`), an approved difference that happens (accepted), one that does not (refused), a malformed line and a non-zero exit (refused, did not run); evidence holds digests, counts and capped differences, never stdout; the candidate edits the harness (refused, R1.17); a baseline equal to the candidate tree or not completed (refused, R1.19); a `differential_evidence` id outside the two forms is never read (R1.10) |
+| R1.5–R1.10 | `test/run-cli.test.mjs`: a git fixture whose harness prints cases from a file the implementation task changes; same results (accepted), one unapproved difference (refused `differential`), an approved difference that happens (accepted), one that does not (refused), a malformed line and a non-zero exit (refused, did not run); evidence holds digests, counts and capped differences, never stdout; the candidate edits the harness (refused, R1.17); a baseline equal to the candidate tree or not completed (refused, R1.19); a `differential_evidence` id outside the two forms is never read (R1.10); `npm run`, `npx`, `node --test <dir>` and `node --import` commands are refused (R1.3); a changed command chain is refused (R1.17); the diff records hold no `stdout`, no `output_tail` and no result equal on both sides (R1.21) |
 | R1.11, R1.12 | `test/run-state.test.mjs` (digest with and without `differential`), `test/run-cli.test.mjs` (`plan --json` lists command, baseline and approved differences) |
-| R1.20 | `test/run-cli.test.mjs`: a result holding an ANSI escape is printed sanitized, and no finding contains a result |
+| R1.20 | `test/run-cli.test.mjs`: results holding ESC, U+009B and U+202E come back escaped in both text and `--json` accept output, no finding contains a result, and the accept result has no differential `output_tail` |
 | R1.13 | `test/run-cli.test.mjs`: carry with and without `differential_evidence` |
-| R2.1–R2.6, R1.14, R1.15, R3.6, R3.7, R4.4, R4.5, R5.4–R5.7 | `test/journeys-skill.test.mjs`, `test/test-skill.test.mjs`, `test/spec-skill.test.mjs`, `test/orchestrate-skill.test.mjs`, plus a new `test/pr-review-skill.test.mjs` and `test/agents.test.mjs` pinning headings and phrases, and `agents/test.md` frontmatter `tools` and `model` unchanged (R5.6) |
+| R2.1–R2.6, R1.14, R1.15, R3.6, R3.7, R4.4, R4.5, R5.4–R5.7 | `test/journeys-skill.test.mjs`, `test/test-skill.test.mjs`, `test/spec-skill.test.mjs`, `test/orchestrate-skill.test.mjs`, plus a new `test/pr-review-skill.test.mjs` and `test/agents.test.mjs` pinning headings and phrases, and the whole `agents/test.md` frontmatter unchanged (R5.6) |
 | R3.1 | `test/run-evidence.test.mjs` |
 | R3.2 | `test/config.test.mjs`, `test/config-schema.test.mjs` |
 | R3.3–R3.5 | `test/run-cli.test.mjs`: a budget of 1 s and a command that sleeps 1.5 s (listed, accepted), no budget (no field) |

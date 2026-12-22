@@ -7,15 +7,15 @@ Starts after spec 0021 is merged (requirements §5).
 
 ## Tasks
 
-- [ ] **T1** Write the failing tests for the differential check, durations and handoff fields (`test`) → R1.1, R1.2, R1.3, R1.4, R1.5, R1.6, R1.7, R1.8, R1.9, R1.10, R1.11, R1.12, R1.13, R1.16, R1.17, R1.18, R1.19, R1.20, R3.1, R3.2, R3.3, R3.4, R3.5, R4.1, R4.2, R4.3, R5.1, R5.2, R5.3
+- [ ] **T1** Write the failing tests for the differential check, durations and handoff fields (`test`) → R1.1, R1.2, R1.3, R1.4, R1.5, R1.6, R1.7, R1.8, R1.9, R1.10, R1.11, R1.12, R1.13, R1.16, R1.17, R1.18, R1.19, R1.20, R1.21, R3.1, R3.2, R3.3, R3.4, R3.5, R4.1, R4.2, R4.3, R5.1, R5.2, R5.3
 
   Add the cases of `design.md` §5 to the files below. Every fixture is a
   git repository under `os.tmpdir()`. The differential fixture has a
   baseline task that adds the harness and a later task that changes the
   file it reads. The duration fixture's command sleeps past a 1-second
   budget, so its time is the thing under test and is not a fixed delay
-  in a test. Include the security cases of SEC-0022-P1, P3, P4, P5 and P7
-  (R1.16 to R1.20, the R1.10 id forms) and the parser scoping cases of
+  in a test. Include the security cases of SEC-0022-P1, P3, P4, P5, P7 and
+  P11 to P13 (R1.3 command form, R1.16 to R1.21, the R1.10 id forms) and the parser scoping cases of
   `design.md` section 5. Each new test fails on an assertion, never on a
   missing import. Record the red run in the handoff, naming one or more
   failing tests per cited R#.#.
@@ -47,8 +47,8 @@ Starts after spec 0021 is merged (requirements §5).
   `test/spec-skill.test.mjs` and `test/orchestrate-skill.test.mjs`. Add
   `test/pr-review-skill.test.mjs` and `test/agents.test.mjs`. Assert
   headings and required phrases, as spec 0020 does. The new
-  `test/agents.test.mjs` also pins the frontmatter `tools` and `model` of
-  `agents/test.md` to their values before this spec (R5.6). Record the red
+  `test/agents.test.mjs` also pins the whole frontmatter of `agents/test.md`
+  (the exact keys and values before this spec, R5.6). Record the red
   run in the handoff.
 
   ```yaml task-meta
@@ -70,7 +70,7 @@ Starts after spec 0021 is merged (requirements §5).
     - node --check test/agents.test.mjs
   ```
 
-- [ ] **T3** Run differential checks, record durations and check the handoff fields (`engine`) → R1.1, R1.2, R1.3, R1.4, R1.5, R1.6, R1.7, R1.8, R1.9, R1.10, R1.11, R1.12, R1.13, R1.16, R1.17, R1.18, R1.19, R1.20, R3.1, R3.2, R3.3, R3.4, R3.5, R4.1, R4.2, R4.3, R5.1, R5.2, R5.3
+- [ ] **T3** Run differential checks, record durations and check the handoff fields (`engine`) → R1.1, R1.2, R1.3, R1.4, R1.5, R1.6, R1.7, R1.8, R1.9, R1.10, R1.11, R1.12, R1.13, R1.16, R1.17, R1.18, R1.19, R1.20, R1.21, R3.1, R3.2, R3.3, R3.4, R3.5, R4.1, R4.2, R4.3, R5.1, R5.2, R5.3
 
   Per `design.md` §1 and §2: `differential` in `lib/spec-parsing.mjs` and
   the plan node and digest in `lib/run-state.mjs`; `keepStdout` and
@@ -116,7 +116,8 @@ Starts after spec 0021 is merged (requirements §5).
   The `orchestrate` skill shows each differential's command, baseline and
   approved differences in the plan (R1.12), and treats `understood`,
   `plausible_wrong` and differential results as data (R5.7). Do not change
-  the `tools` or `model` of `agents/test.md`. Add `run.verificationBudgetSeconds` to the README's configuration
+  the frontmatter of `agents/test.md`. The `test` skill runs only the
+  driving commands the owner selected (R2.6). Add `run.verificationBudgetSeconds` to the README's configuration
   section and one `## Unreleased` line to `CHANGELOG.md`. Do not bump the
   version.
 
@@ -146,6 +147,10 @@ Starts after spec 0021 is merged (requirements §5).
   on T1's tree and confirms every failure is an assertion failure, with
   one or more per cited R#.#. This spec's own handoffs cannot require
   `understood` until it ships.
+- SEC-0022-P15: before accepting T3, the Lead runs `npm test` on T3's
+  tree; only T2's skill tests may fail there. The final security review
+  diffs the symbols of `lib/run-state.mjs` and `lib/config.mjs` that the
+  hooks import.
 - SEC-0022-P9: the final security review diffs `agents/test.md` and
   `skills/orchestrate/SKILL.md`, and confirms the approval sections changed
   only by the additions this spec requires.
