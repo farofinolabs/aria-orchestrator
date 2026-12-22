@@ -442,3 +442,329 @@ test("R3.3: a task that cites a layer checks does not define is reported, in ver
 	const defined = redGraph(t, [redTask({ id: "T1", verification: ["check:unit"] })], P21_CONFIG);
 	assert.equal(defined.code, 0, defined.text);
 });
+
+// --- Spec 0022: the differential block of task-meta (R1.1 to R1.4, R1.16, R1.18) ---
+
+const DIFF_CONFIG = { ...CONFIG, agents: { ...CONFIG.agents, backend: { ...CONFIG.agents.backend, allowedPaths: ["src/**", "package.json"] } } };
+const DIFF_COMMAND = "node src/diff/cases.mjs";
+const DIFF_APPROVED = [{ case: "price/0.005", reason: "R1.2: half-up rounding replaces banker's rounding" }];
+
+function diffBlock({ command = DIFF_COMMAND, baseline = "T1", approved = [] } = {}) {
+	return [
+		"  differential:",
+		...(command === null ? [] : [`    command: ${command}`]),
+		...(baseline === null ? [] : [`    baseline: ${baseline}`]),
+		...(approved.length > 0 ? ["    approved:", ...approved.flatMap((entry) => [`      - case: ${JSON.stringify(entry.case)}`, `        reason: ${JSON.stringify(entry.reason)}`])] : []),
+		"",
+	].join("\n");
+}
+
+// `before` and `after` are task-meta text placed at the top level around the block.
+function diffTask({ id, dependsOn = [], paths = ["src/lib/**"], requirement = "R1.1", block = "", blockFirst = false, verification = CHECK }) {
+	return [
+		`- [ ] **${id}** Task ${id} (\`backend\`) → ${requirement}`,
+		"",
+		"  ```yaml task-meta",
+		`  id: ${id}`,
+		`  depends_on: [${dependsOn.join(", ")}]`,
+		...(blockFirst ? [block.replace(/\n$/, "")] : []),
+		"  allowed_paths:",
+		...paths.map((path) => `    - ${path}`),
+		"  verification:",
+		...verification.map((command) => `    - ${command}`),
+		`${blockFirst ? "" : block}  \`\`\``,
+		"",
+	].join("\n");
+}
+
+// T1 is the baseline, T2 depends on it and declares the differential.
+const diffPlan = (options = {}) => {
+	const { block, paths, extra = [] } = options;
+	return redPlan(
+		diffTask({ id: "T1", paths: ["src/diff/**", "src/lib/**"] }),
+		diffTask({
+			id: "T2",
+			dependsOn: ["T1"],
+			paths: paths ?? ["src/lib/**"],
+			requirement: "R1.2",
+			block: block ?? diffBlock(options),
+			blockFirst: options.blockFirst,
+		}),
+		...extra,
+	);
+};
+
+function diffGraph(t, plan, config = DIFF_CONFIG) {
+	const root = workspace(t, { tasks: plan, config });
+	const { code, stdout, stderr } = ariaCli(["validate", "graph", "0001"], root);
+	return { root, code, text: stdout + stderr };
+}
+
+const t2Meta = (plan) => parseTaskBlocks(plan).tasks.find((task) => task.id === "T2").taskMeta;
+const reports = (text, id) => namesAll(text, id) && /differential/i.test(text);
+
+test("R1.1: the design's example parses exactly: the keys, the nested approved list and the quotes", () => {
+	const source = `${PLAN_HEADER}- [ ] **T3** Rounding (\`backend\`) → R2.3
+
+  \`\`\`yaml task-meta
+  id: T3
+  depends_on: [T2]
+  allowed_paths:
+    - lib/pricing.mjs
+  verification:
+    - node --test test/pricing.test.mjs
+  differential:
+    command: node test/diff/pricing-cases.mjs
+    baseline: T2
+    approved:
+      - case: "rounding/0.005"
+        reason: "R2.3: half-up rounding replaces banker's rounding"
+  \`\`\`
+`;
+	const meta = parseTaskBlocks(source).tasks[0].taskMeta;
+	assert.deepEqual(meta.differential, {
+		command: "node test/diff/pricing-cases.mjs",
+		baseline: "T2",
+		approved: [{ case: "rounding/0.005", reason: "R2.3: half-up rounding replaces banker's rounding" }],
+	});
+	assert.equal(meta.id, "T3");
+	assert.deepEqual(meta.depends_on, ["T2"]);
+	assert.deepEqual(meta.allowed_paths, ["lib/pricing.mjs"]);
+	assert.deepEqual(meta.verification, ["node --test test/pricing.test.mjs"]);
+	assert.deepEqual(Object.keys(meta).sort(), ["allowed_paths", "depends_on", "differential", "id", "verification"], "no key of the block leaked out");
+});
+
+test("R1.1: a differential with no approved list reads as an empty list in the graph's task", (t) => {
+	const root = workspace(t, { tasks: diffPlan(), config: DIFF_CONFIG });
+	const graph = buildExecutionGraph(join(root, "specs"), SPEC, loadConfig(root));
+	assert.deepEqual(graph.tasks.find((task) => task.id === "T2").differential, { command: DIFF_COMMAND, baseline: "T1", approved: [] });
+	assert.equal("differential" in graph.tasks.find((task) => task.id === "T1"), false);
+});
+
+const differentialOf = (root, id = "T2") => buildExecutionGraph(join(root, "specs"), SPEC, loadConfig(root)).tasks.find((task) => task.id === id).differential;
+
+test("R1.1: a valid differential, with and without approved entries, passes validate graph and reaches the graph's task", (t) => {
+	for (const approved of [[], DIFF_APPROVED]) {
+		const { root, code, text } = diffGraph(t, diffPlan({ approved }));
+		assert.equal(code, 0, text);
+		assert.deepEqual(differentialOf(root), { command: DIFF_COMMAND, baseline: "T1", approved });
+	}
+});
+
+// --- R1.16 (SEC-0022-P3): the block never changes what is parsed around it ---
+
+const TOP_KEYS = { allowed_paths: ["src/lib/**"], verification: ["node tools/check.mjs"], depends_on: ["T1"] };
+
+test("R1.16 (SEC-0022-P3): the top-level keys written after the block stay top-level", () => {
+	// The same task, with its keys moved below the block.
+	const source = `${PLAN_HEADER}- [ ] **T2** Task (\`backend\`) → R1.2
+
+  \`\`\`yaml task-meta
+  id: T2
+  depends_on: [T1]
+${diffBlock({ approved: DIFF_APPROVED })}  allowed_paths:
+    - src/lib/**
+  verification:
+    - node tools/check.mjs
+  \`\`\`
+`;
+	const meta = parseTaskBlocks(source).tasks[0].taskMeta;
+	for (const [key, value] of Object.entries(TOP_KEYS)) assert.deepEqual(meta[key], value, key);
+	assert.deepEqual(meta.differential?.approved, DIFF_APPROVED, "the approved list is the block's, not the keys after it");
+	assert.deepEqual(Object.keys(meta).sort(), ["allowed_paths", "depends_on", "differential", "id", "verification"]);
+});
+
+test("R1.16 (SEC-0022-P3): the keys of the block never leak to the top level, and the keys before the block stay top-level", () => {
+	const meta = t2Meta(diffPlan({ approved: DIFF_APPROVED }));
+	for (const key of ["command", "baseline", "approved", "case", "reason"]) assert.equal(key in meta, false, `${key} leaked`);
+	for (const [key, value] of Object.entries(TOP_KEYS)) assert.deepEqual(meta[key], value, key);
+	assert.equal(meta.differential?.command, DIFF_COMMAND);
+});
+
+test("R1.16 (SEC-0022-P3): the same task with and without differential has the same allowed_paths, verification and depends_on", () => {
+	const withBlock = t2Meta(diffPlan({ approved: DIFF_APPROVED }));
+	const without = t2Meta(diffPlan({ block: "" }));
+	assert.equal("differential" in without, false);
+	for (const key of ["allowed_paths", "verification", "depends_on", "id"]) assert.deepEqual(withBlock[key], without[key], key);
+	assert.deepEqual(Object.keys(withBlock).sort(), [...Object.keys(without), "differential"].sort());
+});
+
+test("R1.16 (SEC-0022-P3): a key inside the block that widens the task's paths never does", (t) => {
+	const plan = diffPlan({ block: `${diffBlock()}    allowed_paths:\n      - src/**\n` });
+	const meta = t2Meta(plan);
+	assert.deepEqual(meta.allowed_paths, ["src/lib/**"], "the task's own paths");
+	const { code, text } = diffGraph(t, plan);
+	assert.equal(code, 1, text);
+	assert.ok(reports(text, "T2"), text);
+});
+
+const BAD_INDENTS = {
+	"a key at three spaces inside the block": `${diffBlock()}   baseline: T1\n`,
+	"a key deeper than the block's keys": `${diffBlock()}      baseline: T1\n`,
+	"a tab inside the block": `${diffBlock()}\tbaseline: T1\n`,
+	"an approved item at a depth the format does not define": `${diffBlock()}    approved:\n   - case: "a/b"\n     reason: "R1.2: x"\n`,
+	"an approved item with a reason at another depth": `${diffBlock()}    approved:\n      - case: "a/b"\n          reason: "R1.2: x"\n`,
+	"a bare item with no key": `${diffBlock()}    approved:\n      - a/b\n`,
+};
+
+for (const [label, block] of Object.entries(BAD_INDENTS)) {
+	test(`R1.16 (SEC-0022-P3): ${label} is reported, never guessed`, (t) => {
+		const { code, text } = diffGraph(t, diffPlan({ block }));
+		assert.equal(code, 1, text);
+		assert.ok(reports(text, "T2"), text);
+	});
+}
+
+test("R1.16: with the block written before allowed_paths and verification, those keys close it and keep their own values", (t) => {
+	const plan = diffPlan({ approved: DIFF_APPROVED, blockFirst: true });
+	const meta = t2Meta(plan);
+	for (const [key, value] of Object.entries(TOP_KEYS)) assert.deepEqual(meta[key], value, key);
+	assert.deepEqual(meta.differential?.approved, DIFF_APPROVED);
+	const { root, code, text } = diffGraph(t, plan);
+	assert.equal(code, 0, text);
+	assert.deepEqual(differentialOf(root), { command: DIFF_COMMAND, baseline: "T1", approved: DIFF_APPROVED });
+});
+
+// --- R1.2: the baseline ---
+
+test("R1.2 (SEC-0022-P5): a baseline that is not a task, that the task does not depend on, or that is the task itself is reported", (t) => {
+	const lone = diffTask({ id: "T3", requirement: "R1.3" });
+	for (const [label, options] of Object.entries({
+		"a task that does not exist": { baseline: "T9" },
+		"a task that exists but is no dependency": { baseline: "T3", extra: [lone] },
+		"the task itself": { baseline: "T2" },
+		"no baseline": { baseline: null },
+	})) {
+		const { code, text } = diffGraph(t, diffPlan(options));
+		assert.equal(code, 1, `${label}: ${text}`);
+		assert.ok(reports(text, "T2"), `${label}: ${text}`);
+	}
+});
+
+test("R1.2: a baseline that is a direct or a transitive dependency is accepted", (t) => {
+	const transitive = redPlan(
+		diffTask({ id: "T1", paths: ["src/diff/**", "src/lib/**"] }),
+		diffTask({ id: "T2", dependsOn: ["T1"], requirement: "R1.2", paths: ["src/other/**"] }),
+		diffTask({ id: "T3", dependsOn: ["T2"], requirement: "R1.3", block: diffBlock({ baseline: "T1" }) }),
+	);
+	const { root, code, text } = diffGraph(t, transitive);
+	assert.equal(code, 0, text);
+	assert.equal(differentialOf(root, "T3")?.baseline, "T1");
+});
+
+// --- R1.3 (SEC-0022-P11, P22): the command ---
+
+const BAD_COMMANDS = {
+	"npm run": "npm run diff",
+	"npm test": "npm test",
+	npx: "npx tsx src/diff/cases.mjs",
+	"node --test on a directory": "node --test src/diff",
+	"node --test on the script": "node --test src/diff/cases.mjs",
+	"node --import": "node --import ./x.mjs src/diff/cases.mjs",
+	"node --require": "node --require ./x.cjs src/diff/cases.mjs",
+	"node -r": "node -r ./x.cjs src/diff/cases.mjs",
+	"node --loader": "node --loader x src/diff/cases.mjs",
+	"node --experimental-loader": "node --experimental-loader x src/diff/cases.mjs",
+	"a flag after the operand": "node src/diff/cases.mjs --flag",
+	"a second operand": "node src/diff/cases.mjs extra",
+	"no operand": "node",
+	"a flag only": "node --version",
+	"a .txt file": "node src/diff/cases.txt",
+	"a .cjs file": "node src/diff/cases.cjs",
+	"a .ts file": "node src/diff/cases.ts",
+	"a file with no extension": "node src/diff/cases",
+	"a parent directory": "node ../x.mjs",
+	"a parent segment inside": "node src/../x.mjs",
+	"an absolute path": "node /tmp/x.mjs",
+	"a leading ./": "node ./src/diff/cases.mjs",
+	"a . segment": "node src/./diff/cases.mjs",
+	"an empty segment": "node src//diff/cases.mjs",
+	"a directory": "node src/diff/",
+	"a segment that starts with a dash": "node src/-x/cases.mjs",
+	"a file that starts with a dash": "node src/diff/-x.mjs",
+	"a segment that starts with a colon": "node src/:x/cases.mjs",
+	"a file that starts with a colon": "node :x.mjs",
+	"git pathspec magic": "node src/:(glob)/x.mjs",
+	"a wildcard": "node src/*/cases.mjs",
+	"a shell word": "node src/diff/cases.mjs; rm x",
+	"a redirection": "node src/diff/cases.mjs > out",
+	"another executable": "sh src/diff/cases.mjs",
+	"a check layer": "check:unit",
+	"an empty command": "",
+};
+
+for (const [label, command] of Object.entries(BAD_COMMANDS)) {
+	test(`R1.3 (SEC-0022-P11, P22): a differential command that is ${label} is reported`, (t) => {
+		const { code, text } = diffGraph(t, diffPlan({ command }));
+		assert.equal(code, 1, `${JSON.stringify(command)}: ${text}`);
+		assert.ok(reports(text, "T2"), `${JSON.stringify(command)}: ${text}`);
+	});
+}
+
+test("R1.3: node <file> with a .mjs or a .js file under a normalized path is accepted", (t) => {
+	for (const command of [DIFF_COMMAND, "node src/diff/cases.js", "node src/diff/a/b.c-d_e.mjs", "node test/diff/pricing-cases.mjs"]) {
+		const { root, code, text } = diffGraph(t, diffPlan({ command }));
+		assert.equal(code, 0, `${command}: ${text}`);
+		assert.equal(differentialOf(root)?.command, command);
+	}
+	const missing = diffGraph(t, diffPlan({ command: null }));
+	assert.equal(missing.code, 1, "no command at all is reported");
+	assert.ok(reports(missing.text, "T2"), missing.text);
+});
+
+// --- R1.4: the keys and the approved entries ---
+
+const BAD_APPROVED = {
+	"an empty case": [{ case: "", reason: "R1.2: x" }],
+	"an empty reason": [{ case: "a/b", reason: "" }],
+	"a case with a space": [{ case: "a b", reason: "R1.2: x" }],
+	"a case with a wildcard": [{ case: "a/*", reason: "R1.2: x" }],
+	"a case with a tab": [{ case: "a\tb", reason: "R1.2: x" }],
+	"a case with a backslash": [{ case: "a\\b", reason: "R1.2: x" }],
+	"a case longer than 200 characters": [{ case: "a".repeat(201), reason: "R1.2: x" }],
+	"the same case twice": [{ case: "a/b", reason: "R1.2: x" }, { case: "a/b", reason: "R1.2: y" }],
+};
+
+for (const [label, approved] of Object.entries(BAD_APPROVED)) {
+	test(`R1.4: an approved entry with ${label} is reported`, (t) => {
+		const { code, text } = diffGraph(t, diffPlan({ approved }));
+		assert.equal(code, 1, text);
+		assert.ok(reports(text, "T2"), text);
+	});
+}
+
+test("R1.4: an approved case of 200 characters from the allowed set is accepted, and an approved entry without a reason key is reported", (t) => {
+	const ok = diffGraph(t, diffPlan({ approved: [{ case: `${"a".repeat(193)}._:/-Z9`, reason: "R1.2: x" }] }));
+	assert.equal(ok.code, 0, ok.text);
+	assert.equal(differentialOf(ok.root)?.approved?.[0]?.case?.length, 200);
+	const noReason = diffBlock().concat('    approved:\n      - case: "a/b"\n');
+	const missing = diffGraph(t, diffPlan({ block: noReason }));
+	assert.equal(missing.code, 1, missing.text);
+	assert.ok(reports(missing.text, "T2"), missing.text);
+});
+
+test("R1.4: a key of the differential other than command, baseline and approved is reported", (t) => {
+	for (const key of ["mode", "timeout", "Command", "cases"]) {
+		const { code, text } = diffGraph(t, diffPlan({ block: `${diffBlock()}    ${key}: x\n` }));
+		assert.equal(code, 1, `${key}: ${text}`);
+		assert.ok(reports(text, "T2"), `${key}: ${text}`);
+	}
+});
+
+// --- R1.18: the task cannot own the harness ---
+
+test("R1.18 (SEC-0022-P1): a task whose allowed_paths cover the harness script or any path of its directory is reported", (t) => {
+	for (const paths of [["src/diff/**"], ["src/diff/cases.mjs"], ["src/diff/sub/**"], ["src/**"], ["src/diff/*.mjs"]]) {
+		const { code, text } = diffGraph(t, diffPlan({ paths }));
+		assert.equal(code, 1, `${paths}: ${text}`);
+		assert.ok(reports(text, "T2"), `${paths}: ${text}`);
+	}
+});
+
+test("R1.18: a task whose allowed_paths stay clear of the harness directory is accepted, also next to it", (t) => {
+	for (const paths of [["src/lib/**"], ["src/difference/**"], ["src/other/diff/**"]]) {
+		const { root, code, text } = diffGraph(t, diffPlan({ paths }));
+		assert.equal(code, 0, `${paths}: ${text}`);
+		assert.equal(differentialOf(root)?.command, DIFF_COMMAND, `${paths}: the differential reaches the task`);
+	}
+});

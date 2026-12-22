@@ -491,3 +491,124 @@ test("R4.6: a Concurrency model section that cites an R#.# is not reported, and 
 	assert.deepEqual(portuguese.findings, []);
 	assert.deepEqual(spec(root, { "design.md": `# Design\n\n${header()}\n## 1. Approach\n\nPlain.\n` }).findings, []);
 });
+
+// --- Spec 0022: understood and plausible_wrong in the handoff (R4.1 to R4.3, R5.1, R5.2) ---
+
+const UNDERSTOOD = { "R1.1": "The library module exists and its check passes." };
+const PLAUSIBLE = [{ requirement: "R1.1", implementation: "A constant that satisfies the check", caught_by: "test/x.test.mjs: 'returns 2' expects 2" }];
+const mentionsField = (findings, field) => findings.some((finding) => finding.includes(field));
+const noControl = /[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/;
+
+test("R5.1, R4.1: a handoff with a well-formed understood and plausible_wrong has no shape finding, and every other shape is reported by field", () => {
+	assert.deepEqual(handoffShapeFindings({ ...HANDOFF, understood: UNDERSTOOD, plausible_wrong: PLAUSIBLE }), []);
+	for (const understood of [[], "R1.1 will be true", null, 5, { "R1.1": "" }, { "R1.1": 5 }, { "R1.1": ["x"] }, { "R1.1": null }]) {
+		assert.ok(mentionsField(handoffShapeFindings({ ...HANDOFF, understood }), "understood"), `understood ${JSON.stringify(understood)}`);
+	}
+});
+
+test("R4.2: a plausible_wrong that is not a list of objects with three non-empty strings is reported by `aria validate handoff`", () => {
+	const entry = PLAUSIBLE[0];
+	const bad = {
+		"a string": "x",
+		"an object": entry,
+		"a number": 5,
+		null: null,
+		"a list of strings": ["x"],
+		"a list with null": [null],
+		"a list holding a list": [[entry]],
+		"an entry without requirement": [{ implementation: entry.implementation, caught_by: entry.caught_by }],
+		"an entry without implementation": [{ requirement: "R1.1", caught_by: entry.caught_by }],
+		"an entry without caught_by": [{ requirement: "R1.1", implementation: entry.implementation }],
+		"an empty requirement": [{ ...entry, requirement: "" }],
+		"an empty implementation": [{ ...entry, implementation: "" }],
+		"an empty caught_by": [{ ...entry, caught_by: "" }],
+		"a requirement that is a number": [{ ...entry, requirement: 11 }],
+		"an implementation that is a list": [{ ...entry, implementation: ["x"] }],
+		"a caught_by that is an object": [{ ...entry, caught_by: {} }],
+	};
+	assert.deepEqual(handoffShapeFindings({ ...HANDOFF, plausible_wrong: PLAUSIBLE }), [], "control");
+	for (const [label, plausible_wrong] of Object.entries(bad)) {
+		assert.ok(mentionsField(handoffShapeFindings({ ...HANDOFF, plausible_wrong }), "plausible_wrong"), label);
+	}
+});
+
+test("R4.1: plausible_wrong is optional, and an empty list is a list", () => {
+	assert.deepEqual(handoffShapeFindings({ ...HANDOFF, understood: UNDERSTOOD, plausible_wrong: [] }), []);
+	assert.ok(mentionsField(handoffShapeFindings({ ...HANDOFF, plausible_wrong: "x" }), "plausible_wrong"), "the field is read when present");
+});
+
+test("R5.2: a completed write handoff with no understood entry for a cited requirement is reported, naming the requirement", (t) => {
+	const root = workspace(t);
+	const graph = buildExecutionGraph(join(root, "specs"), SPEC, loadConfig(root));
+	const findings = handoffOwnershipFindings(HANDOFF, graph);
+	assert.ok(findings.some((finding) => finding.includes("understood") && finding.includes("R1.1")), findings.join(" | "));
+	assert.deepEqual(handoffOwnershipFindings({ ...HANDOFF, understood: UNDERSTOOD }, graph), [], "control: one entry for the cited requirement");
+	assert.ok(handoffOwnershipFindings({ ...HANDOFF, understood: {} }, graph).some((finding) => finding.includes("R1.1")), "an empty object covers nothing");
+});
+
+test("R5.2 (SEC-0022-P19): an entry for a requirement the task does not cite, or one that is not a non-empty string, is reported without the worker's key or value", (t) => {
+	const root = workspace(t);
+	const graph = buildExecutionGraph(join(root, "specs"), SPEC, loadConfig(root));
+	const key = "R9.9\n\u001b[31mFORGED\u009b\u202e";
+	const cases = {
+		"an uncited requirement": { ...UNDERSTOOD, "R1.2": "x" },
+		"a hostile key": { ...UNDERSTOOD, [key]: "x" },
+		"an empty sentence": { "R1.1": "" },
+		"a number": { "R1.1": 5 },
+		"an object with a value": { "R1.1": { LEAKVALUE: "LEAKVALUE" } },
+	};
+	for (const [label, understood] of Object.entries(cases)) {
+		const findings = handoffOwnershipFindings({ ...HANDOFF, understood }, graph);
+		assert.ok(findings.length > 0, `${label}: nothing reported`);
+		for (const finding of findings) {
+			assert.equal(noControl.test(finding), false, `${label}: ${JSON.stringify(finding)}`);
+			assert.equal(/FORGED|LEAKVALUE|R9\.9|R1\.2/.test(finding), false, `${label}: ${JSON.stringify(finding)}`);
+		}
+	}
+});
+
+test("R5.2: a handoff that is not completed needs no understood", (t) => {
+	const root = workspace(t);
+	const graph = buildExecutionGraph(join(root, "specs"), SPEC, loadConfig(root));
+	assert.ok(handoffOwnershipFindings(HANDOFF, graph).some((finding) => finding.includes("understood")), "control: completed is asked for it");
+	for (const status of ["blocked", "failed"]) {
+		assert.equal(mentionsField(handoffOwnershipFindings({ ...HANDOFF, status, understood: undefined }, graph), "understood"), false, status);
+	}
+});
+
+test("R5.2: a read-only task needs no understood", (t) => {
+	const root = workspace(t);
+	writeFile(root, `specs/${SPEC}/tasks.md`, `# Tasks\n\n${header()}\n${meta("T1", "backend", `depends_on: []\nallowed_paths:\n  - src/lib/**\n${CHECK_LINE}`)}\n${meta("T2", "security", `depends_on: [T1]\nallowed_paths: []\n${CHECK_LINE}`)}`);
+	const graph = buildExecutionGraph(join(root, "specs"), SPEC, loadConfig(root));
+	const audit = { ...HANDOFF, agent: "security", task: "T2", changed_files: [] };
+	assert.equal(mentionsField(handoffOwnershipFindings(audit, graph), "understood"), false, "the audit task");
+	assert.ok(mentionsField(handoffOwnershipFindings(HANDOFF, graph), "understood"), "control: the write task is asked for it");
+});
+
+function redTasks(t) {
+	const root = workspace(t);
+	writeFile(
+		root,
+		`specs/${SPEC}/tasks.md`,
+		`# Tasks\n\n${header()}\n${meta("T1", "backend", `depends_on: []\nallowed_paths:\n  - src/lib/**\nexpect_red:\n  - node tools/exit.mjs 1\n${CHECK_LINE}`)}\n${meta("T2", "backend", `depends_on: [T1]\nallowed_paths:\n  - src/lib/**\nverification:\n  - node tools/check.mjs\n  - node tools/exit.mjs 1`)}`,
+	);
+	return buildExecutionGraph(join(root, "specs"), SPEC, loadConfig(root));
+}
+
+test("R4.3: a completed handoff of a task with expect_red and no plausible_wrong entry for a cited requirement is reported, naming the requirement", (t) => {
+	const graph = redTasks(t);
+	const full = { ...HANDOFF, understood: UNDERSTOOD };
+	const missing = handoffOwnershipFindings(full, graph);
+	assert.ok(missing.some((finding) => /plausible/.test(finding) && finding.includes("R1.1")), missing.join(" | "));
+	const other = handoffOwnershipFindings({ ...full, plausible_wrong: [{ ...PLAUSIBLE[0], requirement: "R1.2" }] }, graph);
+	assert.ok(other.some((finding) => /plausible/.test(finding) && finding.includes("R1.1")), "an entry for another requirement does not cover it");
+	assert.deepEqual(handoffOwnershipFindings({ ...full, plausible_wrong: PLAUSIBLE }, graph), [], "control: covered");
+});
+
+test("R4.3: a task without expect_red is not asked for plausible_wrong", (t) => {
+	const root = workspace(t);
+	const graph = buildExecutionGraph(join(root, "specs"), SPEC, loadConfig(root));
+	assert.ok(mentionsField(handoffOwnershipFindings(HANDOFF, graph), "understood"), "control: understood is asked for");
+	assert.equal(handoffOwnershipFindings(HANDOFF, graph).some((finding) => /plausible/.test(finding)), false);
+	assert.deepEqual(handoffOwnershipFindings({ ...HANDOFF, understood: UNDERSTOOD }, graph), []);
+});

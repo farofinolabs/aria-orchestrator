@@ -409,3 +409,39 @@ test("R3.2 (0011): every git diff of run-evidence.mjs that takes a tree puts --e
 		assert.ok(marker < argv.search(trees), `--end-of-options must precede the trees in ${argv}`);
 	}
 });
+
+// --- Spec 0022 (R3.1): every record carries the wall-clock time of its command ---
+
+const isWholeMilliseconds = (value) => Number.isInteger(value) && value >= 0;
+
+test("R3.1: a passing record carries duration_ms, a whole number of milliseconds", (t) => {
+	const root = workspace(t);
+	const evidence = runVerification(root, { tree: snapshotTree(root), command: "node tools/check.mjs" });
+	assert.equal(evidence.exit_code, 0, evidence.output_tail);
+	assert.ok(isWholeMilliseconds(evidence.duration_ms), `duration_ms ${evidence.duration_ms}`);
+});
+
+test("R3.1: a failing record carries duration_ms too", (t) => {
+	const root = workspace(t);
+	writeFile(root, "src/lib/flag.txt", "FAIL\n");
+	const evidence = runVerification(root, { tree: snapshotTree(root), command: "node tools/check.mjs" });
+	assert.equal(evidence.exit_code, 1);
+	assert.ok(isWholeMilliseconds(evidence.duration_ms), `duration_ms ${evidence.duration_ms}`);
+});
+
+test("R3.1: duration_ms is the time of the command: a command that sleeps just past a second takes at least a second", (t) => {
+	const root = workspace(t);
+	writeFile(root, "tools/sleep.mjs", "setTimeout(() => {}, 1100);\n");
+	const evidence = runVerification(root, { tree: snapshotTree(root), command: "node tools/sleep.mjs" });
+	assert.equal(evidence.exit_code, 0, evidence.output_tail);
+	assert.ok(isWholeMilliseconds(evidence.duration_ms), `duration_ms ${evidence.duration_ms}`);
+	assert.ok(evidence.duration_ms >= 1000 && evidence.duration_ms < 60000, `duration_ms ${evidence.duration_ms}`);
+});
+
+test("R3.1: a snapshot that cannot be made records duration_ms 0, and still no evidence", (t) => {
+	const root = workspace(t);
+	const evidence = runVerification(root, { tree: "0".repeat(40), command: "node tools/check.mjs" });
+	assert.equal(evidence.error, "snapshot_unavailable");
+	assert.equal(evidence.duration_ms, 0);
+	assert.equal(evidencePassed(evidence), false);
+});

@@ -2885,3 +2885,757 @@ test("R3.10 (SEC-0021-P3): a run.closeChecks layer that checks does not define i
 	assert.match(output(created), /closeChecks[\s\S]*ghost|ghost[\s\S]*closeChecks/);
 	assert.equal(runCount(root), 0);
 });
+
+// --- Spec 0022: the differential check, the duration budget and the handoff fields -----------
+//
+// Every fixture is a git repository under os.tmpdir(). The baseline task (T1)
+// adds the harness `src/diff/cases.mjs`, which prints the file
+// `src/lib/data.txt` as its cases; the task that changes behaviour (T2, or T3
+// when a middle task T2 sits between them) edits that data file and owns no
+// path under `src/diff/`. The markers live in a scratch directory outside the
+// repository, because accept runs the commands on a snapshot of the tree.
+
+const P22_CONFIG = {
+	...CONFIG,
+	agents: {
+		...CONFIG.agents,
+		backend: { ...CONFIG.agents.backend, allowedPaths: ["src/lib/**", "src/diff/**", "src/server/**", "src/db/**", "package.json"] },
+	},
+};
+const P22_COMMAND = "node src/diff/cases.mjs";
+const P22_BASE = "same/a\tone\nsame/b\ttwo\nprice/0.005\t0.00\n";
+const P22_CHANGED = "same/a\tone\nsame/b\ttwo\nprice/0.005\t0.01\n";
+const P22_APPROVED = [{ case: "price/0.005", reason: "R1.2: half-up rounding replaces banker's rounding" }];
+const P22_DATA = "src/lib/data.txt";
+
+function p22Harness({ marker, signal = false } = {}) {
+	return [
+		'import { appendFileSync, existsSync, readFileSync } from "node:fs";',
+		marker ? `appendFileSync(${JSON.stringify(marker)}, "ran\\n");` : "",
+		signal ? 'process.kill(process.pid, "SIGKILL");' : "",
+		'if (existsSync("src/lib/exit.txt")) process.exit(Number(readFileSync("src/lib/exit.txt", "utf8")));',
+		`process.stdout.write(readFileSync("${P22_DATA}"));`,
+		"",
+	].join("\n");
+}
+
+function p22Block({ command = P22_COMMAND, baseline = "T1", approved = [] } = {}) {
+	const lines = ["  differential:", `    command: ${command}`, `    baseline: ${baseline}`];
+	if (approved.length > 0) {
+		lines.push("    approved:");
+		for (const entry of approved) lines.push(`      - case: ${JSON.stringify(entry.case)}`, `        reason: ${JSON.stringify(entry.reason)}`);
+	}
+	return `${lines.join("\n")}\n`;
+}
+
+function p22Task({ id, dependsOn = [], paths, requirement, block = "", verification = P21_CHECK }) {
+	return [
+		`- [ ] **${id}** Task ${id} (\`backend\`) \u2192 ${requirement}`,
+		"",
+		`  Body of task ${id}.`,
+		"",
+		"  ```yaml task-meta",
+		`  id: ${id}`,
+		`  depends_on: [${dependsOn.join(", ")}]`,
+		"  allowed_paths:",
+		...paths.map((path) => `    - ${path}`),
+		"  verification:",
+		...verification.map((command) => `    - ${command}`),
+		`${block}  \`\`\``,
+		"",
+	].join("\n");
+}
+
+// T1 is the baseline; with `mid`, T2 sits between T1 and the candidate T3 and owns the harness directory.
+function p22Plan({ mid = false, baseline = "T1", candidatePaths = ["src/lib/**"], block, ...options } = {}) {
+	const candidate = mid ? "T3" : "T2";
+	return [
+		p22Task({ id: "T1", paths: ["src/diff/**", "src/lib/**"], requirement: "R1.1" }),
+		...(mid ? [p22Task({ id: "T2", dependsOn: ["T1"], paths: ["src/diff/**", "src/lib/**", "package.json"], requirement: "R1.2" })] : []),
+		p22Task({
+			id: candidate,
+			dependsOn: [mid ? "T2" : "T1"],
+			paths: candidatePaths,
+			requirement: mid ? "R1.3" : "R1.2",
+			block: block ?? p22Block({ baseline, ...options }),
+		}),
+	];
+}
+
+const p22Handoff = (id, changed, requirement, extra = {}) => ({
+	task: id,
+	agent: "backend",
+	status: "completed",
+	changed_files: changed,
+	requirements: { [requirement]: "ok" },
+	evidence: { [requirement]: "node tools/check.mjs" },
+	...extra,
+});
+
+function p22Write(root, files) {
+	for (const [path, body] of Object.entries(files)) {
+		if (body === null) rmSync(join(root, path));
+		else writeFile(root, path, body);
+	}
+}
+
+function p22Finish(root, runId, id, files, requirement) {
+	const started = run(root, ["start", runId, id]);
+	assert.equal(started.code, 0, output(started));
+	p22Write(root, files);
+	const accepted = run(root, ["accept", runId, id, handoff(root, `${id}.json`, p22Handoff(id, Object.keys(files), requirement))]);
+	assert.equal(accepted.code, 0, output(accepted));
+	commitAll(root, `accepted ${id}`);
+}
+
+function p22Workspace(t, { plan = {}, config = P22_CONFIG } = {}) {
+	const root = workspace(t, { tasks: P21_HEAD + p22Plan(plan).join("\n"), config });
+	for (const [path, body] of Object.entries(P21_TOOLS)) writeFile(root, path, body);
+	commitAll(root, "spec 0022 tools");
+	return root;
+}
+
+// T1 (and the middle task) accepted and committed; the candidate started and not yet changed.
+async function p22Setup(t, { plan = {}, harness = p22Harness(), base = P22_BASE, baseFiles = {}, midFiles = {} } = {}) {
+	const root = p22Workspace(t, { plan });
+	const runId = await approvedRun(root);
+	const cand = plan.mid ? "T3" : "T2";
+	p22Finish(root, runId, "T1", { "src/diff/cases.mjs": harness, [P22_DATA]: base, ...baseFiles }, "R1.1");
+	if (plan.mid) p22Finish(root, runId, "T2", midFiles, "R1.2");
+	const started = run(root, ["start", runId, cand]);
+	assert.equal(started.code, 0, output(started));
+	return { root, runId, cand, requirement: plan.mid ? "R1.3" : "R1.2" };
+}
+
+function p22Accept(setup, { files = { [P22_DATA]: P22_CHANGED }, extra = {}, text = false } = {}) {
+	const { root, runId, cand, requirement } = setup;
+	p22Write(root, files);
+	const file = handoff(root, `${cand}.json`, p22Handoff(cand, Object.keys(files), requirement, extra));
+	return text ? aria(["run", "accept", runId, cand, file], { cwd: root }) : run(root, ["accept", runId, cand, file]);
+}
+
+const p22Id = (setup, kind) => `${setup.cand}-a1-diff-${kind}`;
+const p22Record = (setup, kind) => p21Evidence(setup.root, setup.runId, p22Id(setup, kind));
+const p22Records = (setup) => ({ baseline: p22Record(setup, "baseline"), candidate: p22Record(setup, "candidate") });
+// The record's file text, read only after asserting it exists, so a missing record is an assertion failure.
+function p22RawRecord(setup, kind) {
+	p22Record(setup, kind);
+	return readFileSync(p21EvidenceFile(setup.root, setup.runId, p22Id(setup, kind)), "utf8");
+}
+const p22CaseCount = (record) => record.cases ?? record.case_count;
+const p22Digest = (text) => createHash("sha256").update(text).digest("hex");
+const p22DiffFiles = (setup) => readdirSync(join(runDir(setup.root, setup.runId), "evidence")).filter((name) => name.includes("-diff-"));
+// A control sequence, a C1 control or a bidi override that reached a printer.
+const P22_RAW_CONTROL = /[\u001b\u007f-\u009f\u202a-\u202e\u2066-\u2069]/;
+
+// --- R1.5, R1.6, R1.10: the two runs and their records ---
+
+test("R1.5, R1.6, R1.10: equal results on both trees are accepted, and each run is recorded with its digest and case count", async (t) => {
+	const data = "same/a\tone\n\nsame/b\ttwo\n";
+	const setup = await p22Setup(t, { base: data });
+	const accepted = p22Accept(setup, { files: { "src/lib/other.txt": "x\n" } });
+	assert.equal(accepted.code, 0, output(accepted));
+	assert.deepEqual(accepted.json().findings, []);
+	const state = readJson(p21StateFile(setup.root, setup.runId, setup.cand));
+	assert.deepEqual(state.differential_evidence, [p22Id(setup, "baseline"), p22Id(setup, "candidate")]);
+	assert.equal(state.evidence.some((id) => id.includes("diff")), false, "a differential record is not verification evidence");
+	const { baseline, candidate } = p22Records(setup);
+	assert.equal(baseline.expected, "baseline");
+	assert.equal(candidate.expected, "candidate");
+	assert.equal(baseline.tree, readJson(p21StateFile(setup.root, setup.runId, "T1")).end_tree, "the baseline ran on the baseline task's end_tree");
+	assert.equal(candidate.tree, state.end_tree, "the candidate ran on the verification tree");
+	assert.equal(baseline.stdout_digest, p22Digest(data));
+	assert.equal(candidate.stdout_digest, p22Digest(data));
+	assert.equal(p22CaseCount(baseline), 2, "a blank line is not a case");
+	assert.equal(p22CaseCount(candidate), 2);
+	assert.equal(baseline.exit_code, 0);
+	assert.equal(candidate.exit_code, 0);
+});
+
+test("R1.5: the differential command runs once on each tree, after a passing verification", async (t) => {
+	const marker = join(p21Scratch(t), "ran");
+	const setup = await p22Setup(t, { harness: p22Harness({ marker }) });
+	assert.equal(existsSync(marker), false, "the baseline task's own accept does not run the differential");
+	const accepted = p22Accept(setup, { files: { "src/lib/other.txt": "x\n" } });
+	assert.equal(accepted.code, 0, output(accepted));
+	assert.equal(existsSync(marker), true, "the differential command ran");
+	assert.equal(readFileSync(marker, "utf8"), "ran\nran\n");
+	assert.equal(p22DiffFiles(setup).length, 2);
+});
+
+test("R1.5: a failing verification refuses the task before the differential command runs", async (t) => {
+	const marker = join(p21Scratch(t), "ran");
+	const setup = await p22Setup(t, { harness: p22Harness({ marker }) });
+	const refused = p21Refused(p22Accept(setup, { files: { "src/lib/flag.txt": "FAIL\n" } }));
+	assert.ok(refused.findings.some((finding) => finding.startsWith("verification failed:")), refused.findings.join(" | "));
+	assert.equal(existsSync(marker), false, "the differential ran although the verification failed");
+	assert.deepEqual(p22DiffFiles(setup), []);
+	// The same fixture with a passing verification runs it: the control that the marker works.
+	const control = await p22Setup(t, { harness: p22Harness({ marker }) });
+	assert.equal(p22Accept(control, { files: { "src/lib/other.txt": "x\n" } }).code, 0);
+	assert.equal(existsSync(marker), true);
+	assert.equal(p22DiffFiles(control).length, 2);
+});
+
+// --- R1.8, R1.9: the differences ---
+
+test("R1.8, R1.10: a difference nobody approved refuses the task as `differential`, names the case and not the results, and keeps both records", async (t) => {
+	const setup = await p22Setup(t);
+	const refused = p21Refused(p22Accept(setup));
+	assert.deepEqual(refused.findings, ["differential: price/0.005 differs from T1"]);
+	assert.equal(refused.routing.category, "differential");
+	const { baseline, candidate } = p22Records(setup);
+	assert.equal(baseline.tree === candidate.tree, false);
+	assert.deepEqual(candidate.differences, [{ case: "price/0.005", baseline: "0.00", candidate: "0.01" }]);
+});
+
+test("R1.8: a case that only the candidate prints, and a case that only the baseline prints, are differences", async (t) => {
+	for (const [label, data, name] of [
+		["added", `${P22_BASE}new/x\tv\n`, "new/x"],
+		["removed", "same/a\tone\nprice/0.005\t0.00\n", "same/b"],
+	]) {
+		const setup = await p22Setup(t);
+		const refused = p21Refused(p22Accept(setup, { files: { [P22_DATA]: data } }));
+		assert.deepEqual(refused.findings, [`differential: ${name} differs from T1`], label);
+		assert.equal(refused.routing.category, "differential", label);
+	}
+});
+
+test("R1.8: two unapproved differences give one finding each", async (t) => {
+	const setup = await p22Setup(t);
+	const data = "same/a\tONE\nsame/b\ttwo\nprice/0.005\t0.01\n";
+	const refused = p21Refused(p22Accept(setup, { files: { [P22_DATA]: data } }));
+	assert.deepEqual([...refused.findings].sort(), ["differential: price/0.005 differs from T1", "differential: same/a differs from T1"]);
+});
+
+test("R1.6, R1.8: results are compared as text, exactly: a trailing space is a difference, and only the first tab of a line splits it", async (t) => {
+	const setup = await p22Setup(t, { base: "ws/x\t1\ntab/y\ta\tb\n" });
+	const refused = p21Refused(p22Accept(setup, { files: { [P22_DATA]: "ws/x\t1 \ntab/y\ta\tb\n" } }));
+	assert.deepEqual(refused.findings, ["differential: ws/x differs from T1"]);
+});
+
+test("R1.9: an approved difference that happens is accepted, and the record holds both results", async (t) => {
+	const setup = await p22Setup(t, { plan: { approved: P22_APPROVED } });
+	const accepted = p22Accept(setup);
+	assert.equal(accepted.code, 0, output(accepted));
+	assert.deepEqual(accepted.json().findings, []);
+	const { candidate } = p22Records(setup);
+	assert.deepEqual(candidate.differences, [{ case: "price/0.005", baseline: "0.00", candidate: "0.01" }]);
+	assert.equal(candidate.differences_omitted ?? 0, 0);
+	assert.equal(readJson(p21StateFile(setup.root, setup.runId, setup.cand)).state, "completed");
+});
+
+test("R1.9: an approved difference that does not happen refuses the task as `differential`", async (t) => {
+	const setup = await p22Setup(t, { plan: { approved: P22_APPROVED } });
+	const refused = p21Refused(p22Accept(setup, { files: { "src/lib/other.txt": "x\n" } }));
+	assert.deepEqual(refused.findings, ["approved difference not observed: price/0.005"]);
+	assert.equal(refused.routing.category, "differential");
+});
+
+test("R1.8, R1.9: an approved difference does not excuse another one, and the finding names only the other", async (t) => {
+	const setup = await p22Setup(t, { plan: { approved: P22_APPROVED } });
+	const data = "same/a\tONE\nsame/b\ttwo\nprice/0.005\t0.01\n";
+	const refused = p21Refused(p22Accept(setup, { files: { [P22_DATA]: data } }));
+	assert.deepEqual(refused.findings, ["differential: same/a differs from T1"]);
+});
+
+// --- R1.7: a run that did not run ---
+
+const P22_DID_NOT_RUN = {
+	"a line with no tab": { candidate: "same/a one\n" },
+	"a case printed twice by the candidate": { candidate: "same/a\tone\nsame/a\ttwo\n" },
+	"a case with a space": { candidate: "bad case\tone\n" },
+	"a case with a wildcard": { candidate: "same/*\tone\n" },
+	"an empty case": { candidate: "\tone\n" },
+	"a case longer than 200 characters": { candidate: `${"a".repeat(201)}\tone\n` },
+	"a candidate that exits with 3": { candidate: P22_BASE, candidateExit: "3\n" },
+	"a baseline that exits with 3": { baseExit: "3\n", candidateExit: null },
+	"a baseline that prints a case twice": { base: "same/a\tone\nsame/a\tone\n", candidate: "same/a\tone\n" },
+	"a candidate killed by a signal": { harness: p22Harness({ signal: true }) },
+};
+
+for (const [label, spec] of Object.entries(P22_DID_NOT_RUN)) {
+	test(`R1.7: ${label} refuses the task with \`differential did not run\`, as verification_failed`, async (t) => {
+		const baseFiles = spec.baseExit ? { "src/lib/exit.txt": spec.baseExit } : {};
+		// A signal harness kills the baseline too: either run failing is enough.
+		const setup = await p22Setup(t, { base: spec.base ?? P22_BASE, baseFiles, harness: spec.harness });
+		// Another file changes, so the candidate tree is not the baseline's.
+		const files = { "src/lib/other.txt": "x\n" };
+		if (spec.candidate !== undefined) files[P22_DATA] = spec.candidate;
+		if (spec.candidateExit !== undefined) files["src/lib/exit.txt"] = spec.candidateExit;
+		const refused = p21Refused(p22Accept(setup, { files }));
+		assert.equal(refused.findings.length, 1, refused.findings.join(" | "));
+		assert.match(refused.findings[0], /^differential did not run: /);
+		assert.equal(refused.routing.category, "verification_failed");
+	});
+}
+
+test("R1.7: a differential command whose script does not exist cannot run, and refuses the task", async (t) => {
+	const setup = await p22Setup(t, { plan: { command: "node src/diff/missing.mjs" } });
+	const refused = p21Refused(p22Accept(setup, { files: { "src/lib/other.txt": "x\n" } }));
+	assert.match(refused.findings[0], /^differential did not run: /, refused.findings.join(" | "));
+	assert.equal(refused.routing.category, "verification_failed");
+});
+
+// --- R1.19: the baseline must be a completed task on another tree ---
+
+const P22_BASELINE_TAMPERS = {
+	"an end_tree that is removed": (state) => delete state.end_tree,
+	"an end_tree that is not a tree id": (state) => (state.end_tree = "not-a-tree"),
+	"an end_tree that is an option": (state) => (state.end_tree = "--output=/tmp/x"),
+	"a state that is not completed": (state) => (state.state = "failed"),
+};
+
+for (const [label, tamper] of Object.entries(P22_BASELINE_TAMPERS)) {
+	test(`R1.19 (SEC-0022-P5): ${label} in the baseline's state refuses the task as \`differential did not run\``, async (t) => {
+		const setup = await p22Setup(t);
+		editJson(p21StateFile(setup.root, setup.runId, "T1"), tamper);
+		const refused = p21Refused(p22Accept(setup));
+		assert.ok(refused.findings.some((finding) => /^differential did not run: /.test(finding)), refused.findings.join(" | "));
+		assert.equal(refused.routing.category, "verification_failed");
+		assert.deepEqual(p22DiffFiles(setup), []);
+	});
+}
+
+test("R1.19: a candidate tree equal to the baseline's end_tree refuses the task", async (t) => {
+	const setup = await p22Setup(t);
+	const refused = p21Refused(p22Accept(setup, { files: {} }));
+	assert.ok(refused.findings.some((finding) => /^differential did not run: /.test(finding)), refused.findings.join(" | "));
+	assert.equal(refused.routing.category, "verification_failed");
+});
+
+// --- R1.17: the task cannot change the check that judges it ---
+
+const P22_HARNESS_EDITS = {
+	"the script itself": [{ "src/diff/cases.mjs": `${p22Harness()}// edited\n` }, /^differential harness changed: (src\/diff\/cases\.mjs|command chain)$/],
+	"a sibling file of the script's directory": [{ "src/diff/extra.mjs": "export {};\n" }, /^differential harness changed: src\/diff\/extra\.mjs$/],
+	"a file in a subdirectory of the script's directory": [{ "src/diff/sub/x.mjs": "export {};\n" }, /^differential harness changed: src\/diff\/sub\/x\.mjs$/],
+	"package.json, which is part of the command chain": [{ "package.json": '{"scripts":{}}\n' }, /^differential harness changed: command chain$/],
+};
+
+for (const [label, [midFiles, pattern]] of Object.entries(P22_HARNESS_EDITS)) {
+	test(`R1.17 (SEC-0022-P1, P11): ${label}, changed between the baseline and the candidate, refuses the task as \`differential\` and runs nothing`, async (t) => {
+		const setup = await p22Setup(t, { plan: { mid: true }, midFiles });
+		const refused = p21Refused(p22Accept(setup, { files: { "src/lib/other.txt": "x\n" } }));
+		assert.equal(refused.findings.length, 1, refused.findings.join(" | "));
+		assert.match(refused.findings[0], pattern);
+		assert.equal(refused.routing.category, "differential");
+		assert.deepEqual(p22DiffFiles(setup), [], "the differential command did not run");
+	});
+}
+
+test("R1.17: control: a file outside the harness directory changed in between is not a harness change, and the differential runs", async (t) => {
+	const setup = await p22Setup(t, { plan: { mid: true }, midFiles: { "src/lib/note.txt": "n\n" } });
+	const accepted = p22Accept(setup, { files: { "src/lib/other.txt": "x\n" } });
+	assert.equal(accepted.code, 0, output(accepted));
+	assert.equal(p22Records(setup).baseline.expected, "baseline");
+});
+
+// --- R1.20, R1.21: what the records and the result hold ---
+
+test("R1.20 (SEC-0022-P7, P12): an unapproved difference is refused by case id, and no result or output of the differential runs is returned", async (t) => {
+	const setup = await p22Setup(t, { base: "same/a\tone\nleak/x\tSECRETRESULT-base\n" });
+	const result = p22Accept(setup, { files: { [P22_DATA]: "same/a\tone\nleak/x\tSECRETRESULT-candidate\n" } });
+	const refused = p21Refused(result);
+	assert.deepEqual(refused.findings, ["differential: leak/x differs from T1"]);
+	assert.equal(result.stdout.includes("SECRETRESULT"), false, "a result reached the accept output");
+	assert.equal(result.stderr.includes("SECRETRESULT"), false);
+});
+
+const P22_HOSTILE = "\u001b[31mred\u009b\u202eevil";
+
+for (const text of [false, true]) {
+	test(`R1.20 (SEC-0022-P7): results holding ESC, U+009B and U+202E are escaped in the stored record and in the ${text ? "text" : "--json"} accept output`, async (t) => {
+		const setup = await p22Setup(t, { plan: { approved: [{ case: "esc/x", reason: "R1.2: shown escaped" }] }, base: "esc/x\tbase\n" });
+		const accepted = p22Accept(setup, { files: { [P22_DATA]: `esc/x\t${P22_HOSTILE}\n` }, text });
+		assert.equal(accepted.code, 0, output(accepted));
+		assert.equal(P22_RAW_CONTROL.test(accepted.stdout + accepted.stderr), false, "a raw control character reached the accept output");
+		const raw = p22RawRecord(setup, "candidate");
+		assert.equal(P22_RAW_CONTROL.test(raw), false, "a raw control character was stored");
+		assert.deepEqual(JSON.parse(raw).differences, [{ case: "esc/x", baseline: "base", candidate: "\\u001b[31mred\\u009b\\u202eevil" }]);
+	});
+}
+
+test("R1.20: each differing result in the record is cut to 200 characters", async (t) => {
+	const setup = await p22Setup(t, { plan: { approved: [{ case: "long/x", reason: "R1.2: long result" }] }, base: "long/x\tshort\n" });
+	const accepted = p22Accept(setup, { files: { [P22_DATA]: `long/x\t${"x".repeat(500)}\n` } });
+	assert.equal(accepted.code, 0, output(accepted));
+	const [difference] = p22Records(setup).candidate.differences;
+	assert.ok(difference.candidate.length > 0 && difference.candidate.length <= 200, `length ${difference.candidate.length}`);
+});
+
+test("R1.21 (SEC-0022-P13): the records hold no stdout, no output_tail and no result of a case that is the same on both sides", async (t) => {
+	const base = "same/a\tUNIQUE-SAME-RESULT\nprice/0.005\t0.00\n";
+	const setup = await p22Setup(t, { plan: { approved: P22_APPROVED }, base });
+	const accepted = p22Accept(setup, { files: { [P22_DATA]: "same/a\tUNIQUE-SAME-RESULT\nprice/0.005\t0.01\n" } });
+	assert.equal(accepted.code, 0, output(accepted));
+	for (const kind of ["baseline", "candidate"]) {
+		const text = p22RawRecord(setup, kind);
+		const record = JSON.parse(text);
+		assert.equal("stdout" in record, false, `${kind}: stdout`);
+		assert.equal("output_tail" in record, false, `${kind}: output_tail`);
+		assert.equal(text.includes("UNIQUE-SAME-RESULT"), false, `${kind}: a result equal on both sides`);
+	}
+	assert.equal(JSON.stringify(accepted.json()).includes("UNIQUE-SAME-RESULT"), false, "the accept result");
+});
+
+test("R1.10: at most 50 differing cases are recorded, with the count of those left out", async (t) => {
+	const ids = Array.from({ length: 60 }, (_, index) => `c/${index}`);
+	const approved = ids.map((id) => ({ case: id, reason: `R1.2: ${id}` }));
+	const setup = await p22Setup(t, { plan: { approved }, base: ids.map((id) => `${id}\tb\n`).join("") });
+	const accepted = p22Accept(setup, { files: { [P22_DATA]: ids.map((id) => `${id}\tc\n`).join("") } });
+	assert.equal(accepted.code, 0, output(accepted));
+	const { candidate } = p22Records(setup);
+	assert.equal(candidate.differences.length, 50);
+	assert.equal(candidate.differences_omitted, 10);
+	assert.equal(p22CaseCount(candidate), 60);
+});
+
+// --- R1.10 (SEC-0022-P4): the evidence ids ---
+
+const P22_BAD_IDS = [
+	"T2-a1-diff-candidate/../../planted-diff",
+	"../planted-diff",
+	"T2-a1-diff-candidatex",
+	"xT2-a1-diff-candidate",
+	"T2-a1-diff-candidate\n",
+	"T2-a1-diff-candidate.json",
+	"T2-A1-diff-candidate",
+	"T2-a1-diff-other",
+	"T2-a1-diff-",
+	"T2-a1-red1-r1",
+	"T2-a1-diff-candidate-r1",
+];
+
+for (const badId of P22_BAD_IDS) {
+	test(`R1.10 (SEC-0022-P4): the differential_evidence id ${JSON.stringify(badId)} is not read, even where a valid record sits at its path`, async (t) => {
+		const setup = await p22Setup(t, { plan: { approved: P22_APPROVED } });
+		assert.equal(p22Accept(setup).code, 0);
+		assert.equal(readyState(setup.root, setup.runId, "T2"), "completed", "before the edit");
+		const planted = join(runDir(setup.root, setup.runId), "evidence", `${badId}.json`);
+		writeFileSync(planted, p22RawRecord(setup, "candidate"));
+		editJson(p21StateFile(setup.root, setup.runId, "T2"), (state) => (state.differential_evidence = [p22Id(setup, "baseline"), badId]));
+		assert.equal(readyState(setup.root, setup.runId, "T2"), "pending");
+	});
+}
+
+// --- R1.13: a carry takes a differential task only with its proof ---
+
+async function p22Source(t) {
+	const setup = await p22Setup(t, { plan: { approved: P22_APPROVED } });
+	assert.equal(p22Accept(setup).code, 0);
+	commitAll(setup.root, "accepted T2");
+	return setup;
+}
+
+test("R1.13: control: a differential task with its differential_evidence is carried", async (t) => {
+	const setup = await p22Source(t);
+	assert.equal(readyState(setup.root, setup.runId, "T2"), "completed");
+	assert.equal(run(setup.root, ["cancel", setup.runId, "--reason", "re-plan"]).code, 0);
+	assert.deepEqual(readJson(p21StateFile(setup.root, setup.runId, "T2")).differential_evidence, [p22Id(setup, "baseline"), p22Id(setup, "candidate")]);
+	assert.ok(createCarrying(setup.root, setup.runId).carried.some((entry) => entry.task === "T2"), "T2 is carried");
+});
+
+const p22CandidateEdit = (edit) => (setup) => {
+	p22Record(setup, "candidate");
+	editJson(p21EvidenceFile(setup.root, setup.runId, p22Id(setup, "candidate")), edit);
+};
+const p22StateEdit = (edit) => (setup) => editJson(p21StateFile(setup.root, setup.runId, "T2"), edit);
+const P22_CARRY_TAMPERS = {
+	"differential_evidence removed": p22StateEdit((state) => delete state.differential_evidence),
+	"an empty differential_evidence": p22StateEdit((state) => (state.differential_evidence = [])),
+	"no candidate record listed": p22StateEdit((state) => {
+		assert.ok(Array.isArray(state.differential_evidence), "the state lists its differential_evidence");
+		state.differential_evidence = state.differential_evidence.slice(0, 1);
+	}),
+	"a candidate record on another tree": p22CandidateEdit((record) => (record.tree = "f".repeat(40))),
+	"a candidate record that did not pass": p22CandidateEdit((record) => (record.exit_code = 1)),
+	"a candidate record with a difference nobody approved": p22CandidateEdit((record) => record.differences.push({ case: "other/case", baseline: "1", candidate: "2" })),
+};
+
+for (const [label, tamper] of Object.entries(P22_CARRY_TAMPERS)) {
+	test(`R1.13: ${label} is no proof: the task is not carried, with the reason \`differential not proven in the source run\``, async (t) => {
+		const setup = await p22Source(t);
+		tamper(setup);
+		assert.equal(run(setup.root, ["cancel", setup.runId, "--reason", "re-plan"]).code, 0);
+		const created = createCarrying(setup.root, setup.runId);
+		assert.equal(reasonsOf(created).T2, "differential not proven in the source run");
+		assert.equal(created.carried.some((entry) => entry.task === "T2"), false);
+	});
+}
+
+// --- R1.2, R1.3, R1.4, R1.16, R1.18: a plan with a bad differential is refused by `run create` ---
+
+const P22_BAD_COMMANDS = {
+	"npm run": "npm run diff",
+	"npm test": "npm test",
+	npx: "npx tsx src/diff/cases.mjs",
+	"node --test on a directory": "node --test src/diff",
+	"node --test on the script": "node --test src/diff/cases.mjs",
+	"node --import": "node --import ./x.mjs src/diff/cases.mjs",
+	"node -r": "node -r ./x.cjs src/diff/cases.mjs",
+	"node --loader": "node --loader x src/diff/cases.mjs",
+	"a flag after the operand": "node src/diff/cases.mjs --flag",
+	"a second operand": "node src/diff/cases.mjs extra",
+	"no operand": "node",
+	"a flag only": "node --version",
+	"a .txt file": "node src/diff/cases.txt",
+	"a .cjs file": "node src/diff/cases.cjs",
+	"a .ts file": "node src/diff/cases.ts",
+	"a parent directory": "node ../x.mjs",
+	"a parent segment inside": "node src/../x.mjs",
+	"an absolute path": "node /tmp/x.mjs",
+	"a leading ./": "node ./src/diff/cases.mjs",
+	"a . segment": "node src/./diff/cases.mjs",
+	"an empty segment": "node src//diff/cases.mjs",
+	"a directory": "node src/diff/",
+	"a segment that starts with a dash": "node src/-x/cases.mjs",
+	"a file that starts with a dash": "node src/diff/-x.mjs",
+	"a segment that starts with a colon": "node src/:x/cases.mjs",
+	"git pathspec magic": "node src/:(glob)/x.mjs",
+	"a wildcard": "node src/*/cases.mjs",
+	"a shell word": "node src/diff/cases.mjs; rm x",
+	"another executable": "sh src/diff/cases.mjs",
+	"a check layer": "check:unit",
+};
+
+function p22Created(root) {
+	return run(root, ["create", SPEC]);
+}
+
+for (const [label, command] of Object.entries(P22_BAD_COMMANDS)) {
+	test(`R1.3 (SEC-0022-P11, P22): run create refuses a differential command that is ${label}, and creates no run`, (t) => {
+		const root = p22Workspace(t, { plan: { command } });
+		const created = p22Created(root);
+		assert.notEqual(created.code, 0, `${command}: ${output(created)}`);
+		assert.equal(runCount(root), 0);
+	});
+}
+
+test("R1.3: control: node <file> with a .mjs or a .js file under a normalized path is created", (t) => {
+	for (const command of [P22_COMMAND, "node src/diff/cases.js", "node src/diff/a/b.c-d_e.mjs"]) {
+		const root = p22Workspace(t, { plan: { command } });
+		const created = p22Created(root);
+		assert.equal(created.code, 0, `${command}: ${output(created)}`);
+		assert.equal(created.json().run.run_id.length > 0, true);
+		const plan = run(root, ["plan", created.json().run.run_id]).json();
+		assert.equal(plan.tasks[1].differential?.command, command, "the plan task carries the differential");
+	}
+});
+
+const P22_BAD_PLANS = {
+	"R1.2: a baseline that is not a task": { baseline: "T9" },
+	"R1.2: a baseline that exists but the task does not depend on": { baseline: "T3", extra: true },
+	"R1.2: the task itself as its baseline": { baseline: "T2" },
+	"R1.2: a baseline that is missing": { block: p22Block().replace(/ {4}baseline: T1\n/, "") },
+	"R1.3: a command that is missing": { block: p22Block().replace(/ {4}command: .*\n/, "") },
+	"R1.4: a key that is not command, baseline or approved": { block: `${p22Block()}    mode: lenient\n` },
+	"R1.4: an approved entry with an empty case": { approved: [{ case: "", reason: "R1.2: x" }] },
+	"R1.4: an approved entry with an empty reason": { approved: [{ case: "a/b", reason: "" }] },
+	"R1.4: an approved case with a space": { approved: [{ case: "a b", reason: "R1.2: x" }] },
+	"R1.4: an approved case with a wildcard": { approved: [{ case: "a/*", reason: "R1.2: x" }] },
+	"R1.4: an approved case longer than 200 characters": { approved: [{ case: "a".repeat(201), reason: "R1.2: x" }] },
+	"R1.4: the same approved case twice": { approved: [{ case: "a/b", reason: "R1.2: x" }, { case: "a/b", reason: "R1.2: y" }] },
+	"R1.16: a key at an indentation the format does not define": { block: `${p22Block()}      baseline: T1\n` },
+	"R1.16: an allowed_paths key inside the block": { block: `${p22Block()}    allowed_paths:\n      - src/**\n` },
+	"R1.18: a candidate whose paths cover the harness directory": { candidatePaths: ["src/diff/**"] },
+	"R1.18: a candidate whose paths name the harness script": { candidatePaths: ["src/diff/cases.mjs"] },
+	"R1.18: a candidate whose paths cover a subdirectory of the harness directory": { candidatePaths: ["src/diff/sub/**"] },
+};
+
+for (const [label, plan] of Object.entries(P22_BAD_PLANS)) {
+	test(`${label} (SEC-0022-P3, P5): run create refuses the plan and creates no run`, (t) => {
+		const { extra, ...options } = plan;
+		const tasks = extra ? [...p22Plan(options), p22Task({ id: "T3", paths: ["src/lib/**"], requirement: "R1.3" })] : p22Plan(options);
+		const root = workspace(t, { tasks: P21_HEAD + tasks.join("\n"), config: P22_CONFIG });
+		const created = p22Created(root);
+		assert.notEqual(created.code, 0, output(created));
+		assert.equal(runCount(root), 0);
+	});
+}
+
+test("R1.2: a baseline the task depends on only transitively is created", (t) => {
+	const root = p22Workspace(t, { plan: { mid: true } });
+	const created = p22Created(root);
+	assert.equal(created.code, 0, output(created));
+	assert.equal(run(root, ["plan", created.json().run.run_id]).json().tasks[2].differential?.baseline, "T1");
+});
+
+// --- R1.11, R1.12: the approved plan carries the differential ---
+
+test("R1.12 (SEC-0022-P2): run plan lists command, baseline and approved differences with their reasons for the task that declares them, and for no other", (t) => {
+	const root = p22Workspace(t, { plan: { approved: P22_APPROVED } });
+	const plan = run(root, ["plan", create(root)]).json();
+	const [t1, t2] = plan.tasks;
+	assert.deepEqual(t2.differential, { command: P22_COMMAND, baseline: "T1", approved: P22_APPROVED });
+	assert.equal("differential" in t1, false);
+});
+
+const P22_OTHER_APPROVED = [{ case: "price/0.005", reason: "R1.2: another reason" }];
+const P22_VOIDING = [
+	["the command changed", {}, { command: "node src/diff/other.mjs" }],
+	["a difference approved", {}, { approved: P22_APPROVED }],
+	["the reason of an approved difference changed", { approved: P22_APPROVED }, { approved: P22_OTHER_APPROVED }],
+	["an approved difference removed", { approved: P22_APPROVED }, {}],
+	["a second approved difference", { approved: P22_APPROVED }, { approved: [...P22_APPROVED, { case: "other/case", reason: "R1.2: x" }] }],
+	["the baseline changed", { mid: true }, { mid: true, baseline: "T2" }],
+	["the differential removed", {}, { block: "" }],
+];
+
+for (const [label, base, edited] of P22_VOIDING) {
+	test(`R1.11 (SEC-0022-P2): ${label} in tasks.md after the click changes the plan digest and blocks the next start`, async (t) => {
+		const root = p22Workspace(t, { plan: base });
+		const runId = await approvedRun(root);
+		const before = run(root, ["status", runId]).json();
+		assert.equal(before.plan_digest_current, before.plan_digest_recorded);
+		writeFile(root, `specs/${SPEC}/tasks.md`, P21_HEAD + p22Plan(edited).join("\n"));
+		const after = run(root, ["status", runId]).json();
+		assert.notEqual(after.plan_digest_current, after.plan_digest_recorded);
+		const started = run(root, ["start", runId, "T1"]);
+		assert.equal(started.code, 1, output(started));
+		assert.match(started.json().error, /approval not valid for dispatch/);
+	});
+}
+
+// --- R3.1, R3.3, R3.4, R3.5: the duration budget ---
+
+const P22_SLEEP = "setTimeout(() => {}, 1100);\n";
+
+async function p22Budgeted(t, { budget } = {}) {
+	const config = { ...CONFIG, run: { ...CONFIG.run, ...(budget === undefined ? {} : { verificationBudgetSeconds: budget }) } };
+	const root = p21Workspace(t, { config, pair: { verification: ["node tools/check.mjs", "node tools/sleep.mjs"], t2Verification: P21_CHECK } });
+	writeFile(root, "tools/sleep.mjs", P22_SLEEP);
+	commitAll(root, "sleep tool");
+	const runId = await approvedRun(root);
+	const started = run(root, ["start", runId, "T1"]);
+	assert.equal(started.code, 0, output(started));
+	return { root, runId };
+}
+
+test("R3.1, R3.3, R3.4: a command over run.verificationBudgetSeconds is listed in slow, with its duration, and the task is still accepted", async (t) => {
+	const { root, runId } = await p22Budgeted(t, { budget: 1 });
+	const accepted = p21Accept(root, runId);
+	assert.equal(accepted.code, 0, output(accepted));
+	const body = accepted.json();
+	assert.deepEqual(body.findings, []);
+	assert.deepEqual(body.slow?.map((entry) => entry.command), ["node tools/sleep.mjs"], "only the slow command is listed");
+	assert.ok(Number.isInteger(body.slow[0].duration_ms) && body.slow[0].duration_ms >= 1000, `duration_ms ${body.slow[0].duration_ms}`);
+	assert.deepEqual(readJson(p21StateFile(root, runId)).slow, body.slow, "the task's state lists the same");
+	const fast = p21Evidence(root, runId, "T1-a1-c1");
+	const slow = p21Evidence(root, runId, "T1-a1-c2");
+	assert.ok(Number.isInteger(fast.duration_ms) && fast.duration_ms >= 0, "every record carries duration_ms");
+	assert.equal(slow.duration_ms, body.slow[0].duration_ms);
+});
+
+test("R3.5, R3.1: without run.verificationBudgetSeconds there is no slow field, in the result or in the state, and the records still carry duration_ms", async (t) => {
+	const { root, runId } = await p22Budgeted(t);
+	const accepted = p21Accept(root, runId);
+	assert.equal(accepted.code, 0, output(accepted));
+	assert.equal("slow" in accepted.json(), false);
+	assert.equal("slow" in readJson(p21StateFile(root, runId)), false);
+	assert.ok(Number.isInteger(p21Evidence(root, runId, "T1-a1-c2").duration_ms), "duration_ms is recorded without a budget");
+});
+
+// --- R4.3, R5.2, R5.3: the handoff contract of a run created by this version ---
+
+const P22_UNDERSTOOD = { "R1.1": "The library module exists and the check passes." };
+const P22_PLAUSIBLE = [{ requirement: "R1.1", implementation: "A constant that satisfies the check", caught_by: "test/x.test.mjs: 'returns 2' expects 2" }];
+
+function p22AcceptT1(root, runId, extra) {
+	writeFile(root, "src/lib/new.txt", "new\n");
+	return run(root, ["accept", runId, "T1", handoff(root, "t1.json", { ...HANDOFF_T1, ...extra })]);
+}
+
+test("R5.3 (SEC-0022-P24): the plan the owner approves carries handoff_contract 2, and so does the run manifest", async (t) => {
+	const root = workspace(t);
+	const runId = await approvedRun(root);
+	assert.equal(readJson(approvedPlanFile(root, runId)).handoff_contract, 2);
+	assert.equal(readJson(join(runDir(root, runId), "plan.json")).handoff_contract, 2);
+	assert.equal(readJson(manifestPath(root, runId)).handoff_contract, 2);
+});
+
+test("R5.3 (SEC-0022-P24): removing handoff_contract from the approved plan voids it: accept refuses with `approved plan` and does not skip the handoff rules", async (t) => {
+	const { root, runId } = await p21Started(t);
+	editJson(approvedPlanFile(root, runId), (plan) => delete plan.handoff_contract);
+	const result = p22AcceptT1(root, runId, {});
+	assert.notEqual(result.code, 0, output(result));
+	assert.match(output(result), /approved plan/);
+	assert.equal(readJson(p21StateFile(root, runId)).state, "running");
+});
+
+test("R5.2: under handoff_contract 2, a completed write handoff with no understood is refused as handoff_incomplete", async (t) => {
+	const { root, runId } = await p21Started(t);
+	const refused = p21Refused(p22AcceptT1(root, runId, {}));
+	assert.equal(refused.findings.length, 1, refused.findings.join(" | "));
+	assert.match(refused.findings[0], /^handoff incomplete: .*R1\.1/);
+	assert.equal(refused.routing.category, "handoff_incomplete");
+});
+
+test("R5.1, R5.2: under handoff_contract 2, a handoff with an understood entry for each cited requirement is accepted", async (t) => {
+	const { root, runId } = await p21Started(t);
+	const accepted = p22AcceptT1(root, runId, { understood: P22_UNDERSTOOD });
+	assert.equal(accepted.code, 0, output(accepted));
+	assert.equal(readJson(join(runDir(root, runId), "plan.json")).handoff_contract, 2, "the run is under the contract the handoff followed");
+});
+
+const P22_BAD_UNDERSTOOD = {
+	"an entry for a requirement the task does not cite": { "R1.1": "x", "R1.9": "y" },
+	"an entry that is an empty string": { "R1.1": "" },
+	"an entry that is a number": { "R1.1": 5 },
+	"an entry that is an object": { "R1.1": { text: "LEAKVALUE" } },
+	"understood as a list": ["R1.1"],
+	"understood as a string": "R1.1 will be true",
+};
+
+for (const [label, understood] of Object.entries(P22_BAD_UNDERSTOOD)) {
+	test(`R5.2 (SEC-0022-P19): ${label} is refused as handoff_incomplete, and no key or value the worker wrote is in the finding`, async (t) => {
+		const { root, runId } = await p21Started(t);
+		const result = p22AcceptT1(root, runId, { understood });
+		const refused = p21Refused(result);
+		assert.ok(refused.findings.every((finding) => finding.startsWith("handoff incomplete: ")), refused.findings.join(" | "));
+		assert.equal(refused.routing.category, "handoff_incomplete");
+		assert.equal(/R1\.9|LEAKVALUE/.test(result.stdout), false, "a key or value of the worker is in the output");
+	});
+}
+
+test("R5.2 (SEC-0022-P19): a key holding a newline, ESC, U+009B and U+202E never reaches the finding or the output", async (t) => {
+	const { root, runId } = await p21Started(t);
+	const key = "R1.1\n\u001b[31mFORGED\u009b\u202e";
+	const result = p22AcceptT1(root, runId, { understood: { "R1.1": "fine", [key]: "x" } });
+	const refused = p21Refused(result);
+	assert.ok(refused.findings.every((finding) => finding.startsWith("handoff incomplete: ")), refused.findings.join(" | "));
+	for (const finding of refused.findings) {
+		assert.equal(/[\u0000-\u001f\u007f-\u009f\u202a-\u202e]/.test(finding), false, JSON.stringify(finding));
+		assert.equal(finding.includes("FORGED"), false);
+	}
+	assert.equal(/FORGED|[\u009b\u202e]/.test(result.stdout), false, "the key reached the output");
+});
+
+const P22_NO_PLAUSIBLE = ["handoff incomplete: no plausible wrong implementation for R1.1"];
+
+test("R4.3: a completed handoff of a task with expect_red and no plausible_wrong is refused, and the finding names the requirement", async (t) => {
+	const { root, runId } = await p21Started(t, { pair: { red: P21_RED } });
+	const missing = p21Refused(p22AcceptT1(root, runId, { understood: P22_UNDERSTOOD }));
+	assert.deepEqual(missing.findings, P22_NO_PLAUSIBLE);
+	assert.equal(missing.routing.category, "handoff_incomplete");
+});
+
+test("R4.3: a plausible_wrong entry for another requirement does not cover the cited one", async (t) => {
+	const { root, runId } = await p21Started(t, { pair: { red: P21_RED } });
+	const other = p21Refused(p22AcceptT1(root, runId, { understood: P22_UNDERSTOOD, plausible_wrong: [{ ...P22_PLAUSIBLE[0], requirement: "R1.9" }] }));
+	assert.deepEqual(other.findings, P22_NO_PLAUSIBLE);
+});
+
+test("R4.3: a task with expect_red and a plausible_wrong entry for each cited requirement is accepted", async (t) => {
+	const { root, runId } = await p21Started(t, { pair: { red: P21_RED } });
+	const accepted = p22AcceptT1(root, runId, { understood: P22_UNDERSTOOD, plausible_wrong: P22_PLAUSIBLE });
+	assert.equal(accepted.code, 0, output(accepted));
+	assert.equal(readJson(join(runDir(root, runId), "plan.json")).handoff_contract, 2, "the handoff was judged under the new contract");
+});
+
+test("R4.3: a task without expect_red needs understood but no plausible_wrong", async (t) => {
+	const { root, runId } = await p21Started(t);
+	const refused = p21Refused(p22AcceptT1(root, runId, { plausible_wrong: P22_PLAUSIBLE }));
+	assert.equal(refused.routing.category, "handoff_incomplete");
+	assert.equal(refused.findings.some((finding) => /plausible wrong/.test(finding)), false, "no plausible_wrong is asked of a task without expect_red");
+});

@@ -898,3 +898,107 @@ test("R3.2, R1.10: the plan node holds the expanded commands of a check layer, s
 	writeFile(layered, "aria.config.json", JSON.stringify({ ...config, checks: { ...config.checks, red: ["node tools/exit.mjs 9"] } }));
 	assert.notEqual(nodesOf(layered)[0].node_digest, t1.node_digest);
 });
+
+// --- Spec 0022: differential in the plan node and its digest, handoff_contract in the plan (R1.11, R5.3) ---
+
+const DIFF_APPROVED = [{ case: "price/0.005", reason: "R1.2: half-up rounding replaces banker's rounding" }];
+
+function differentialTasksText({ command = "node src/diff/cases.mjs", baseline = "T1", approved = [], differential = true } = {}) {
+	const block = !differential
+		? ""
+		: [
+				"  differential:",
+				`    command: ${command}`,
+				`    baseline: ${baseline}`,
+				...(approved.length > 0 ? ["    approved:", ...approved.flatMap((entry) => [`      - case: ${JSON.stringify(entry.case)}`, `        reason: ${JSON.stringify(entry.reason)}`])] : []),
+				"",
+			].join("\n");
+	const task = (id, dependsOn, requirement, extra) => `- [ ] **${id}** Task ${id} (\`backend\`) → ${requirement}
+
+  Body of task ${id}.
+
+  \`\`\`yaml task-meta
+  id: ${id}
+  depends_on: [${dependsOn.join(", ")}]
+  allowed_paths:
+    - src/lib/**
+  verification:
+    - node tools/check.mjs
+${extra}  \`\`\`
+`;
+	return `# Tasks\n\n**Spec ID:** 0001\n**Status:** Approved\n\n${task("T1", [], "R1.1", "")}\n${task("T2", ["T1"], "R1.2", block)}\n${task("T3", ["T2"], "R1.3", "")}`;
+}
+
+const diffNodes = (t, options) => {
+	const root = workspace(t, { tasks: differentialTasksText(options) });
+	return { root, nodes: nodesOf(root), plan: planDigest(planContract(root, SPEC)) };
+};
+
+test("R1.11: the plan node carries differential when the task declares it, and a task without it has no such key", (t) => {
+	const { nodes } = diffNodes(t, { approved: DIFF_APPROVED });
+	assert.deepEqual(nodes[1].differential, { command: "node src/diff/cases.mjs", baseline: "T1", approved: DIFF_APPROVED });
+	assert.equal("differential" in nodes[0], false);
+	assert.equal("differential" in nodes[2], false);
+});
+
+test("R1.11: an approved list that is absent reads as an empty list in the node", (t) => {
+	const { nodes } = diffNodes(t, {});
+	assert.deepEqual(nodes[1].differential, { command: "node src/diff/cases.mjs", baseline: "T1", approved: [] });
+});
+
+test("R1.11 (SEC-0022-P2): each part of differential changes the task's node digest and the plan digest, and no other task's", (t) => {
+	const base = diffNodes(t, { approved: DIFF_APPROVED });
+	const variants = {
+		"the command": { approved: DIFF_APPROVED, command: "node src/diff/other.mjs" },
+		"the baseline": { approved: DIFF_APPROVED, baseline: "T2" },
+		"the reason of an approved difference": { approved: [{ ...DIFF_APPROVED[0], reason: "R1.2: another reason" }] },
+		"the case of an approved difference": { approved: [{ ...DIFF_APPROVED[0], case: "price/0.006" }] },
+		"a second approved difference": { approved: [...DIFF_APPROVED, { case: "other/case", reason: "R1.2: x" }] },
+		"no approved difference": { approved: [] },
+		"no differential at all": { differential: false },
+	};
+	for (const [label, options] of Object.entries(variants)) {
+		const changed = diffNodes(t, options);
+		assert.notEqual(changed.nodes[1].node_digest, base.nodes[1].node_digest, `${label}: node digest`);
+		assert.notEqual(changed.plan, base.plan, `${label}: plan digest`);
+		assert.equal(changed.nodes[0].node_digest, base.nodes[0].node_digest, `${label}: T1`);
+		assert.equal(changed.nodes[2].node_digest, base.nodes[2].node_digest, `${label}: T3`);
+	}
+});
+
+test("R1.11 (SEC-0022-P21): a task without differential keeps the node and the node_digest it had, byte for byte", (t) => {
+	const plain = diffNodes(t, { differential: false });
+	const withDifferential = diffNodes(t, { approved: DIFF_APPROVED });
+	for (const index of [0, 2]) {
+		assert.equal(JSON.stringify(withDifferential.nodes[index]), JSON.stringify(plain.nodes[index]), `T${index + 1} is untouched by another task's differential`);
+	}
+	assert.deepEqual(Object.keys(plain.nodes[1]).sort(), [
+		"allowed_paths", "body", "depends_on", "exclusive_resources", "id", "node_digest", "owner", "produces", "requirements", "unknown_owner", "verification",
+	], "the keys a node had before this spec");
+	assert.equal("differential" in withDifferential.nodes[1], true, "the control: the task that declares it does carry it");
+});
+
+test("R5.3 (SEC-0022-P24): the plan contract carries handoff_contract 2, and removing it changes the plan digest", (t) => {
+	const root = workspace(t);
+	const contract = planContract(root, SPEC);
+	assert.equal(contract.handoff_contract, 2);
+	const { handoff_contract: removed, ...without } = contract;
+	assert.notEqual(planDigest(without), planDigest(contract), "removing the marker voids the approval");
+});
+
+test("R5.3: the marker is in the contract of every plan, with or without a differential", (t) => {
+	for (const options of [{ differential: false }, { approved: DIFF_APPROVED }]) {
+		const root = workspace(t, { tasks: differentialTasksText(options) });
+		assert.equal(planContract(root, SPEC).handoff_contract, 2);
+	}
+});
+
+test("R1.2, R1.3, R1.4, R1.18 (SEC-0022-P5): graphProblems reports a differential whose baseline is no dependency, whose command is not node <file>, or whose key is unknown", (t) => {
+	const problemsOf = (options) => graphProblems(planContract(workspace(t, { tasks: differentialTasksText(options) }), SPEC));
+	assert.deepEqual(problemsOf({ approved: DIFF_APPROVED }), [], "the control");
+	assert.ok(problemsOf({ baseline: "T3" }).some((problem) => /T2/.test(problem) && /baseline/.test(problem)), "a baseline that depends on the task");
+	assert.ok(problemsOf({ baseline: "T9" }).some((problem) => /T2/.test(problem) && /baseline/.test(problem)), "a baseline that is no task");
+	assert.ok(problemsOf({ command: "npm run diff" }).some((problem) => /T2/.test(problem) && /differential/.test(problem)), "npm run");
+	assert.ok(problemsOf({ command: "node --test src/diff" }).some((problem) => /T2/.test(problem) && /differential/.test(problem)), "node --test");
+	assert.ok(problemsOf({ approved: [{ case: "a b", reason: "R1.2: x" }] }).some((problem) => /T2/.test(problem)), "a case with a space");
+});

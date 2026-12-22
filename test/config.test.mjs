@@ -435,3 +435,58 @@ test("R3.10 (SEC-0021-P3): loadConfig fails on a file with an undefined closeChe
 	write({ checks: { "../evil": UNIT } });
 	assert.throws(() => loadConfig(root), (error) => error instanceof ConfigError && /checks/.test(error.message) && !/unknown key/.test(error.message));
 });
+
+// --- Spec 0022: run.verificationBudgetSeconds (R3.2) ---
+
+test("R3.2: run.verificationBudgetSeconds is an integer from 1 to 3600, and the loader keeps it", () => {
+	for (const value of [1, 2, 60, 3599, 3600]) {
+		assert.equal(accepted(withRun({ verificationBudgetSeconds: value }), String(value)).run.verificationBudgetSeconds, value);
+	}
+});
+
+test("R3.2: any other value of run.verificationBudgetSeconds is reported at run.verificationBudgetSeconds", () => {
+	assert.ok(accepted(withRun({ verificationBudgetSeconds: 1 })), "control");
+	for (const value of [0, 3601, -1, 1.5, 0.5, "60", "", null, true, false, [], {}, [60], NaN, Infinity]) {
+		refused(withRun({ verificationBudgetSeconds: value }), /run\.verificationBudgetSeconds(?!: unknown key)/, JSON.stringify(value));
+	}
+});
+
+test("R3.2, R3.5: without run.verificationBudgetSeconds the loader sets none, so accept reports no slow command", () => {
+	assert.equal(accepted(withRun({ verificationBudgetSeconds: 60 })).run.verificationBudgetSeconds, 60, "the key is known");
+	assert.equal(Object.hasOwn(accepted(withAgents({ api: writer })).run, "verificationBudgetSeconds"), false);
+	assert.equal(Object.hasOwn(accepted(withRun({ verificationRepeats: 2 })).run, "verificationBudgetSeconds"), false);
+});
+
+test("R3.2 (SEC-0022-P21): loadConfig accepts every config that passed before this spec, and the new key beside the old ones", (t) => {
+	const root = workspace(t);
+	const before = {
+		"the fixture config": CONFIG,
+		"the template": JSON.parse(readFileSync(new URL("../templates/aria.config.json", import.meta.url), "utf8")),
+		"this repository's config": JSON.parse(readFileSync(new URL("../aria.config.json", import.meta.url), "utf8")),
+		"a run section with every key of spec 0021": { ...CONFIG, checks: { unit: UNIT }, run: { ...CONFIG.run, verificationRepeats: 3, closeChecks: ["unit"] } },
+		"an empty run section": { ...CONFIG, run: {} },
+		"no run section": (({ run, ...rest }) => rest)(CONFIG),
+	};
+	for (const [label, config] of Object.entries(before)) {
+		writeFileSync(join(root, "aria.config.json"), JSON.stringify(config));
+		assert.doesNotThrow(() => loadConfig(root), label);
+		const budgeted = { ...config, run: { ...config.run, verificationBudgetSeconds: 60 } };
+		writeFileSync(join(root, "aria.config.json"), JSON.stringify(budgeted));
+		let loaded;
+		assert.doesNotThrow(() => {
+			loaded = loadConfig(root);
+		}, `${label}, with the budget`);
+		assert.equal(loaded.run.verificationBudgetSeconds, 60, label);
+	}
+});
+
+test("R3.2: loadConfig fails on a file whose budget is out of range, naming the key", (t) => {
+	const root = workspace(t);
+	writeFileSync(join(root, "aria.config.json"), JSON.stringify({ ...CONFIG, run: { ...CONFIG.run, verificationBudgetSeconds: 0 } }));
+	assert.throws(() => loadConfig(root), (error) => {
+		assert.ok(error instanceof ConfigError, String(error));
+		assert.match(error.message, /run\.verificationBudgetSeconds/);
+		assert.doesNotMatch(error.message, /unknown key/, "the value is out of range, the key is known");
+		return true;
+	});
+});

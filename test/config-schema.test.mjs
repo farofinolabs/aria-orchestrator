@@ -302,3 +302,57 @@ test("R3.4, R3.8 (0021): a closeChecks name that checks does not define is a loa
 	assert.equal(loaderAccepts(config), false);
 	assert.match(schema.description, /closeChecks[\s\S]*checks|checks[\s\S]*closeChecks/);
 });
+
+// --- Spec 0022 (R3.2): run.verificationBudgetSeconds is in both, with the same rule ---
+
+const BUDGET_VALID = {
+	"budget at the lower bound": withKey({ run: { verificationBudgetSeconds: 1 } }),
+	"budget at the upper bound": withKey({ run: { verificationBudgetSeconds: 3600 } }),
+	"budget beside the keys of spec 0021": withKey({ checks: { unit: ["npm test"] }, run: { verificationBudgetSeconds: 60, verificationRepeats: 2, closeChecks: ["unit"] } }),
+};
+
+const BUDGET_INVALID = {
+	"budget 0": withKey({ run: { verificationBudgetSeconds: 0 } }),
+	"budget 3601": withKey({ run: { verificationBudgetSeconds: 3601 } }),
+	"budget 1.5": withKey({ run: { verificationBudgetSeconds: 1.5 } }),
+	"budget negative": withKey({ run: { verificationBudgetSeconds: -1 } }),
+	"budget as a string": withKey({ run: { verificationBudgetSeconds: "60" } }),
+	"budget null": withKey({ run: { verificationBudgetSeconds: null } }),
+	"budget true": withKey({ run: { verificationBudgetSeconds: true } }),
+};
+
+for (const [name, config] of Object.entries(BUDGET_VALID)) {
+	test(`R3.2 (0022): schema and loader both accept: ${name}`, () => {
+		assert.equal(valid(schema, config), true, "schema");
+		assert.equal(loaderAccepts(config), true, "loader");
+	});
+}
+
+for (const [name, config] of Object.entries(BUDGET_INVALID)) {
+	test(`R3.2 (0022): schema and loader both reject: ${name}`, () => {
+		assert.equal(valid(schema, config), false, "schema");
+		assert.equal(loaderAccepts(config), false, "loader");
+		assert.equal(loaderRejection(config).includes("unknown key"), false, "the loader rejects the value, not the key");
+	});
+}
+
+function loaderRejection(config) {
+	try {
+		normalizeConfig(config);
+		return "";
+	} catch (error) {
+		if (error instanceof ConfigError) return error.message;
+		throw error;
+	}
+}
+
+test("R3.2 (0022): the schema describes run.verificationBudgetSeconds as an integer from 1 to 3600, and the loader knows the key", () => {
+	assert.ok(KNOWN_KEYS.run.includes("verificationBudgetSeconds"), "the loader knows the run key");
+	const budget = schema.properties.run.properties.verificationBudgetSeconds;
+	assert.ok(budget, "the schema describes run.verificationBudgetSeconds");
+	assert.equal(budget.type, "integer");
+	assert.equal(budget.minimum, 1);
+	assert.equal(budget.maximum, 3600);
+	assert.ok(typeof budget.description === "string" && budget.description.length > 0);
+	assert.equal("default" in budget, false, "no default: absent means no slow field (R3.5)");
+});
