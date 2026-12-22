@@ -100,7 +100,7 @@
 
   ```yaml task-meta
   id: T3
-  depends_on: [T1, T5]
+  depends_on: [T1, T5, T8]
   allowed_paths:
     - lib/config.mjs
     - lib/validate.mjs
@@ -285,7 +285,7 @@
 
   ```yaml task-meta
   id: T8
-  depends_on: [T1, T3, T7]
+  depends_on: [T1, T5, T7]
   allowed_paths:
     - lib/run-controller.mjs
     - lib/run-state.mjs
@@ -322,7 +322,9 @@ T8 on T7's SEC-0020-F1 case (above). T8's first attempt passed the other
 nine cases; the Lead saved it and T8 restarts from it in the next run,
 after T7 fixes the case. T8 may also change `taskFailures` so that a
 `protected_test` refusal never counts toward the task's failure limit
-(R6.19).
+(R6.19). In run 20261222T115212Z-9c4d95, T3 could not be carried or
+confirmed before T8 (its verification runs T7's red cases), so T3 now
+depends on T8 and T8 no longer on T3; T3 is a confirm-only round after T8.
 
 ## Manual/external verification
 
