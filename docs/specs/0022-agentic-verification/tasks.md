@@ -1,0 +1,151 @@
+# Tasks: agentic verification
+
+**Spec ID:** 0022
+**Status:** Draft
+
+Starts after spec 0021 is merged (requirements §5).
+
+## Tasks
+
+- [ ] **T1** Write the failing tests for the differential check, durations and handoff fields (`test`) → R1.1, R1.2, R1.3, R1.4, R1.5, R1.6, R1.7, R1.8, R1.9, R1.10, R1.11, R1.12, R1.13, R3.1, R3.2, R3.3, R3.4, R3.5, R4.1, R4.2, R4.3, R5.1, R5.2, R5.3
+
+  Add the cases of `design.md` §5 to the files below. Every fixture is a
+  git repository under `os.tmpdir()`. The differential fixture has a
+  baseline task that adds the harness and a later task that changes the
+  file it reads. The duration fixture's command sleeps past a 1-second
+  budget, so its time is the thing under test and is not a fixed delay
+  in a test. Record the red run in the handoff.
+
+  ```yaml task-meta
+  id: T1
+  depends_on: []
+  allowed_paths:
+    - test/run-cli.test.mjs
+    - test/run-state.test.mjs
+    - test/run-evidence.test.mjs
+    - test/spec-graph.test.mjs
+    - test/config.test.mjs
+    - test/config-schema.test.mjs
+    - test/validate.test.mjs
+  verification:
+    - node --check test/run-cli.test.mjs
+    - node --check test/run-state.test.mjs
+    - node --check test/run-evidence.test.mjs
+    - node --check test/spec-graph.test.mjs
+    - node --check test/config.test.mjs
+    - node --check test/config-schema.test.mjs
+    - node --check test/validate.test.mjs
+  ```
+
+- [ ] **T2** Write the failing tests for the skill and agent texts (`test`) → R1.14, R1.15, R2.1, R2.2, R2.3, R2.4, R2.5, R2.6, R3.6, R3.7, R4.4, R4.5, R5.4, R5.5, R5.6
+
+  Extend `test/journeys-skill.test.mjs`, `test/test-skill.test.mjs`,
+  `test/spec-skill.test.mjs` and `test/orchestrate-skill.test.mjs`. Add
+  `test/pr-review-skill.test.mjs` and `test/agents.test.mjs`. Assert
+  headings and required phrases, as spec 0020 does. Record the red run in
+  the handoff.
+
+  ```yaml task-meta
+  id: T2
+  depends_on: []
+  allowed_paths:
+    - test/journeys-skill.test.mjs
+    - test/test-skill.test.mjs
+    - test/spec-skill.test.mjs
+    - test/orchestrate-skill.test.mjs
+    - test/pr-review-skill.test.mjs
+    - test/agents.test.mjs
+  verification:
+    - node --check test/journeys-skill.test.mjs
+    - node --check test/test-skill.test.mjs
+    - node --check test/spec-skill.test.mjs
+    - node --check test/orchestrate-skill.test.mjs
+    - node --check test/pr-review-skill.test.mjs
+    - node --check test/agents.test.mjs
+  ```
+
+- [ ] **T3** Run differential checks, record durations and check the handoff fields (`engine`) → R1.1, R1.2, R1.3, R1.4, R1.5, R1.6, R1.7, R1.8, R1.9, R1.10, R1.11, R1.12, R1.13, R3.1, R3.2, R3.3, R3.4, R3.5, R4.1, R4.2, R4.3, R5.1, R5.2, R5.3
+
+  Per `design.md` §1 and §2: `differential` in `lib/spec-parsing.mjs` and
+  the plan node and digest in `lib/run-state.mjs`; `keepStdout` and
+  `duration_ms` in `lib/run-evidence.mjs`; the differential run, the
+  carry rule, `slow`, `handoff_contract` and the new categories in
+  `lib/run-controller.mjs`; the budget key in `lib/config.mjs` and the
+  schema; graph and handoff findings in `lib/validate.mjs`.
+
+  ```yaml task-meta
+  id: T3
+  depends_on: [T1]
+  allowed_paths:
+    - lib/spec-parsing.mjs
+    - lib/run-state.mjs
+    - lib/run-evidence.mjs
+    - lib/run-controller.mjs
+    - lib/config.mjs
+    - lib/validate.mjs
+    - schema/aria.config.schema.json
+  verification:
+    - node --test test/run-cli.test.mjs test/run-state.test.mjs test/run-evidence.test.mjs test/spec-graph.test.mjs test/config.test.mjs test/config-schema.test.mjs test/validate.test.mjs
+  ```
+
+- [ ] **T4** Write differential checks, the feature map, the budget and the handoff fields into the skills, agents and templates (`content`) → R1.14, R1.15, R2.1, R2.2, R2.3, R2.4, R2.5, R2.6, R3.6, R3.7, R4.4, R4.5, R5.4, R5.5, R5.6
+
+  Update `skills/test/SKILL.md` (differential section, plausible-wrong
+  section, fast own verification, driving the app in end-to-end
+  journeys), `skills/journeys/SKILL.md` (feature map and driving steps),
+  `skills/spec/SKILL.md` (unchanged behaviour as an `R#.#`, `differential`
+  in task-meta), `skills/orchestrate/SKILL.md` (dispatch prompt asks for
+  `understood` first; approved differences in the plan; `slow` in the
+  pull request; `handoff_incomplete` routed to the same worker),
+  `skills/pr-review/SKILL.md`, `agents/test.md` and
+  `templates/spec/tasks.md` (one task shows `differential`). Credit Addy
+  Osmani's "Agentic Verification" and Lauren (@poteto) in the `test`
+  skill. Add `run.verificationBudgetSeconds` to the README's configuration
+  section and one `## Unreleased` line to `CHANGELOG.md`. Do not bump the
+  version.
+
+  ```yaml task-meta
+  id: T4
+  depends_on: [T2, T3]
+  allowed_paths:
+    - skills/test/SKILL.md
+    - skills/journeys/SKILL.md
+    - skills/spec/SKILL.md
+    - skills/orchestrate/SKILL.md
+    - skills/pr-review/SKILL.md
+    - agents/test.md
+    - templates/spec/tasks.md
+    - README.md
+    - CHANGELOG.md
+  verification:
+    - npm test
+    - node bin/aria.mjs validate contracts
+  ```
+
+## Manual/external verification
+
+- Red runs of T1 and T2: checked by the Lead by hand, as in spec 0021.
+  This spec's own handoffs cannot require `understood` until it ships.
+- R1 end to end: in a scratch project, the owner runs a two-task spec, a
+  harness and then a rewrite. The owner sees one unapproved difference
+  refused, approves it in `tasks.md`, re-approves the plan, and sees the
+  task accepted.
+- R2: the owner runs `/aria-orchestrator:journeys` on a web project with
+  no registry and checks that the feature map and driving steps name only
+  commands that exist.
+- Impact is high (`lib/**`, `schema/**`, `skills/**`, `agents/**`; accept
+  decides what is done, and project output enters the evidence): `security`
+  reviews the plan before dispatch and the committed change before close,
+  with attention to the baseline tree chosen from task state, the parsing
+  and caps of project output, and the carry rule.
+
+## Done criteria
+
+- [ ] `npm test` green and `aria validate contracts` with 0 findings.
+- [ ] Every R#.# verified by a test or by the manual checks above.
+- [ ] `security` reviewed the plan before dispatch and the change before done.
+- [ ] Close-out by the Lead after `aria run close`, outside the run, as in
+      spec 0021: rerun `npm test`, paste `aria usage` into the pull request.
+- [ ] After `aria run close`: version bumped and CHANGELOG section written
+      (`CLAUDE.md`), `Status:` updated in the three files.
+- [ ] The draft pull request marked ready for review.
