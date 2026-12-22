@@ -152,6 +152,21 @@ contract and **before** the implementation it proves:
 3. Hand off. The implementation task lists yours in `depends_on`.
 4. The close-out task reruns the same test and records it green.
 
+A Prove-It task declares its red check in `expect_red` in its `task-meta`
+(the command and the failure it must show). The controller runs it before
+the implementation and records the red run itself, so
+`failed_before_implementation` in your handoff is optional for such a task,
+and only for it. A check that is not deterministic proves nothing: a task can
+set `repeat` to run its check several times, and a flaky result is refused.
+
+## Concurrency models
+
+When the design has a concurrency model (locking, a queue, retries, payment,
+billing, or synchronization between devices or services), each invariant of
+the model is proven in the implementation by a property test or an
+assertion, because a model checks the design and not the code. Cite the
+invariant's R#.# in the test name.
+
 A test that passes before the implementation exists proves nothing: fix the
 test, not the record.
 

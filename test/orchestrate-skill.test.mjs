@@ -50,3 +50,26 @@ test("R6.11: the Lead names protected_added in the pull request description", ()
 	assert.match(around, /pull request/i);
 	assert.match(around, /description/i);
 });
+
+// Spec 0021: expect_red in Prove-It tasks, and close checks in spec verify.
+
+test("R1.8 (0021): the orchestrate skill says a Prove-It task declares its red check in expect_red and failed_before_implementation is optional for it", () => {
+	const body = text();
+	assert.match(body, /expect_red/);
+	const at = body.indexOf("expect_red");
+	const around = body.slice(Math.max(0, at - 800), at + 800);
+	assert.match(around, /Prove-It|red check|red run/i);
+	assert.match(body, /failed_before_implementation[^\n]*optional|optional[^\n]*failed_before_implementation/i);
+});
+
+test("R3.9 (0021): the spec verify step says the closing commands belong in run.closeChecks and aria run close runs them", () => {
+	const body = text();
+	const at = body.search(/^###\s+11\.\s+Spec verify/m);
+	assert.ok(at >= 0, "no spec verify step");
+	const rest = body.slice(at + 5);
+	const end = rest.search(/^###?\s/m);
+	const step = end < 0 ? rest : rest.slice(0, end);
+	assert.match(step, /run\.closeChecks/);
+	assert.match(step, /aria run close/);
+	assert.match(step, /closing commands?|close checks?/i);
+});

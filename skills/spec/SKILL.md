@@ -115,6 +115,24 @@ skipped and matter most:
   contract, across separate deploys: a code rollback never rolls back data.
 - **Risks and alternatives considered**: what you rejected and why.
 
+### `## Concurrency model`
+
+`design.md` has a `## Concurrency model` section **when the spec changes
+locking, a queue, retries, payment or billing, or synchronization between
+devices or services**. Otherwise leave it out. It lists:
+
+- the actors (processes, devices, workers, users) that touch the shared state;
+- the events whose order can vary, and what each ordering must not break;
+- the invariants, each one cited as an `R#.#` from `requirements.md`
+  (write the literal `R#.#` form, for example "R2.3: a charge is applied at
+  most once").
+
+It also says how the design was checked: a model (TLA+ with its checker), or
+a property test that generates interleavings of the events. A model includes
+one run where an invariant is broken on purpose and the checker reports it,
+so you know the model can fail. The implementation proves each invariant
+again with a property test or an assertion (see the `test` skill).
+
 ## `tasks.md`
 
 - `T1..Tn` in execution order. Each task names its owner in parentheses
@@ -153,6 +171,12 @@ skipped and matter most:
   device, an external audit), list it under
   `## Manual/external verification`, with who verifies it and how.
 - On completion, check the box and write on the same line where it landed.
+
+- `expect_red` declares the red check of a Prove-It task (the command the
+  controller runs before the implementation, and the failure it must show);
+  `repeat` runs a check several times so a flaky one is refused; a
+  verification entry written `check:<layer>` runs the project's `checks`
+  entries for that layer from `aria.config.json`.
 
 Check the result with `aria validate spec <spec>` and
 `aria validate graph <spec>`.

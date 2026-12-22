@@ -319,3 +319,126 @@ test("R6.2: a task without modifies_protected is unaffected", (t) => {
 	const { code, stdout, stderr } = ariaCli(["validate", "graph", "0001"], root);
 	assert.equal(code, 0, stdout + stderr);
 });
+
+// --- Spec 0021: expect_red, repeat and check layers in the graph (R1.1, R1.6, R1.7, R2.2, R3.2, R3.3) ---
+
+const RED_CHECK = "node tools/exit.mjs 1";
+const P21_CONFIG = { ...CONFIG, checks: { red: [RED_CHECK, "node tools/exit.mjs 2"], unit: ["node tools/check.mjs", "node tools/exit.mjs 0"] } };
+
+function redTask({ id, dependsOn = [], red, repeat, verification = CHECK, requirement = "R1.1" }) {
+	const list = (key, items) => (items === undefined ? "" : `  ${key}:\n${items.map((item) => `    - ${item}`).join("\n")}\n`);
+	return `- [ ] **${id}** Task ${id} (\`backend\`) → ${requirement}
+
+  \`\`\`yaml task-meta
+  id: ${id}
+  depends_on: [${dependsOn.join(", ")}]
+  allowed_paths:
+    - src/lib/**
+${list("expect_red", red)}${repeat === undefined ? "" : `  repeat: ${repeat}\n`}${list("verification", verification)}  \`\`\`
+`;
+}
+
+const redPlan = (...tasks) => PLAN_HEADER + tasks.join("\n");
+
+function redGraph(t, tasks, config = CONFIG) {
+	const root = workspace(t, { tasks: redPlan(...tasks), config });
+	const { code, stdout, stderr } = ariaCli(["validate", "graph", "0001"], root);
+	return { code, text: stdout + stderr };
+}
+
+const mentions = (text, ...words) => namesAll(text, ...words);
+
+test("R1.1, R3.2: a task's node carries expect_red and expands check:<layer> in expect_red and verification, in order", (t) => {
+	const root = workspace(t, {
+		config: P21_CONFIG,
+		tasks: redPlan(
+			redTask({ id: "T1", red: ["check:red"], verification: ["check:unit", "node tools/last.mjs"] }),
+			redTask({ id: "T2", dependsOn: ["T1"], red: [RED_CHECK], verification: ["check:ghost"], requirement: "R1.2" }),
+		),
+	});
+	let graph;
+	assert.doesNotThrow(() => {
+		graph = buildExecutionGraph(join(root, "specs"), SPEC, loadConfig(root));
+	}, "the config with checks loads");
+	assert.deepEqual(parseTaskBlocks(redPlan(redTask({ id: "T1", red: [RED_CHECK] }))).tasks[0].taskMeta.expect_red, [RED_CHECK]);
+	const [t1, t2] = graph.tasks;
+	assert.deepEqual(t1.expect_red, P21_CONFIG.checks.red);
+	assert.deepEqual(t1.verification, [...P21_CONFIG.checks.unit, "node tools/last.mjs"]);
+	assert.deepEqual(t2.expect_red, [RED_CHECK]);
+	assert.deepEqual(t2.verification, ["check:ghost"], "an unknown layer stays as written, for graph validation to report");
+});
+
+test("R1.6: an expect_red command that no task depending on it runs in its verification is reported; one that does is not", (t) => {
+	const bad = redGraph(t, [redTask({ id: "T1", red: [RED_CHECK] }), redTask({ id: "T2", dependsOn: ["T1"], requirement: "R1.2" })]);
+	assert.equal(bad.code, 1, bad.text);
+	assert.ok(mentions(bad.text, "T1", RED_CHECK), bad.text);
+	const good = redGraph(t, [redTask({ id: "T1", red: [RED_CHECK] }), redTask({ id: "T2", dependsOn: ["T1"], verification: [...CHECK, RED_CHECK], requirement: "R1.2" })]);
+	assert.equal(good.code, 0, good.text);
+});
+
+test("R1.6: a task that does not depend on T1 does not prove its red command; a transitive dependant does", (t) => {
+	const unrelated = redGraph(t, [
+		redTask({ id: "T1", red: [RED_CHECK] }),
+		redTask({ id: "T2", verification: [...CHECK, RED_CHECK], requirement: "R1.2" }),
+	]);
+	assert.equal(unrelated.code, 1, unrelated.text);
+	assert.ok(mentions(unrelated.text, "T1", RED_CHECK), unrelated.text);
+	const transitive = redGraph(t, [
+		redTask({ id: "T1", red: [RED_CHECK] }),
+		redTask({ id: "T2", dependsOn: ["T1"], requirement: "R1.2" }),
+		redTask({ id: "T3", dependsOn: ["T2"], verification: [...CHECK, RED_CHECK], requirement: "R1.3" }),
+	]);
+	assert.equal(transitive.code, 0, transitive.text);
+});
+
+test("R1.6: the match is exact: another spelling of the command does not prove it, and an expanded layer does", (t) => {
+	const near = redGraph(t, [
+		redTask({ id: "T1", red: [RED_CHECK] }),
+		redTask({ id: "T2", dependsOn: ["T1"], verification: ["node tools/exit.mjs 10"], requirement: "R1.2" }),
+	]);
+	assert.equal(near.code, 1, near.text);
+	assert.ok(mentions(near.text, "T1", RED_CHECK), near.text);
+	const layer = redGraph(t, [
+		redTask({ id: "T1", red: ["check:red"] }),
+		redTask({ id: "T2", dependsOn: ["T1"], verification: ["check:red"], requirement: "R1.2" }),
+	], P21_CONFIG);
+	assert.equal(layer.code, 0, layer.text);
+});
+
+test("R1.7: an expect_red command that is also in the task's own verification is reported, also through a layer", (t) => {
+	const direct = redGraph(t, [
+		redTask({ id: "T1", red: [RED_CHECK], verification: [...CHECK, RED_CHECK] }),
+		redTask({ id: "T2", dependsOn: ["T1"], verification: [...CHECK, RED_CHECK], requirement: "R1.2" }),
+	]);
+	assert.equal(direct.code, 1, direct.text);
+	assert.ok(mentions(direct.text, "T1", RED_CHECK), direct.text);
+	const layer = redGraph(t, [
+		redTask({ id: "T1", red: ["check:red"], verification: ["check:red"] }),
+		redTask({ id: "T2", dependsOn: ["T1"], verification: ["check:red"], requirement: "R1.2" }),
+	], P21_CONFIG);
+	assert.equal(layer.code, 1, layer.text);
+	assert.ok(mentions(layer.text, "T1", RED_CHECK), layer.text);
+});
+
+test("R2.2: a repeat that is not an integer from 1 to 5 is reported; 1 to 5 is not", (t) => {
+	for (const repeat of ["0", "6", "-1", "2.5", "abc", "1e1"]) {
+		const { code, text } = redGraph(t, [redTask({ id: "T1", repeat })]);
+		assert.equal(code, 1, `${repeat}: ${text}`);
+		assert.ok(mentions(text, "T1", "repeat"), `${repeat}: ${text}`);
+	}
+	for (const repeat of ["1", "3", "5"]) {
+		const { code, text } = redGraph(t, [redTask({ id: "T1", repeat })]);
+		assert.equal(code, 0, `${repeat}: ${text}`);
+	}
+});
+
+test("R3.3: a task that cites a layer checks does not define is reported, in verification and in expect_red", (t) => {
+	const inVerification = redGraph(t, [redTask({ id: "T1", verification: ["check:ghost"] })], P21_CONFIG);
+	assert.equal(inVerification.code, 1, inVerification.text);
+	assert.ok(mentions(inVerification.text, "T1", "ghost"), inVerification.text);
+	const inRed = redGraph(t, [redTask({ id: "T1", red: ["check:ghost"] }), redTask({ id: "T2", dependsOn: ["T1"], verification: ["check:ghost"], requirement: "R1.2" })], P21_CONFIG);
+	assert.equal(inRed.code, 1, inRed.text);
+	assert.ok(mentions(inRed.text, "T1", "ghost"), inRed.text);
+	const defined = redGraph(t, [redTask({ id: "T1", verification: ["check:unit"] })], P21_CONFIG);
+	assert.equal(defined.code, 0, defined.text);
+});

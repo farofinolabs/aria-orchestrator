@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/farofinolabs/aria-orchestrator/blob/main/schema/aria.config.schema.json",
   "title": "ARIA configuration",
-  "description": "aria.config.json at the root of a repository orchestrated by ARIA. lib/config.mjs is the validator the engine runs; this schema describes the same rules for editors and documentation, and the tests keep the two in step. Two rules are checked only by the loader: an impact rule must name an agent declared in \"agents\", and a forbidden claim pattern must compile as a JavaScript regular expression.",
+  "description": "aria.config.json at the root of a repository orchestrated by ARIA. lib/config.mjs is the validator the engine runs; this schema describes the same rules for editors and documentation, and the tests keep the two in step. Three rules are checked only by the loader: an impact rule must name an agent declared in \"agents\", a forbidden claim pattern must compile as a JavaScript regular expression, and each name in run.closeChecks must be a layer defined in checks.",
   "type": "object",
   "required": ["version", "agents"],
   "additionalProperties": false,
@@ -59,8 +59,27 @@
           "type": "array",
           "items": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" },
           "default": []
+        },
+        "verificationRepeats": {
+          "description": "How many times accept runs each verification and expect_red command of a task on the same snapshot. A task's own repeat replaces it. Results that are not all alike are refused as flaky.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 5,
+          "default": 1
+        },
+        "closeChecks": {
+          "description": "Names of layers of checks that aria run close runs once on the committed tree (HEAD) and that must pass for the run to close. Each name must be a layer defined in checks.",
+          "type": "array",
+          "items": { "$ref": "#/$defs/layerName" },
+          "default": []
         }
       }
+    },
+    "checks": {
+      "description": "Named layers of commands that tasks cite as check:<layer> in verification and expect_red, and that run.closeChecks runs at close. Each layer holds at least one command.",
+      "type": "object",
+      "propertyNames": { "$ref": "#/$defs/layerName" },
+      "additionalProperties": { "$ref": "#/$defs/checkLayer" }
     },
     "contracts": {
       "type": "object",
@@ -97,6 +116,17 @@
     }
   },
   "$defs": {
+    "layerName": {
+      "description": "The name of a layer of checks: lowercase letters, digits and hyphens, starting with a letter.",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]*$"
+    },
+    "checkLayer": {
+      "description": "The commands of one layer, run in order.",
+      "type": "array",
+      "minItems": 1,
+      "items": { "type": "string", "minLength": 1, "pattern": "\\S" }
+    },
     "forbiddenClaim": {
       "type": "object",
       "additionalProperties": false,
