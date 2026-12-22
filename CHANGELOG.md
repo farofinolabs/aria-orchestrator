@@ -2,7 +2,12 @@
 
 ## Unreleased
 
+## 0.2.15 — 2026-12-22
+
+Ships spec 0020.
+
 - Test layers (spec 0020): the `test` skill and agent cover agent-usable checks, integration, end-to-end journeys and property tests; the new `/aria-orchestrator:journeys` skill keeps an owner-approved journey registry; `tests.protected` makes `aria run accept` refuse changes to existing protected tests the plan did not list.
+- The run controller judges protected tests before crediting a change to another task, runs a `modifies_protected` task alone (by state, read-only tasks included), reads `aria.config.json` once at accept, blocks the run at the first `protected_test` refusal, and refuses `run create` and a task's first `run start` while a protected test differs from the run's base without an accepted exemption (spec 0020, R6.16 to R6.20).
 
 ## 0.2.14 — 2026-12-15
 

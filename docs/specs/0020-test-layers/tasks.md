@@ -1,7 +1,7 @@
 # Tasks: test layers for coding agents
 
 **Spec ID:** 0020
-**Status:** Draft
+**Status:** Implemented (R1.1 to R7.3, v0.2.15; run 20261222T115212Z-9c4d95, 990/990 tests). Manual end-to-end check of R4.2 to R4.7 not run; R6.20 for a task removed from an amended plan not tested on its own (same check as the create --carry case); known issues SEC-0020-FR1 (Medium) to FR5 open and accepted risk PD9 (tasks.md)
 
 ## Tasks
 
@@ -362,6 +362,28 @@ depends on T8 and T8 no longer on T3; T3 is a confirm-only round after T8.
   (SEC-0020-PD-F7) It confirms that T8's diff of `lib/run-controller.mjs`
   and `lib/run-state.mjs` touches only the functions T8 names, and that
   the functions T8 must keep unchanged are unchanged.
+
+## Known issues (final security review, run 20261222T115212Z-9c4d95)
+
+Under the owner's rule, findings below High go to a follow-up spec.
+
+- **SEC-0020-FR1 (Medium):** `requireNoProtectedDrift` at `create` reads
+  `tests.protected` from the working tree's `aria.config.json`, so a
+  cancelled run that left both an edited protected test and an emptied
+  `tests.protected` can be recreated with no drift found, and the new
+  run's governance records the edited config. Fix: refuse `create` while
+  `aria.config.json` differs from `HEAD`, or read `tests.protected` from
+  `HEAD`.
+- **SEC-0020-FR2 (Low):** `protectedDrift` credits a path to an accepted
+  exempted task without checking that the content still equals that
+  task's `end_tree`.
+- **SEC-0020-FR3 (Low):** a rename from an exempted protected path to
+  another protected path is not listed in `protected_added`.
+- **SEC-0020-FR4 (Low, predates 0020):** a `.gitignore` the task adds
+  hides untracked files from the tree snapshot (route to spec 0021).
+- **SEC-0020-FR5 (Info):** R6.3's `modifies_protected` checks run in
+  `validate graph` and the push-gate, not at `create`/`plan`; a malformed
+  entry exempts nothing.
 
 ## Done criteria
 

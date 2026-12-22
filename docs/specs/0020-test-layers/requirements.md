@@ -1,7 +1,7 @@
 # Requirements: test layers for coding agents
 
 **Spec ID:** 0020
-**Status:** Draft
+**Status:** Implemented (R1.1 to R7.3, v0.2.15; run 20261222T115212Z-9c4d95, 990/990 tests). Manual end-to-end check of R4.2 to R4.7 not run; R6.20 for a task removed from an amended plan not tested on its own (same check as the create --carry case); known issues SEC-0020-FR1 (Medium) to FR5 open and accepted risk PD9 (tasks.md)
 
 ## 1. Summary
 
