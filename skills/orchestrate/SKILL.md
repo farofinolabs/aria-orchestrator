@@ -160,7 +160,10 @@ from the task's `verification`: the command, and what green means. The
 worker reports that command in its handoff; it does not pick a check after
 writing the code. A `test` task that proves an implementation comes
 **before** it, and its prompt asks for the red run as well (see the `test`
-skill).
+skill). A Prove-It task declares its red check in `expect_red` in its
+`task-meta`: the controller runs that red check itself, before the
+implementation, and records the red run. In the handoff,
+`failed_before_implementation` is optional for such a task, and only for it.
 
 ### 6. Handoff
 
@@ -249,6 +252,10 @@ aria validate graph <spec>
 ```
 
 plus the project's own closing commands (its build and full test suite).
+Those closing commands belong in `run.closeChecks` in `aria.config.json`:
+`aria run close` runs these close checks on the committed `HEAD` tree, so a
+red build or suite stops the close. A close-check failure is routed to the
+owner of the failing path as a new attempt; it is never skipped.
 
 ### 12. Close out
 

@@ -15,14 +15,17 @@
 
 - [ ] **T1** Write the failing test for R1.1 and R1.2 (`test`) → R1.1, R1.2
 
-  The test fails before T2 and passes after it; record the red run in the
-  handoff.
+  The test fails before T2 and passes after it. `expect_red` declares the
+  red check: the controller runs it before the implementation and records
+  the red run.
 
   ```yaml task-meta
   id: T1
   depends_on: []
   allowed_paths:
     - e2e/**
+  expect_red:
+    - npm test -- e2e/r1-1.test.mjs
   verification:
     - npm test
   ```
@@ -35,6 +38,7 @@
   allowed_paths:
     - src/lib/**
   verification:
+    - npm test -- e2e/r1-1.test.mjs
     - npm test
   ```
 
