@@ -214,8 +214,13 @@
     without an exemption, edits the protected `e2e/a.spec.ts` outside its
     territory and is refused; the exempted task T_x is refused at
     `start`; A retried without reverting is refused again with `protected
-    test changed: e2e/a.spec.ts` (the path is not credited); A reverted and
-    retried is accepted; then T_x starts.
+    test changed: e2e/a.spec.ts` (the path is not credited). A blocked
+    task's retry cannot be accepted in the same run after an amended plan,
+    because a retry keeps its first attempt's start tree and the
+    amendment and approval events fall in its delta (run
+    20261221T193222Z-7a09c1). So the case ends the way an owner does:
+    cancel the run, revert the protected file, `create --carry` (R6.20
+    lets it through once reverted), approve, A accepted, then T_x starts.
   - R6.16 by state: T_x is still refused at `start` after A's change is
     reverted, while A is `failed`; a read-only task (empty
     `allowed_paths`) that is `running` refuses T_x, and T_x `running`
@@ -231,8 +236,11 @@
     `modifies_protected` changed it.
 
   Only add lines: change and delete no existing line (the Lead checks
-  `git diff --numstat` shows 0 deleted lines, SEC-0020-PD-F8). Record the
-  red run in the handoff: each new case fails on the code at `HEAD`.
+  `git diff --numstat` shows 0 deleted lines, SEC-0020-PD-F8), except the
+  lines of the cases T7 itself added in commit b7eaf46, which it may edit
+  to fix the SEC-0020-F1 case above (the Lead checks `git diff b7eaf46~1`
+  shows 0 deleted lines). Record the red run in the handoff: each new
+  case fails on the code at `HEAD`.
 
   ```yaml task-meta
   id: T7
@@ -271,8 +279,9 @@
   `TRANSITIONS` and `transition`, `requireValidApproval`, `CONTROL_FILES`,
   `compareHandoffToDelta`, `sensitiveChanges`, `carriedIsValid` and
   `completionIsValid`. Change only `concurrencyConflicts`, `recordDefect`,
-  `acceptCommand`'s protected and config block, `startCommand` and
-  `createCommand`, plus any helper they need.
+  `taskFailures`, `acceptCommand`'s protected and config block,
+  `startCommand`, `readyCommand` and `createCommand`, plus any helper they
+  need.
 
   ```yaml task-meta
   id: T8
@@ -307,6 +316,13 @@ files T7 and T8 change (T1 and T5 for `test/run-cli.test.mjs`, T3 for
 `lib/`), then the final review again. Before T8, the Lead confirms that
 T7's diff of `test/run-cli.test.mjs` deletes no line and that the new
 cases fail at `HEAD` (SEC-0020-PD-F8).
+
+Run 20261221T193222Z-7a09c1 accepted T7 (b7eaf46) and T1, and stopped at
+T8 on T7's SEC-0020-F1 case (above). T8's first attempt passed the other
+nine cases; the Lead saved it and T8 restarts from it in the next run,
+after T7 fixes the case. T8 may also change `taskFailures` so that a
+`protected_test` refusal never counts toward the task's failure limit
+(R6.19).
 
 ## Manual/external verification
 
