@@ -94,7 +94,13 @@ const VALID = {
 		run: { externalResources: ["neon", "cloudflare-d1"] },
 		locale: "pt-BR",
 		contracts: { forbidden: [{ pattern: "\\bDockerfile\\b", reason: "this project has no Docker" }] },
+		tests: { journeys: "e2e/JOURNEYS.md", protected: ["e2e/**", "e2e", "test/contract/a.spec.ts"] },
 	}),
+	// R6.1, R6.9, R6.10 (0020)
+	"an empty tests section": withKey({ tests: {} }),
+	"tests with only journeys": withKey({ tests: { journeys: "docs/journeys.md" } }),
+	"tests with an empty protected list": withKey({ tests: { protected: [] } }),
+	"a protected exact file": withKey({ tests: { protected: ["e2e/a.spec.ts"] } }),
 };
 
 const INVALID = {
@@ -137,6 +143,35 @@ const INVALID = {
 	"an agent named LEAD": withKey({ agents: { LEAD: writer } }),
 	"an agent named lEaD": withKey({ agents: { lEaD: writer } }),
 	"a read-only agent named LEAD": withKey({ agents: { LEAD: auditor } }),
+	// R6.1, R6.10 (0020)
+	"tests not an object": withKey({ tests: [] }),
+	"unknown tests key": withKey({ tests: { folder: "e2e" } }),
+	"numeric journeys": withKey({ tests: { journeys: 7 } }),
+	"protected not an array": withKey({ tests: { protected: "e2e/**" } }),
+	"protected holding an empty string": withKey({ tests: { protected: [""] } }),
+	"protected holding a number": withKey({ tests: { protected: [3] } }),
+	"protected with a single star": withKey({ tests: { protected: ["e2e/*.spec.ts"] } }),
+	"protected with ** in the middle": withKey({ tests: { protected: ["e2e/**/x.ts"] } }),
+	"protected absolute": withKey({ tests: { protected: ["/abs/**"] } }),
+	"protected leaving the repository": withKey({ tests: { protected: ["../e2e/**"] } }),
+	"protected with a leading ./": withKey({ tests: { protected: ["./e2e/**"] } }),
+	"protected with a backslash": withKey({ tests: { protected: ["e2e\\a.spec.ts"] } }),
+	"protected with an empty segment": withKey({ tests: { protected: ["e2e//a.spec.ts"] } }),
+	"protected with a . segment": withKey({ tests: { protected: ["e2e/./a.spec.ts"] } }),
+	"protected negated with !": withKey({ tests: { protected: ["!e2e/**"] } }),
+	"journeys leaving the repository": withKey({ tests: { journeys: "../J.md" } }),
+	"journeys absolute": withKey({ tests: { journeys: "/abs/J.md" } }),
+	"journeys not .md": withKey({ tests: { journeys: "e2e/JOURNEYS.txt" } }),
+	"journeys under .claude": withKey({ tests: { journeys: ".claude/settings.json" } }),
+	"journeys under .github": withKey({ tests: { journeys: ".github/workflows/ci.md" } }),
+	"journeys under .git": withKey({ tests: { journeys: ".git/J.md" } }),
+	"journeys under .aria": withKey({ tests: { journeys: ".aria/J.md" } }),
+	"journeys under node_modules": withKey({ tests: { journeys: "node_modules/p/J.md" } }),
+	"journeys is CLAUDE.md at depth": withKey({ tests: { journeys: "docs/CLAUDE.md" } }),
+	"journeys is claude.md in lower case": withKey({ tests: { journeys: "docs/claude.md" } }),
+	"journeys is AGENTS.md": withKey({ tests: { journeys: "AGENTS.md" } }),
+	"journeys is CLAUDE.local.md": withKey({ tests: { journeys: "CLAUDE.local.md" } }),
+	"journeys is aria.config.json": withKey({ tests: { journeys: "aria.config.json" } }),
 };
 
 // R3.2 (0016): only the exact name is reserved.
@@ -185,7 +220,7 @@ test("schema and loader declare the same keys and enums", () => {
 	assert.deepEqual(keys(schema.$defs.agent), [...KNOWN_KEYS.agent].sort());
 	assert.deepEqual(keys(schema.$defs.impactRule), [...KNOWN_KEYS.impactRule].sort());
 	assert.deepEqual(keys(schema.$defs.forbiddenClaim), ["pattern", "reason"]);
-	for (const section of ["specs", "evidence", "run", "contracts"]) {
+	for (const section of ["specs", "evidence", "run", "contracts", "tests"]) {
 		assert.deepEqual(keys(schema.properties[section]), [...KNOWN_KEYS[section]].sort());
 	}
 	assert.deepEqual(schema.$defs.agent.properties.mode.enum, VALID_MODES);

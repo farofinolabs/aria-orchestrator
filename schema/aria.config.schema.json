@@ -74,6 +74,22 @@
         }
       }
     },
+    "tests": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "journeys": {
+          "description": "Registry of critical user journeys written by the journeys skill: a normalised repository-relative .md path that is not a control file (.claude/, .git/, .aria/, .github/, node_modules/, or aria.config.json, CLAUDE.md, CLAUDE.local.md, AGENTS.md, CODEOWNERS at any depth). The loader folds case as spec 0017 does; this pattern folds ASCII case only.",
+          "$ref": "#/$defs/journeysPath"
+        },
+        "protected": {
+          "description": "Test paths a run cannot modify, delete or rename away unless the approved plan lists them in modifies_protected. An exact path (a file, or a directory with everything under it) or a directory ending in one /**; no other *, no leading !, normalised. Matched with case folded.",
+          "type": "array",
+          "items": { "$ref": "#/$defs/protectedPath" },
+          "default": []
+        }
+      }
+    },
     "locale": {
       "description": "Language of the approval label and the questions ARIA asks.",
       "enum": ["en", "pt-BR"],
@@ -124,6 +140,21 @@
         "requirement": { "enum": ["required", "recommended"] },
         "rule": { "description": "Name shown as the reason for the review.", "type": "string", "minLength": 1 },
         "match": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "protectedPath": {
+      "description": "A normalised repository-relative path: an exact path or one trailing /**, with no other * and no leading !.",
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^(?!!)[^/\\\\*:]*[^/\\\\*:. ](/[^/\\\\*:]*[^/\\\\*:. ])*(/\\*\\*)?$"
+    },
+    "journeysPath": {
+      "description": "A normalised repository-relative path that ends in .md and is not a control file.",
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^(?=.*\\.md$)[^/\\\\:]*[^/\\\\:. ](/[^/\\\\:]*[^/\\\\:. ])*$",
+      "not": {
+        "pattern": "^(\\.[Cc][Ll][Aa][Uu][Dd][Ee]|\\.[Gg][Ii][Tt]|\\.[Aa][Rr][Ii][Aa]|\\.[Gg][Ii][Tt][Hh][Uu][Bb]|[Nn][Oo][Dd][Ee]_[Mm][Oo][Dd][Uu][Ll][Ee][Ss])/|(^|/)([Aa][Rr][Ii][Aa]\\.[Cc][Oo][Nn][Ff][Ii][Gg]\\.[Jj][Ss][Oo][Nn]|[Cc][Ll][Aa][Uu][Dd][Ee]\\.([Ll][Oo][Cc][Aa][Ll]\\.)?[Mm][Dd]|[Aa][Gg][Ee][Nn][Tt][Ss]\\.[Mm][Dd]|[Cc][Oo][Dd][Ee][Oo][Ww][Nn][Ee][Rr][Ss])$"
       }
     },
     "containedPath": {

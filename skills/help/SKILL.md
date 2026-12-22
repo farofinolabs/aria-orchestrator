@@ -24,6 +24,7 @@ Print each group and its lines as written here.
 - `/aria-orchestrator:orchestrate` - run an approved spec from reality check to close-out.
 - `/aria-orchestrator:interview` - confirm the intent, one question at a time, before a spec exists.
 - `/aria-orchestrator:spec` - write or close a spec: EARS criteria and `tasks.md`.
+- `/aria-orchestrator:journeys` - propose the critical user journeys of this project and write the ones you select to a registry.
 - `/aria-orchestrator:follow-run` - one `/loop` tick over the run you selected.
 
 ## Review

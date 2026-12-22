@@ -44,5 +44,9 @@
   },
   "run": {
     "externalResources": []
+  },
+  "tests": {
+    "journeys": "e2e/JOURNEYS.md",
+    "protected": ["e2e/**"]
   }
 }

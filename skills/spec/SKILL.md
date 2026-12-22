@@ -72,6 +72,23 @@ The only document that creates a requirement.
   invalidates the design, including the runtime's limits.
 - **Open questions**: leave open what is genuinely open.
 
+A criterion that states a **threshold** (a numeric, date or ordinal limit:
+"over 100.00", "after the 5th", "at least Gold") gives at least one example
+on each side of the threshold and one at the threshold, in the criterion or
+in a table under its story. Without them the code and its test can share the
+same misreading of "over". The test asserts every example; it invents none.
+
+| Order total | Charged |
+|---|---|
+| 100.00 | 100.00 |
+| 100.01 | 90.01 |
+| 101.00 | 90.90 |
+
+An invariant that a property test will check ("a total is never negative",
+"processing an event twice equals once") is written as an `R#.#` in
+`requirements.md`, so the owner approves the property with the plan. An agent
+may propose a property, but it does not choose it.
+
 For every criterion, ask _which assertion proves this?_ If the answer is "it
 depends", rewrite it. Cover the unhappy path: every rule that can be broken
 deserves an `IF … THEN`, so the test author does not have to invent the
@@ -177,6 +194,7 @@ mark the original `Superseded` citing its successors, and do not delete it.
 | Happy path only | Every rule that can be broken gets an `IF … THEN` |
 | Two `SHALL`s in one item | One behaviour per item: two tests, two numbers |
 | A new requirement in `design.md` or `tasks.md` | Send it back to `requirements.md` with its own number |
+| A threshold with no example at the edge | Examples on each side of it and at it, in the criterion or a table |
 | Empty non-goals | They hold the line on scope later |
 | Reusing a discarded number | Sequential; gaps are permanent |
 | `Implemented` with a hidden loose end | Write the loose end on the same line |

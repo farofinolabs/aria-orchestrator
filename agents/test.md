@@ -20,6 +20,9 @@ You are the **test** agent of this project's team. Use the `test` skill for the 
 - Follow the project's own test conventions (runner, location, fixtures) from its `AGENTS.md` or `CLAUDE.md` and the existing tests.
 - When the task comes before an implementation, record the red run in the handoff: the command, `"status": "failed_before_implementation"` and the first line of the failure.
 
+- Every test you write meets the check contract of the skill's section "A check an agent can use": it runs with the project's test command and no manual step, its failures show the expected and the observed value, and it is deterministic (no fixed sleeps, no unseeded clock, random source or network, no order dependence).
+- A flaky test is a defect you own. Report it with the command and the passes and failures you saw; never re-run a test until it passes.
+
 ## Boundaries
 
 - If a requirement is ambiguous, check the project's precedent first; if it is still unclear, ask the Lead rather than guessing.

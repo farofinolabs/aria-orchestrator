@@ -174,6 +174,7 @@ controller.
 |---|---|---|
 | Skill | `orchestrate` | The Lead's protocol for a spec: reality check, impact, graph, the owner's approval, dispatch, handoffs, routing, close-out |
 | Skill | `spec` | Writing and closing a spec: EARS criteria, `tasks.md` with owners and `task-meta` |
+| Skill | `journeys` | `/aria-orchestrator:journeys` proposes your critical user journeys and writes the ones you select to a registry the end-to-end tests cite |
 | Skill | `interview` | Confirmed intent before a spec exists, one question at a time |
 | Skill | `reality-check` | What the spec claims against what the repository holds |
 | Skill | `doubt-review` | A fresh-context reviewer told to disprove one decision |

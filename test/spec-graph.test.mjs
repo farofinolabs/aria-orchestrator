@@ -17,7 +17,7 @@ import {
 	parseDependencyGraphSection,
 	parseTaskBlocks,
 } from "../lib/spec-parsing.mjs";
-import { SPEC, TASKS, workspace, writeFile } from "./helpers/workspace.mjs";
+import { CONFIG, SPEC, TASKS, workspace, writeFile } from "./helpers/workspace.mjs";
 
 test("requirement ranges expand to individual ids", () => {
 	assert.deepEqual([...expandRequirementTokens("covers R1.2–R1.4 and R2.1")], [
@@ -236,6 +236,86 @@ test("R1.3: no finding when every writer of the test task's requirements is T or
 
 test("R1.3: a task whose check is not the full suite is never a finding", (t) => {
 	const root = workspace(t, { tasks: deadlockPlan({ t2Verification: CHECK }) });
+	const { code, stdout, stderr } = ariaCli(["validate", "graph", "0001"], root);
+	assert.equal(code, 0, stdout + stderr);
+});
+
+// --- Spec 0020: modifies_protected in task-meta (R6.2, R6.3) ----------------------------
+
+function protectedPlan(modifies, allowed = ["e2e/**"]) {
+	const list = modifies.map((entry) => `    - ${JSON.stringify(entry)}`).join("\n");
+	return `${PLAN_HEADER}- [ ] **T1** Change a protected test (\`test\`) → R1.1
+
+  \`\`\`yaml task-meta
+  id: T1
+  depends_on: []
+  allowed_paths:
+${allowed.map((path) => `    - ${path}`).join("\n")}
+  modifies_protected:
+${list}
+  verification:
+    - node tools/check.mjs
+  \`\`\`
+`;
+}
+
+const PROTECTED_CONFIG = { ...CONFIG, tests: { protected: ["e2e/**"] } };
+
+function graphOf(t, modifies, allowed) {
+	const root = workspace(t, { tasks: protectedPlan(modifies, allowed), config: PROTECTED_CONFIG });
+	return ariaCli(["validate", "graph", "0001"], root);
+}
+
+test("R6.2: a modifies_protected list of exact protected files inside allowed_paths passes the graph", (t) => {
+	const { code, stdout, stderr } = graphOf(t, ["e2e/a.spec.ts", "e2e/deep/b.spec.ts"]);
+	assert.equal(code, 0, stdout + stderr);
+	assert.match(stdout, /0 findings/);
+});
+
+test("R6.3: an entry outside allowed_paths is reported", (t) => {
+	const { code, stdout, stderr } = graphOf(t, ["e2e/other/a.spec.ts"], ["e2e/specs/**"]);
+	assert.equal(code, 1, stdout + stderr);
+	assert.ok(namesAll(stdout + stderr, "T1", "e2e/other/a.spec.ts", "modifies_protected"), stdout + stderr);
+});
+
+test("R6.3: an entry that matches no tests.protected pattern is reported", (t) => {
+	const root = workspace(t, { tasks: protectedPlan(["e2e/a.spec.ts"]), config: { ...CONFIG, tests: { protected: ["contract/**"] } } });
+	const { code, stdout, stderr } = ariaCli(["validate", "graph", "0001"], root);
+	assert.equal(code, 1, stdout + stderr);
+	assert.ok(namesAll(stdout + stderr, "T1", "e2e/a.spec.ts", "modifies_protected"), stdout + stderr);
+});
+
+test("R6.3: with no tests.protected, any modifies_protected entry is reported", (t) => {
+	const root = workspace(t, { tasks: protectedPlan(["e2e/a.spec.ts"]) });
+	const { code, stdout, stderr } = ariaCli(["validate", "graph", "0001"], root);
+	assert.equal(code, 1, stdout + stderr);
+	assert.ok(namesAll(stdout + stderr, "T1", "e2e/a.spec.ts", "modifies_protected"), stdout + stderr);
+});
+
+test("R6.3: an entry with * is reported", (t) => {
+	for (const entry of ["e2e/**/checkout.spec.ts", "e2e/*.spec.ts", "e2e/**"]) {
+		const { code, stdout, stderr } = graphOf(t, [entry]);
+		assert.equal(code, 1, `${entry}: ${stdout}${stderr}`);
+		assert.ok(namesAll(stdout + stderr, "T1", entry, "modifies_protected"), `${entry}: ${stdout}${stderr}`);
+	}
+});
+
+test("R6.3: an entry with .. or that is not normalised is reported", (t) => {
+	for (const entry of ["e2e/../e2e/a.spec.ts", "../e2e/a.spec.ts", "./e2e/a.spec.ts", "/e2e/a.spec.ts", "e2e//a.spec.ts", "e2e\\a.spec.ts"]) {
+		const { code, stdout, stderr } = graphOf(t, [entry]);
+		assert.equal(code, 1, `${entry}: ${stdout}${stderr}`);
+		assert.ok(namesAll(stdout + stderr, "T1", "modifies_protected"), `${entry}: ${stdout}${stderr}`);
+	}
+});
+
+test("R6.3: an entry that starts with ! is reported", (t) => {
+	const { code, stdout, stderr } = graphOf(t, ["!e2e/**"]);
+	assert.equal(code, 1, stdout + stderr);
+	assert.ok(namesAll(stdout + stderr, "T1", "!e2e/**", "modifies_protected"), stdout + stderr);
+});
+
+test("R6.2: a task without modifies_protected is unaffected", (t) => {
+	const root = workspace(t, { config: PROTECTED_CONFIG });
 	const { code, stdout, stderr } = ariaCli(["validate", "graph", "0001"], root);
 	assert.equal(code, 0, stdout + stderr);
 });

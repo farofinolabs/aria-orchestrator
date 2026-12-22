@@ -111,6 +111,13 @@ too: if any owner folds to `lead` and no `security` pre-review ran, it
 requests one before the approval question. Also, a plan with a `lead` task
 always gets the `security` pre-review.
 
+**Protected tests (`modifies_protected`).** When a task in
+`aria run plan --json` has `modifies_protected`, show those paths in the plan
+under their own heading, `Protected tests this plan changes`, next to the
+task's owner. They are existing tests under `tests.protected` that the task
+may change; the owner's click approves them. A task without the field shows
+no such heading.
+
 `run plan` returns `approval_prefix` (12 hex of the plan digest) and
 `approval_question`, the exact question in the config's locale. Show the
 plan in text, then call `AskUserQuestion` with `approval_question` **exactly
@@ -223,7 +230,11 @@ failure, on:
 - a destructive migration;
 - accepting a Critical or High risk from `security`;
 - a deploy, rollback, secret or merge;
-- any action the approved plan reserved for the owner.
+- any action the approved plan reserved for the owner;
+- a `protected_test` finding (`protected test changed: <path>`): a task
+  changed or deleted an existing protected test the plan did not list. Do
+  not retry it automatically. A refusal that mixes this finding with others
+  is categorized `protected_test` too.
 
 ### 11. Spec verify
 
@@ -251,6 +262,10 @@ task's change do not count. Never cancel a run that is `ready_for_review`.
 After `aria run close`, run `aria usage <run-id>` and paste its stdout,
 unchanged, into the pull request description under a `Token usage` heading.
 What the command writes to stderr is not for the pull request.
+
+When `aria run accept` listed `protected_added` for any task (new files under
+a protected path, such as a setup file the runner loads on its own), name
+those paths in the pull request description, so a reviewer sees them.
 
 Update `Status:` in the spec's three files to what actually exists, never
 optimistic; list any requirement left unverified, with the reason.
