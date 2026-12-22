@@ -175,3 +175,22 @@ test("R7.2: at least two properties per rule, with the example of a total that a
 	assert.match(text, /returns? 0/i);
 	assert.match(text, /never negative|not negative/i);
 });
+
+// Spec 0021: Prove-It with expect_red, and invariants proven in the code.
+
+test("R1.8 (0021): the Prove-It section says a Prove-It task declares its red check in expect_red and failed_before_implementation is optional for it", () => {
+	const text = section(skill(), "Prove-It");
+	assert.match(text, /expect_red/);
+	assert.match(text, /failed_before_implementation/);
+	assert.match(text, /optional/i);
+});
+
+test("R4.4 (0021): each invariant of a concurrency model is proven in the code by a property test or an assertion, because a model checks the design", () => {
+	const text = skill();
+	assert.match(text, /concurrency model/i);
+	assert.match(text, /invariant/i);
+	assert.match(text, /propert(y|ies) test/i);
+	assert.match(text, /assertion/i);
+	assert.match(text, /checks? the design/i);
+	assert.match(text, /not the code|rather than the code/i);
+});

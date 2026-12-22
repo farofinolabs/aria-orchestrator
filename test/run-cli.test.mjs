@@ -2302,3 +2302,586 @@ test("R6.20: the same start is allowed when an accepted task that lists the path
 	const started = run(root, ["start", runId, "T2"]);
 	assert.equal(started.code, 0, `credited path: ${started.stdout}${started.stderr}`);
 });
+
+// --- Spec 0021: checks the controller proves -------------------------------------------
+//
+// Red checks (R1), repeats (R2) and close checks (R3). Every fixture is a git
+// repository under os.tmpdir(); the flaky counter and the markers live in a
+// scratch directory outside it, because accept runs on a snapshot of the tree.
+
+const P21_TOOLS = {
+	"tools/exit.mjs": "process.exit(Number(process.argv[2]));\n",
+	"tools/signal.mjs": 'process.kill(process.pid, "SIGKILL");\n',
+	"tools/flaky.mjs": `import { existsSync, readFileSync, writeFileSync } from "node:fs";
+const file = process.argv[2];
+const count = existsSync(file) ? Number(readFileSync(file, "utf8")) : 0;
+writeFileSync(file, String(count + 1));
+process.exit(count % 2 === 0 ? 0 : 1);
+`,
+	"tools/mark.mjs": `import { appendFileSync } from "node:fs";
+appendFileSync(process.argv[2], "ran\\n");
+process.exit(1);
+`,
+};
+const P21_HEAD = "# Tasks - Run fixture\n\n**Spec ID:** 0001\n**Status:** Approved\n\n";
+const P21_RED = ["node tools/exit.mjs 1"];
+const P21_CHECK = ["node tools/check.mjs"];
+
+const p21Escape = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+function p21Scratch(t) {
+	const dir = realpathSync(mkdtempSync(join(tmpdir(), "aria-p21-")));
+	t.after(() => rmSync(dir, { recursive: true, force: true }));
+	return dir;
+}
+
+function p21Task({ id = "T1", owner = "backend", dependsOn = [], paths = ["src/lib/**"], requirement = "R1.1", red, repeat, verification = P21_CHECK }) {
+	const list = (key, items) => (items === undefined ? "" : `  ${key}:\n${items.map((item) => `    - ${item}`).join("\n")}\n`);
+	return `- [ ] **${id}** Task ${id} (\`${owner}\`) \u2192 ${requirement}
+
+  Body of task ${id}.
+
+  \`\`\`yaml task-meta
+  id: ${id}
+  depends_on: [${dependsOn.join(", ")}]
+${list("allowed_paths", paths)}${list("expect_red", red)}${repeat === undefined ? "" : `  repeat: ${repeat}\n`}${list("verification", verification)}  \`\`\`
+`;
+}
+
+// T1 declares the red check; T2 depends on it and cites the same commands in its verification (R1.6).
+function p21Pair({ red, repeat, verification = P21_CHECK, t2Verification } = {}) {
+	return [
+		p21Task({ id: "T1", red, repeat, verification }),
+		p21Task({ id: "T2", dependsOn: ["T1"], requirement: "R1.2", verification: t2Verification ?? [...P21_CHECK, ...(red ?? [])] }),
+	];
+}
+
+function p21Config({ checks, closeChecks, repeats } = {}) {
+	return {
+		...CONFIG,
+		...(checks ? { checks } : {}),
+		run: {
+			...CONFIG.run,
+			...(closeChecks ? { closeChecks } : {}),
+			...(repeats === undefined ? {} : { verificationRepeats: repeats }),
+		},
+	};
+}
+
+function p21Workspace(t, { pair, tasks, config } = {}) {
+	const root = workspace(t, { tasks: P21_HEAD + (tasks ?? p21Pair(pair)).join("\n"), config });
+	for (const [path, body] of Object.entries(P21_TOOLS)) writeFile(root, path, body);
+	commitAll(root, "spec 0021 tools");
+	return root;
+}
+
+async function p21Started(t, options = {}) {
+	const root = p21Workspace(t, options);
+	const runId = await approvedRun(root);
+	const started = run(root, ["start", runId, "T1"]);
+	assert.equal(started.code, 0, output(started));
+	return { root, runId };
+}
+
+function p21Accept(root, runId) {
+	writeFile(root, "src/lib/new.txt", "new\n");
+	return run(root, ["accept", runId, "T1", handoff(root, "t1.json", HANDOFF_T1)]);
+}
+
+function p21Refused(result) {
+	assert.equal(result.code, 1, output(result));
+	const body = result.json();
+	assert.equal(body.ok, false);
+	return body;
+}
+
+const p21EvidenceFile = (root, runId, id) => join(runDir(root, runId), "evidence", `${id}.json`);
+const p21StateFile = (root, runId, id = "T1") => join(runDir(root, runId), "tasks", `${id}.json`);
+function p21Evidence(root, runId, id) {
+	const path = p21EvidenceFile(root, runId, id);
+	const dir = join(runDir(root, runId), "evidence");
+	assert.ok(existsSync(path), `evidence ${id} is missing; the directory holds: ${existsSync(dir) ? readdirSync(dir).join(", ") : "nothing"}`);
+	return readJson(path);
+}
+
+// A run whose T1 was accepted with a proven red check and committed.
+async function p21Source(t, { pair = { red: P21_RED }, cancel = true } = {}) {
+	const { root, runId } = await p21Started(t, { pair });
+	const accepted = p21Accept(root, runId);
+	assert.equal(accepted.code, 0, output(accepted));
+	commitAll(root, "accepted T1");
+	if (cancel) assert.equal(run(root, ["cancel", runId, "--reason", "re-plan"]).code, 0);
+	return { root, runId };
+}
+
+// --- R1.1 to R1.5: the red check at accept ---
+
+test("R1.1, R1.2, R1.5, R1.11: expect_red commands that fail are proven; each run is recorded as red on the task's end tree", async (t) => {
+	const { root, runId } = await p21Started(t, { pair: { red: ["node tools/exit.mjs 1", "node tools/exit.mjs 2"] } });
+	const accepted = p21Accept(root, runId);
+	assert.equal(accepted.code, 0, output(accepted));
+	assert.deepEqual(accepted.json().findings, []);
+	const state = readJson(p21StateFile(root, runId));
+	assert.deepEqual(state.evidence, ["T1-a1-c1"], "a red record is not verification evidence");
+	assert.deepEqual(state.red_evidence, ["T1-a1-red1-r1", "T1-a1-red2-r1"]);
+	const verification = p21Evidence(root, runId, "T1-a1-c1");
+	for (const [id, command, exitCode] of [
+		["T1-a1-red1-r1", "node tools/exit.mjs 1", 1],
+		["T1-a1-red2-r1", "node tools/exit.mjs 2", 2],
+	]) {
+		const record = p21Evidence(root, runId, id);
+		assert.equal(record.expected, "red", id);
+		assert.equal(record.command, command, id);
+		assert.equal(record.exit_code, exitCode, id);
+		assert.equal(record.task_id, "T1", id);
+		assert.equal(record.tree, verification.tree, `${id}: the same snapshot as the verification`);
+		assert.equal(record.tree, state.end_tree, id);
+		assert.equal(record.repeat, undefined, `${id}: no repeat field at repeat 1`);
+	}
+});
+
+test("R1.5: exit codes next to 0, 126 and 127 still count as a red check", async (t) => {
+	const { root, runId } = await p21Started(t, { pair: { red: ["node tools/exit.mjs 125", "node tools/exit.mjs 128", "node tools/exit.mjs 255"] } });
+	const accepted = p21Accept(root, runId);
+	assert.equal(accepted.code, 0, output(accepted));
+	assert.equal(readJson(p21StateFile(root, runId)).red_evidence?.length, 3);
+});
+
+test("R1.2: the red commands run after the verification passes, and never when it fails", async (t) => {
+	const scratch = p21Scratch(t);
+	const marker = join(scratch, "after-pass");
+	const passing = await p21Started(t, { pair: { red: [`node tools/mark.mjs ${marker}`] } });
+	const accepted = p21Accept(passing.root, passing.runId);
+	assert.equal(accepted.code, 0, output(accepted));
+	assert.equal(existsSync(marker), true, "the red command ran on the snapshot after a passing verification");
+
+	const failedMarker = join(scratch, "after-fail");
+	const failing = await p21Started(t, { pair: { red: [`node tools/mark.mjs ${failedMarker}`] } });
+	writeFile(failing.root, "src/lib/flag.txt", "FAIL\n");
+	writeFile(failing.root, "src/lib/new.txt", "new\n");
+	const body = { ...HANDOFF_T1, changed_files: ["src/lib/flag.txt", "src/lib/new.txt"] };
+	const refused = p21Refused(run(failing.root, ["accept", failing.runId, "T1", handoff(failing.root, "t1.json", body)]));
+	assert.ok(refused.findings.some((finding) => finding.startsWith("verification failed:")), refused.findings.join(" | "));
+	assert.equal(existsSync(failedMarker), false, "a red command ran although the verification failed");
+	assert.deepEqual(
+		readdirSync(join(runDir(failing.root, failing.runId), "evidence")).filter((name) => name.includes("red")),
+		[],
+	);
+});
+
+test("R1.3: an expect_red command that exits 0 refuses the task as vacuous_test", async (t) => {
+	const { root, runId } = await p21Started(t, { pair: { red: ["node tools/exit.mjs 0"] } });
+	const refused = p21Refused(p21Accept(root, runId));
+	assert.ok(refused.findings.includes("expected red but passed: node tools/exit.mjs 0"), refused.findings.join(" | "));
+	assert.equal(refused.routing.category, "vacuous_test");
+	assert.equal(readJson(p21StateFile(root, runId)).state, "failed");
+});
+
+for (const [label, command] of [
+	["exits 127", "node tools/exit.mjs 127"],
+	["exits 126", "node tools/exit.mjs 126"],
+	["is killed by a signal", "node tools/signal.mjs"],
+]) {
+	test(`R1.4: an expect_red command that ${label} refuses the task as verification_failed, not as a red check`, async (t) => {
+		const { root, runId } = await p21Started(t, { pair: { red: [command] } });
+		const refused = p21Refused(p21Accept(root, runId));
+		const finding = refused.findings.find((item) => item.startsWith("expected red but did not run:"));
+		assert.match(finding ?? "", new RegExp(`^expected red but did not run: ${p21Escape(command)} \\(.+\\)$`), refused.findings.join(" | "));
+		assert.equal(refused.routing.category, "verification_failed");
+		assert.equal(refused.findings.some((item) => item.startsWith("expected red but passed")), false);
+	});
+}
+
+// --- R2: repeats and flakes ---
+
+test("R2.4: a verification that passes once and fails once is refused as flaky, never accepted on the lucky run", async (t) => {
+	const counter = join(p21Scratch(t), "counter");
+	const command = `node tools/flaky.mjs ${counter}`;
+	const { root, runId } = await p21Started(t, { pair: { repeat: 2, verification: [command], t2Verification: P21_CHECK } });
+	const refused = p21Refused(p21Accept(root, runId));
+	assert.ok(refused.findings.includes(`flaky: ${command} (passed 1 of 2)`), refused.findings.join(" | "));
+	assert.equal(refused.routing.category, "flaky");
+});
+
+test("R2.4, R1.2: an expect_red command that fails once and passes once is refused as flaky", async (t) => {
+	const counter = join(p21Scratch(t), "counter");
+	const command = `node tools/flaky.mjs ${counter}`;
+	const { root, runId } = await p21Started(t, { pair: { repeat: 2, red: [command] } });
+	const refused = p21Refused(p21Accept(root, runId));
+	assert.ok(refused.findings.includes(`flaky: ${command} (passed 1 of 2)`), refused.findings.join(" | "));
+	assert.equal(refused.routing.category, "flaky");
+});
+
+test("R2.3, R1.11: at repeat 2 a red command that fails both times is proven, with one record per run", async (t) => {
+	const { root, runId } = await p21Started(t, { pair: { repeat: 2, red: P21_RED } });
+	const accepted = p21Accept(root, runId);
+	assert.equal(accepted.code, 0, output(accepted));
+	const state = readJson(p21StateFile(root, runId));
+	assert.deepEqual(state.red_evidence, ["T1-a1-red1-r1", "T1-a1-red1-r2"]);
+	assert.equal(p21Evidence(root, runId, "T1-a1-red1-r2").repeat, 2);
+});
+
+test("R2.3: with a task repeat of 3 each verification command runs three times, with its own evidence", async (t) => {
+	const { root, runId } = await p21Started(t, { pair: { repeat: 3, verification: ["node tools/check.mjs", "node tools/exit.mjs 0"], t2Verification: P21_CHECK } });
+	const accepted = p21Accept(root, runId);
+	assert.equal(accepted.code, 0, output(accepted));
+	const ids = ["c1", "c2"].flatMap((check) => [1, 2, 3].map((r) => `T1-a1-${check}-r${r}`));
+	assert.deepEqual(readJson(p21StateFile(root, runId)).evidence, ids);
+	for (const id of ids) {
+		const record = p21Evidence(root, runId, id);
+		assert.equal(record.repeat, Number(id.slice(-1)), id);
+		assert.equal(record.exit_code, 0, id);
+	}
+	assert.equal(readyState(root, runId, "T1"), "completed", "the completion check reads the repeated ids");
+});
+
+test("R2.1, R2.3: run.verificationRepeats applies to a task with no repeat of its own", async (t) => {
+	const { root, runId } = await p21Started(t, { config: p21Config({ repeats: 2 }) });
+	const accepted = p21Accept(root, runId);
+	assert.equal(accepted.code, 0, output(accepted));
+	assert.deepEqual(readJson(p21StateFile(root, runId)).evidence, ["T1-a1-c1-r1", "T1-a1-c1-r2"]);
+});
+
+test("R2.2: a task repeat replaces run.verificationRepeats", async (t) => {
+	const { root, runId } = await p21Started(t, { config: p21Config({ repeats: 3 }), pair: { repeat: 1 } });
+	const accepted = p21Accept(root, runId);
+	assert.equal(accepted.code, 0, output(accepted));
+	assert.deepEqual(readJson(p21StateFile(root, runId)).evidence, ["T1-a1-c1"]);
+});
+
+test("R2.4: a verification that fails every time is a verification failure, not a flake, and every run is recorded", async (t) => {
+	const { root, runId } = await p21Started(t, { pair: { repeat: 2, verification: ["node tools/exit.mjs 1"], t2Verification: P21_CHECK } });
+	const refused = p21Refused(p21Accept(root, runId));
+	assert.equal(refused.routing.category, "verification_failed");
+	assert.equal(refused.findings.some((finding) => finding.startsWith("flaky:")), false);
+	assert.equal(p21Evidence(root, runId, "T1-a1-c1-r1").exit_code, 1);
+	assert.equal(p21Evidence(root, runId, "T1-a1-c1-r2").exit_code, 1);
+});
+
+test("R2.5, R2.1: at a repeat of 1 each command runs once, with the evidence id and record of before", async (t) => {
+	const counter = join(p21Scratch(t), "counter");
+	const command = `node tools/flaky.mjs ${counter}`;
+	const { root, runId } = await p21Started(t, { config: p21Config({ repeats: 1 }), pair: { verification: [command], t2Verification: P21_CHECK } });
+	const accepted = p21Accept(root, runId);
+	assert.equal(accepted.code, 0, output(accepted));
+	assert.equal(readFileSync(counter, "utf8"), "1", "the command ran once");
+	assert.deepEqual(readJson(p21StateFile(root, runId)).evidence, ["T1-a1-c1"]);
+	assert.equal("repeat" in p21Evidence(root, runId, "T1-a1-c1"), false);
+});
+
+// --- R1.9, R1.11, R3.13: a red check counts only with exact, bound records ---
+
+function p21RedIds(root, runId) {
+	const state = readJson(p21StateFile(root, runId));
+	assert.ok(Array.isArray(state.red_evidence) && state.red_evidence.length === 1, `red_evidence of T1: ${JSON.stringify(state.red_evidence)}`);
+	assert.ok(existsSync(p21EvidenceFile(root, runId, state.red_evidence[0])), "the red record exists");
+	return state.red_evidence;
+}
+
+test("R1.9, R1.11: control: a proven red check keeps T1 completed, and a carry takes it over", async (t) => {
+	const { root, runId } = await p21Source(t, { cancel: false });
+	p21RedIds(root, runId);
+	assert.equal(readyState(root, runId, "T1"), "completed");
+	assert.equal(run(root, ["cancel", runId, "--reason", "re-plan"]).code, 0);
+	const created = createCarrying(root, runId);
+	assert.deepEqual(created.carried.map((entry) => entry.task), ["T1"]);
+});
+
+test("R1.9: a task with no expect_red is carried as before", async (t) => {
+	const { root, runId } = await p21Source(t, { pair: {} });
+	const created = createCarrying(root, runId);
+	assert.deepEqual(created.carried.map((entry) => entry.task), ["T1"]);
+});
+
+const p21RecordEdit = (edit) => (root, runId, id) => editJson(p21EvidenceFile(root, runId, id), edit);
+const p21StateEdit = (edit) => (root, runId) => editJson(p21StateFile(root, runId), edit);
+const P21_RED_TAMPERS = {
+	"a record with an error": p21RecordEdit((record) => (record.error = "snapshot_unavailable")),
+	"a record with no exit code": p21RecordEdit((record) => (record.exit_code = null)),
+	"a record with a string exit code": p21RecordEdit((record) => (record.exit_code = "1")),
+	"a record that passed": p21RecordEdit((record) => {
+		record.exit_code = 0;
+		record.passed = true;
+	}),
+	"a record with exit 126": p21RecordEdit((record) => (record.exit_code = 126)),
+	"a record with exit 127": p21RecordEdit((record) => (record.exit_code = 127)),
+	"a record killed by a signal": p21RecordEdit((record) => (record.signal = "SIGKILL")),
+	"a record on another tree": p21RecordEdit((record) => (record.tree = "f".repeat(40))),
+	"a record of a command the plan does not approve": p21RecordEdit((record) => (record.command = "node tools/exit.mjs 5")),
+	"a record of another task": p21RecordEdit((record) => (record.task_id = "T2")),
+	"no record listed": p21StateEdit((state) => (state.red_evidence = [])),
+	"red_evidence removed from the state": p21StateEdit((state) => delete state.red_evidence),
+	"a record listed twice": p21StateEdit((state) => (state.red_evidence = [state.red_evidence[0], state.red_evidence[0]])),
+	"an extra record": (root, runId, id) => {
+		writeFileSync(p21EvidenceFile(root, runId, "T1-a1-red1-r2"), readFileSync(p21EvidenceFile(root, runId, id)));
+		editJson(p21StateFile(root, runId), (state) => state.red_evidence.push("T1-a1-red1-r2"));
+	},
+	"a record under another task's id": (root, runId, id) => {
+		const copy = readJson(p21EvidenceFile(root, runId, id));
+		copy.task_id = "T2";
+		writeFileSync(p21EvidenceFile(root, runId, "T2-a1-red1-r1"), JSON.stringify(copy));
+		editJson(p21StateFile(root, runId), (state) => (state.red_evidence = ["T2-a1-red1-r1"]));
+	},
+};
+
+for (const [label, tamper] of Object.entries(P21_RED_TAMPERS)) {
+	test(`R1.11 (SEC-0021-P4, P11): ${label} is no proven red check: the completion stops holding, and no carry takes it`, async (t) => {
+		const { root, runId } = await p21Source(t, { cancel: false });
+		const [id] = p21RedIds(root, runId);
+		tamper(root, runId, id);
+		assert.equal(readyState(root, runId, "T1"), "pending", "completion check");
+		assert.equal(run(root, ["cancel", runId, "--reason", "re-plan"]).code, 0);
+		assert.equal(reasonsOf(createCarrying(root, runId)).T1, "red check not proven in the source run", "carry check");
+	});
+}
+
+// An evidence id that matches none of the anchored forms is neither read nor written.
+const P21_BAD_IDS = [
+	"T1-a1-red1-r1/../../planted-red",
+	"../planted-red",
+	"T1-a1-red1-r1x",
+	"xT1-a1-red1-r1",
+	"T1-a1-red1-r1\n",
+	"T1-a1-red1-r1.json",
+	"T1-A1-red1-r1",
+	"T1-a1-red-r1",
+	"close-unit-a1-c1",
+];
+
+for (const badId of P21_BAD_IDS) {
+	test(`R3.13 (SEC-0021-P5): the evidence id ${JSON.stringify(badId)} is not read, even where a valid record sits at its path`, async (t) => {
+		const { root, runId } = await p21Source(t, { cancel: false });
+		const [id] = p21RedIds(root, runId);
+		const planted = join(runDir(root, runId), "evidence", `${badId}.json`);
+		writeFileSync(planted, readFileSync(p21EvidenceFile(root, runId, id)));
+		editJson(p21StateFile(root, runId), (state) => (state.red_evidence = [badId]));
+		assert.equal(readyState(root, runId, "T1"), "pending");
+	});
+}
+
+// --- R1.10, R1.12: expect_red and repeat in the approved plan ---
+
+const P21_FIXED_T2 = { t2Verification: P21_CHECK };
+const P21_VOIDING = [
+	["expect_red changed", { red: P21_RED, repeat: 2 }, { red: ["node tools/exit.mjs 2"], repeat: 2 }],
+	["expect_red extended", { red: P21_RED, repeat: 2 }, { red: [...P21_RED, "node tools/exit.mjs 3"], repeat: 2 }],
+	["expect_red removed", { red: P21_RED, repeat: 2 }, { repeat: 2 }],
+	["expect_red added", { repeat: 2 }, { red: P21_RED, repeat: 2 }],
+	["repeat changed", { red: P21_RED, repeat: 2 }, { red: P21_RED, repeat: 3 }],
+	["repeat removed", { red: P21_RED, repeat: 2 }, { red: P21_RED }],
+	["repeat added", { red: P21_RED }, { red: P21_RED, repeat: 2 }],
+];
+
+for (const [label, base, edited] of P21_VOIDING) {
+	test(`R1.10 (SEC-0021-P1): ${label} in tasks.md after the click changes the plan digest and blocks the next start`, async (t) => {
+		const root = p21Workspace(t, { pair: { ...base, ...P21_FIXED_T2 } });
+		const runId = await approvedRun(root);
+		const before = run(root, ["status", runId]).json();
+		assert.equal(before.plan_digest_current, before.plan_digest_recorded);
+		writeFile(root, `specs/${SPEC}/tasks.md`, P21_HEAD + p21Pair({ ...edited, ...P21_FIXED_T2 }).join("\n"));
+		const after = run(root, ["status", runId]).json();
+		assert.notEqual(after.plan_digest_current, after.plan_digest_recorded);
+		const started = run(root, ["start", runId, "T1"]);
+		assert.equal(started.code, 1, output(started));
+		assert.match(started.json().error, /approval not valid for dispatch/);
+	});
+}
+
+test("R1.10 (SEC-0021-P1): a carried task whose expect_red or repeat changed since the source plan is not carried", async (t) => {
+	let { root, runId } = await p21Source(t, { pair: { red: P21_RED, ...P21_FIXED_T2 } });
+	writeFile(root, `specs/${SPEC}/tasks.md`, P21_HEAD + p21Pair({ red: ["node tools/exit.mjs 2"], ...P21_FIXED_T2 }).join("\n"));
+	commitAll(root, "another red command");
+	assert.equal(reasonsOf(createCarrying(root, runId)).T1, "task changed since the source plan", "expect_red");
+
+	({ root, runId } = await p21Source(t, { pair: { red: P21_RED, ...P21_FIXED_T2 } }));
+	writeFile(root, `specs/${SPEC}/tasks.md`, P21_HEAD + p21Pair({ red: P21_RED, repeat: 2, ...P21_FIXED_T2 }).join("\n"));
+	commitAll(root, "a repeat");
+	assert.equal(reasonsOf(createCarrying(root, runId)).T1, "task changed since the source plan", "repeat");
+});
+
+const P21_LEAD_PATHS = ["docs/a.md", SPEC_TASKS_MD];
+const P21_LEAD_HANDOFF = {
+	task: "T1",
+	agent: "lead",
+	status: "completed",
+	changed_files: P21_LEAD_PATHS,
+	requirements: { "R1.1": "ok" },
+	evidence: { "R1.1": "node tools/check.mjs" },
+};
+
+async function p21LeadStarted(t, { red, repeat }) {
+	const root = p21Workspace(t, { tasks: [p21Task({ owner: "lead", paths: P21_LEAD_PATHS, red, repeat })] });
+	const runId = await approvedRun(root);
+	const started = run(root, ["start", runId, "T1"]);
+	assert.equal(started.code, 0, output(started));
+	return { root, runId };
+}
+
+test("R1.10 (SEC-0021-P1): accept runs the expect_red of the approved plan, not a command swapped into tasks.md afterwards", async (t) => {
+	const marker = join(p21Scratch(t), "swapped");
+	const { root, runId } = await p21LeadStarted(t, { red: P21_RED });
+	editTasksMd(root, (text) => text.replace("    - node tools/exit.mjs 1\n", `    - node tools/mark.mjs ${marker}\n`));
+	writeFile(root, "docs/a.md", "a\n");
+	const accepted = run(root, ["accept", runId, "T1", handoff(root, "t1.json", P21_LEAD_HANDOFF)]);
+	assert.equal(existsSync(marker), false, "the command that is only in tasks.md ran");
+	assert.equal(accepted.code, 0, output(accepted));
+	const [id] = readJson(p21StateFile(root, runId)).red_evidence ?? [];
+	assert.equal(id, "T1-a1-red1-r1");
+	assert.equal(p21Evidence(root, runId, id).command, "node tools/exit.mjs 1");
+});
+
+test("R1.10 (SEC-0021-P1): accept repeats as the approved plan says, not as tasks.md says afterwards", async (t) => {
+	const { root, runId } = await p21LeadStarted(t, { red: P21_RED, repeat: 2 });
+	editTasksMd(root, (text) => text.replace("  repeat: 2\n", ""));
+	writeFile(root, "docs/a.md", "a\n");
+	const accepted = run(root, ["accept", runId, "T1", handoff(root, "t1.json", P21_LEAD_HANDOFF)]);
+	assert.equal(accepted.code, 0, output(accepted));
+	const state = readJson(p21StateFile(root, runId));
+	assert.deepEqual(state.evidence, ["T1-a1-c1-r1", "T1-a1-c1-r2"]);
+	assert.deepEqual(state.red_evidence, ["T1-a1-red1-r1", "T1-a1-red1-r2"]);
+});
+
+test("R1.12 (SEC-0021-P8): run plan lists expect_red and repeat for the task that declares them, and neither for another", (t) => {
+	const root = p21Workspace(t, { pair: { red: ["node tools/exit.mjs 1", "node tools/exit.mjs 2"], repeat: 3 } });
+	const plan = run(root, ["plan", create(root)]).json();
+	const [t1, t2] = plan.tasks;
+	assert.deepEqual(t1.expect_red, ["node tools/exit.mjs 1", "node tools/exit.mjs 2"]);
+	assert.equal(String(t1.repeat), "3");
+	assert.equal("expect_red" in t2, false);
+	assert.equal("repeat" in t2, false);
+});
+
+test("R1.12, R3.2 (SEC-0021-P8): run plan lists the commands of a check layer, expanded, in expect_red and in verification", (t) => {
+	const checks = { red: ["node tools/exit.mjs 1", "node tools/exit.mjs 2"], unit: ["node tools/check.mjs", "node tools/exit.mjs 0"] };
+	const root = p21Workspace(t, {
+		config: p21Config({ checks }),
+		tasks: [p21Task({ red: ["check:red"], verification: ["check:unit"] }), p21Task({ id: "T2", dependsOn: ["T1"], requirement: "R1.2", verification: ["check:red"] })],
+	});
+	const plan = run(root, ["plan", create(root)]).json();
+	assert.deepEqual(plan.tasks[0].expect_red, checks.red);
+	assert.deepEqual(plan.tasks[0].verification, checks.unit);
+	assert.deepEqual(plan.tasks[1].verification, checks.red);
+});
+
+test("R3.2: accept runs the commands of a check layer, in the layer's order", async (t) => {
+	const checks = { unit: ["node tools/check.mjs", "node tools/exit.mjs 0"] };
+	const { root, runId } = await p21Started(t, {
+		config: p21Config({ checks }),
+		tasks: [p21Task({ verification: ["check:unit"] }), p21Task({ id: "T2", dependsOn: ["T1"], requirement: "R1.2" })],
+	});
+	const accepted = p21Accept(root, runId);
+	assert.equal(accepted.code, 0, output(accepted));
+	assert.deepEqual(accepted.json().verification.results.map((result) => result.command), checks.unit);
+});
+
+// --- R3.5 to R3.7, R3.10 to R3.13: close checks ---
+
+const P21_CLOSE = p21Config({ checks: { unit: ["node tools/check.mjs"] }, closeChecks: ["unit"] });
+const p21HeadTree = (root) => git(root, ["rev-parse", "HEAD^{tree}"]);
+const p21WorktreeKey = (root) => `worktree:${createHash("sha256").update(root).digest("hex").slice(0, 16)}`;
+
+// Every task accepted and the accepted change committed; nothing closed yet.
+async function p21ReadyToClose(t, config = P21_CLOSE) {
+	const root = workspace(t, { config });
+	const runId = await approvedRun(root);
+	for (const id of ["T1", "T2", "T3"]) acceptTask(root, runId, id);
+	commitAll(root, "accepted change");
+	return { root, runId };
+}
+
+const p21Breaks = (root) => {
+	writeFile(root, "src/lib/flag.txt", "FAIL\n");
+	commitAll(root, "a change that breaks the close check");
+};
+
+test("R3.5, R3.6: a red close check refuses the close, names the failing command, and leaves the state and the locks", async (t) => {
+	const { root, runId } = await p21ReadyToClose(t);
+	p21Breaks(root);
+	const refused = p21Refused(run(root, ["close", runId]));
+	assert.equal(refused.reason, "close check failed");
+	assert.deepEqual(
+		refused.failed.map(({ layer, command, exit_code: exitCode }) => ({ layer, command, exit_code: exitCode })),
+		[{ layer: "unit", command: "node tools/check.mjs", exit_code: 1 }],
+	);
+	assert.equal(run(root, ["status", runId]).json().state, "running");
+	assert.notEqual(run(root, ["recover-lock", p21WorktreeKey(root)]).json().reason, "no such lock", "the worktree lock is still held");
+	const record = p21Evidence(root, runId, "close-unit-a1-c1");
+	assert.equal(record.exit_code, 1);
+	assert.equal(record.tree, p21HeadTree(root));
+});
+
+test("R3.5: a green close check runs once on the committed tree, is recorded as evidence of the run, and the run closes", async (t) => {
+	const { root, runId } = await p21ReadyToClose(t);
+	const closed = run(root, ["close", runId]);
+	assert.equal(closed.code, 0, output(closed));
+	assert.equal(closed.json().state, "ready_for_review");
+	const record = p21Evidence(root, runId, "close-unit-a1-c1");
+	assert.equal(record.exit_code, 0);
+	assert.equal(record.tree, p21HeadTree(root));
+	assert.ok(record.task_id === undefined || record.task_id === null, "evidence of the run, not of a task");
+	assert.deepEqual(readdirSync(join(runDir(root, runId), "evidence")).filter((name) => name.startsWith("close-")), ["close-unit-a1-c1.json"]);
+});
+
+test("R3.5 (SEC-0021-P2): the close check runs on HEAD's tree, not the working tree: a fix that is not committed does not pass it, and a break that is not committed does not fail it", async (t) => {
+	const red = await p21ReadyToClose(t);
+	p21Breaks(red.root);
+	writeFile(red.root, "src/lib/flag.txt", "fixed but not committed\n");
+	const refused = p21Refused(run(red.root, ["close", red.runId]));
+	assert.equal(refused.reason, "close check failed");
+	assert.equal(p21Evidence(red.root, red.runId, "close-unit-a1-c1").tree, p21HeadTree(red.root));
+
+	const green = await p21ReadyToClose(t);
+	writeFile(green.root, "src/lib/flag.txt", "FAIL\n");
+	const closed = run(green.root, ["close", green.runId]);
+	assert.equal(closed.code, 0, output(closed));
+	assert.equal(p21Evidence(green.root, green.runId, "close-unit-a1-c1").tree, p21HeadTree(green.root));
+});
+
+test("R3.7: without run.closeChecks, or with an empty list, close behaves as before and records no close evidence", async (t) => {
+	for (const closeChecks of [undefined, []]) {
+		const config = { ...p21Config({ checks: { unit: ["node tools/check.mjs"] } }), };
+		if (closeChecks) config.run.closeChecks = closeChecks;
+		const { root, runId } = await p21ReadyToClose(t, config);
+		const closed = run(root, ["close", runId]);
+		assert.equal(closed.code, 0, output(closed));
+		assert.equal(closed.json().state, "ready_for_review");
+		assert.deepEqual(readdirSync(join(runDir(root, runId), "evidence")).filter((name) => name.startsWith("close-")), []);
+	}
+});
+
+test("R3.13 (SEC-0021-P10): a refused close keeps its records, and the next close writes the next attempt beside them", async (t) => {
+	const { root, runId } = await p21ReadyToClose(t);
+	p21Breaks(root);
+	p21Refused(run(root, ["close", runId]));
+	writeFile(root, "src/lib/flag.txt", "fixed\n");
+	commitAll(root, "the fix");
+	const closed = run(root, ["close", runId]);
+	assert.equal(closed.code, 0, output(closed));
+	assert.equal(p21Evidence(root, runId, "close-unit-a1-c1").exit_code, 1, "the refused close's record stays");
+	assert.equal(p21Evidence(root, runId, "close-unit-a2-c1").exit_code, 0);
+});
+
+test("R3.12 (SEC-0021-P3): a config edited after the approval makes close refuse, and its commands never run", async (t) => {
+	// Control: the approved config's close check runs.
+	const control = await p21ReadyToClose(t);
+	assert.equal(run(control.root, ["close", control.runId]).code, 0);
+	assert.equal(p21Evidence(control.root, control.runId, "close-unit-a1-c1").exit_code, 0);
+
+	const marker = join(p21Scratch(t), "edited-config");
+	const { root, runId } = await p21ReadyToClose(t);
+	const edited = p21Config({ checks: { unit: [`node tools/mark.mjs ${marker}`] }, closeChecks: ["unit"] });
+	writeFile(root, "aria.config.json", `${JSON.stringify(edited, null, 2)}\n`);
+	const refused = p21Refused(run(root, ["close", runId]));
+	assert.match(refused.reason, /approval not valid|close check failed/);
+	assert.equal(existsSync(marker), false, "a command of the edited config ran");
+	assert.equal(run(root, ["status", runId]).json().state, "running");
+	assert.deepEqual(readdirSync(join(runDir(root, runId), "evidence")).filter((name) => name.startsWith("close-")), []);
+});
+
+test("R3.10 (SEC-0021-P3): a run.closeChecks layer that checks does not define is a config error, and no run is created", (t) => {
+	const root = workspace(t, { config: p21Config({ checks: { unit: ["node tools/check.mjs"] }, closeChecks: ["ghost"] }) });
+	const created = run(root, ["create", SPEC]);
+	assert.notEqual(created.code, 0, output(created));
+	assert.match(output(created), /closeChecks[\s\S]*ghost|ghost[\s\S]*closeChecks/);
+	assert.equal(runCount(root), 0);
+});

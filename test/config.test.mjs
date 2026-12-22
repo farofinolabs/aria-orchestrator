@@ -337,3 +337,101 @@ test("R6.1: loadConfig reads a tests section from the file and reports a bad one
 	writeFileSync(join(root, "aria.config.json"), JSON.stringify({ ...CONFIG, tests: { protected: ["e2e/*.ts"] } }));
 	assert.throws(() => loadConfig(root), /tests\.protected\[0\]/);
 });
+
+// --- Spec 0021: run.verificationRepeats, checks and run.closeChecks (R2.1, R3.1, R3.4, R3.10, R3.11, R3.13) ---
+
+// Loads without throwing, as an assertion: a config this spec accepts must not raise a ConfigError.
+function accepted(config, label = "") {
+	let normalized;
+	assert.doesNotThrow(() => {
+		normalized = normalizeConfig(config);
+	}, `${label} must load`);
+	return normalized;
+}
+
+function refused(config, pattern, label = "") {
+	assert.throws(
+		() => normalizeConfig(config),
+		(error) => {
+			assert.ok(error instanceof ConfigError, `${label}: ${error}`);
+			assert.match(error.message, pattern, label);
+			return true;
+		},
+		label,
+	);
+}
+
+const withRun = (run, extra = {}) => withAgents({ api: writer }, { run, ...extra });
+const UNIT = ["npm test"];
+
+test("R2.1: run.verificationRepeats is an integer from 1 to 5 and defaults to 1", () => {
+	assert.equal(accepted(withAgents({ api: writer })).run.verificationRepeats, 1, "default");
+	for (const value of [1, 2, 3, 4, 5]) {
+		assert.equal(accepted(withRun({ verificationRepeats: value }), String(value)).run.verificationRepeats, value);
+	}
+	for (const value of [0, 6, -1, 2.5, "2", null, true, [], {}]) {
+		refused(withRun({ verificationRepeats: value }), /run\.verificationRepeats/, JSON.stringify(value));
+	}
+});
+
+test("R3.1: checks maps a lowercase layer name to a non-empty array of commands, and the loader keeps it", () => {
+	const checks = { static: ["npm run lint", "npx tsc --noEmit"], unit: UNIT, "e2e-2": ["npx playwright test"] };
+	assert.deepEqual(accepted(withAgents({ api: writer }, { checks })).checks, checks);
+});
+
+test("R3.1: any other shape of checks is reported at checks, with its location", () => {
+	const bad = {
+		"an array": [],
+		"a string": "npm test",
+		"a layer that is not an array": { unit: "npm test" },
+		"an empty layer": { unit: [] },
+		"a command that is not a string": { unit: [1] },
+		"an empty command": { unit: [""] },
+		"a layer name in capitals": { Unit: UNIT },
+		"a layer name that starts with a digit": { "1unit": UNIT },
+		"a layer name with an underscore": { a_b: UNIT },
+		"an empty layer name": { "": UNIT },
+		"a layer name with a slash": { "a/b": UNIT },
+		"a layer name that climbs out": { "../evil": UNIT },
+		"a layer name with a trailing newline": { "unit\n": UNIT },
+	};
+	assert.ok(accepted(withAgents({ api: writer }, { checks: { unit: UNIT } })).checks, "control");
+	for (const [label, checks] of Object.entries(bad)) {
+		refused(withAgents({ api: writer }, { checks }), /checks/, label);
+	}
+});
+
+test("R3.4: run.closeChecks lists layer names that checks defines", () => {
+	const config = withRun({ closeChecks: ["static", "unit"] }, { checks: { static: UNIT, unit: UNIT } });
+	assert.deepEqual(accepted(config).run.closeChecks, ["static", "unit"]);
+	assert.deepEqual(accepted(withRun({ closeChecks: [] }, { checks: { unit: UNIT } })).run.closeChecks, []);
+});
+
+test("R3.4: a closeChecks name that checks does not define, or a closeChecks of another shape, is reported at run.closeChecks", () => {
+	assert.ok(accepted(withRun({ closeChecks: ["unit"] }, { checks: { unit: UNIT } })), "control");
+	refused(withRun({ closeChecks: ["ghost"] }, { checks: { unit: UNIT } }), /run\.closeChecks[\s\S]*ghost|ghost[\s\S]*run\.closeChecks/, "an undefined layer");
+	refused(withRun({ closeChecks: ["unit"] }), /run\.closeChecks[\s\S]*unit|unit[\s\S]*run\.closeChecks/, "no checks at all");
+	for (const closeChecks of ["unit", 1, [1], [""], ["Unit"], [["unit"]], null]) {
+		refused(withRun({ closeChecks }, { checks: { unit: UNIT } }), /run\.closeChecks/, JSON.stringify(closeChecks));
+	}
+});
+
+test("R3.10, R3.11 (SEC-0021-P3): a layer that would resolve to no command at close cannot be loaded", () => {
+	assert.ok(accepted(withRun({ closeChecks: ["unit"] }, { checks: { unit: UNIT } })), "control");
+	refused(withRun({ closeChecks: ["unit"] }, { checks: { unit: [] } }), /checks/, "an empty layer cited by closeChecks");
+});
+
+test("R3.10 (SEC-0021-P3): loadConfig fails on a file with an undefined closeChecks layer or a broken checks, as for any invalid config", (t) => {
+	const root = workspace(t);
+	const write = (patch) => writeFileSync(join(root, "aria.config.json"), JSON.stringify({ ...CONFIG, ...patch }));
+	write({ checks: { unit: UNIT }, run: { ...CONFIG.run, closeChecks: ["unit"] } });
+	let loaded;
+	assert.doesNotThrow(() => {
+		loaded = loadConfig(root);
+	}, "a valid checks and closeChecks load");
+	assert.deepEqual(loaded.run.closeChecks, ["unit"]);
+	write({ checks: { unit: UNIT }, run: { ...CONFIG.run, closeChecks: ["ghost"] } });
+	assert.throws(() => loadConfig(root), (error) => error instanceof ConfigError && /ghost/.test(error.message));
+	write({ checks: { "../evil": UNIT } });
+	assert.throws(() => loadConfig(root), (error) => error instanceof ConfigError && /checks/.test(error.message) && !/unknown key/.test(error.message));
+});

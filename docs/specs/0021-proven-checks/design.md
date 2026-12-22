@@ -1,7 +1,7 @@
 # Design: checks the controller proves
 
 **Spec ID:** 0021
-**Status:** Draft
+**Status:** Implemented (R1.1 to R4.6, v0.2.16; run 20261222T162323Z-4f085a, 1103/1103 tests). Manual end-to-end check of R3.5 and R3.6 in a scratch project not run; the R3.11 and R3.12 refusals are defensive and not reachable from the CLI (the approval check refuses first); known issues SEC-0021-P13 (Medium) and SEC-0021-F1 to F4 (Low) open, accepted risk P7 (tasks.md)
 
 ## 1. Approach
 
@@ -38,6 +38,21 @@ for each command of task.expect_red:
             any 126/127/signal/error                                  → did not run
             mixed pass and fail                                       → flaky (R2.4)
 ```
+
+**Approved plan (R1.10).** `planContract` (`lib/run-state.mjs`) copies
+`expect_red` and `repeat` into the node, and `nodeDigest` hashes them,
+each only when declared, as spec 0020 did for `modifies_protected`. Accept
+and the carry check take both from `approved-plan.json`.
+
+**One predicate (R1.11).** `provenRed(records, node, endTree)` is the only
+test of a red check, used at accept, in `completionIsValid` and in the
+carry check. It requires the exact set of ids (approved, expanded
+`expect_red` commands times `repeat`), and for each record
+`typeof exit_code === "number"`, an exit code not in {0, 126, 127}, no
+signal, no error, `tree === endTree`, a `command` from that set, and
+`task_id === node.id` under an id starting with `${node.id}-a` (P11). It
+never uses `!evidencePassed(...)`, because a record with an error also
+fails that test.
 
 The red evidence ids go in a new task-state field `red_evidence`, not in
 `evidence`. `completionIsValid` requires every item of `evidence` to have
@@ -76,16 +91,39 @@ In `closeCommand`, after the "not committed" check and before
 `releaseRunLocks`:
 
 ```text
-tree = snapshotTree(root)
-for each layer of config.run.closeChecks, for each command:
-  evidence = runVerification(root, { tree, command })
-  write .aria/runs/<id>/evidence/close-<layer>-c<i>.json
+bytes = read aria.config.json once
+if sha256(bytes) != approved governance digest → close check failed (R3.12)
+config = normalizeConfig(parse(bytes))           # throws on R3.1/R3.4 (R3.10)
+tree = rev-parse HEAD^{tree}                     # committed, never snapshotTree (R3.5)
+for each layer of config.run.closeChecks:
+  check layer against ^[a-z][a-z0-9-]*$ again    # R3.13
+  if no command → close check failed (R3.11)
+  for each command:
+    evidence = runVerification(root, { tree, command })
+    write .aria/runs/<id>/evidence/close-<layer>-a<n>-c<i>.json   # n = close attempt (R3.13)
 if any failed: return { ok: false, reason: "close check failed", failed: [...] }
 ```
 
 The `aria-review` workflow already treats `ok: false` from close as a stop.
 The `orchestrate` skill tells the Lead to route the failure to the owner of
 the failing path, as with any accept refusal.
+
+### Evidence ids (R3.13)
+
+`readEvidence` keeps an allow-list of anchored patterns, one per form:
+`^(?:T\d+|TN)-a\d+-c\d+$`, `^(?:T\d+|TN)-a\d+-c\d+-r\d+$`,
+`^(?:T\d+|TN)-a\d+-red\d+-r\d+$` and `^close-[a-z][a-z0-9-]*-a\d+-c\d+$`.
+No free character class. The writer builds a path only from an id that the
+same list accepts. The close attempt `n` is one more than the highest
+`close-*-a<n>-*` already in the run's evidence directory, so a refused
+close keeps its records (SEC-0021-P10).
+
+### Plan display (R1.12)
+
+`planCommand` (`lib/run-controller.mjs`) adds `expect_red` (expanded) and
+`repeat` to each task it lists, only when declared, next to
+`modifies_protected`, so the owner sees every command that accept will
+run before the click (SEC-0021-P8).
 
 ### Concurrency model (R4)
 
@@ -174,5 +212,10 @@ version (`CLAUDE.md`).
 | R2.1–R2.5 | `test/config.test.mjs`, `test/spec-graph.test.mjs`, `test/run-cli.test.mjs`: a command that alternates exit 0 and 1 through a counter file outside the snapshot (refused `flaky`), and `repeat: 1` keeping the old evidence id |
 | R3.1–R3.4, R3.8 | `test/config.test.mjs`, `test/config-schema.test.mjs`, `test/spec-graph.test.mjs` |
 | R3.5–R3.7 | `test/run-cli.test.mjs`: close with a red close check (state and locks unchanged), a green one, and none |
+| R1.10 | `test/run-state.test.mjs`: digest with and without `expect_red`/`repeat`; `test/run-cli.test.mjs`: changing either after approval voids it, and a carried task whose `expect_red` changed is not carried |
+| R1.11 | `test/run-cli.test.mjs`: red records with an error, a signal, another tree, an unapproved command, another task's id, one missing and one extra; none counts as proven, at accept or carry |
+| R1.12 | `test/run-cli.test.mjs`: `plan --json` lists `expect_red` (expanded) and `repeat` for a task that declares them, and neither for one that does not |
+| R3.10–R3.12 | `test/config.test.mjs` (undefined layer fails loading), `test/run-cli.test.mjs`: an empty layer, a config edited after approval, and a red close check that stays red with an uncommitted fix outside every delta |
+| R3.13 | `test/run-cli.test.mjs`: evidence ids with `../` or an invalid layer are neither read nor written; a refused close then a green close keep both attempts' records |
 | R4.5 | `test/templates.test.mjs` |
 | R4.6 | `test/validate.test.mjs` |

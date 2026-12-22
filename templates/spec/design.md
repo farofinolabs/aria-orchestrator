@@ -29,3 +29,13 @@ deliberate decision.
 
 How each requirement is proven: the test, command or observation, and what
 green means.
+
+## Concurrency model
+
+<!-- Optional. Required when the spec changes locking, a queue, retries,
+     payment or billing, or synchronization between devices or services;
+     otherwise delete this section. List the actors, the events whose order
+     can vary, and the invariants, each cited as an R#.# (R1.1). Say how it was
+     checked: a model (TLA+ with its checker, including one run where an
+     invariant is broken on purpose) or a property test over interleavings. -->
+
