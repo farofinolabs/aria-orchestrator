@@ -7,13 +7,14 @@ Starts after spec 0020 is merged (requirements §5).
 
 ## Tasks
 
-- [ ] **T1** Write the failing tests for red checks, repeats and close checks (`test`) → R1.1, R1.2, R1.3, R1.4, R1.5, R1.6, R1.7, R1.9, R1.10, R1.11, R2.1, R2.2, R2.3, R2.4, R2.5, R3.1, R3.2, R3.3, R3.4, R3.5, R3.6, R3.7, R3.8, R3.10, R3.11, R3.12, R3.13, R4.6
+- [ ] **T1** Write the failing tests for red checks, repeats and close checks (`test`) → R1.1, R1.2, R1.3, R1.4, R1.5, R1.6, R1.7, R1.9, R1.10, R1.11, R1.12, R2.1, R2.2, R2.3, R2.4, R2.5, R3.1, R3.2, R3.3, R3.4, R3.5, R3.6, R3.7, R3.8, R3.10, R3.11, R3.12, R3.13, R4.6
 
   Add the cases of `design.md` §5 to `test/run-cli.test.mjs`,
   `test/run-state.test.mjs`, `test/spec-graph.test.mjs`,
   `test/config.test.mjs`, `test/config-schema.test.mjs` and
   `test/validate.test.mjs`, including the security cases of
-  SEC-0021-P1 to P5 (R1.10, R1.11, R3.5, R3.10 to R3.13). Each test fails
+  SEC-0021-P1 to P5, P8, P10 and P11 (R1.10 to R1.12, R3.5, R3.10 to
+  R3.13). Each test fails
   on an assertion, never on a missing import: import the module and
   check for the missing behaviour, so the red run shows the gap. The flaky
   fixture keeps its counter file under `os.tmpdir()`, outside the
@@ -62,7 +63,7 @@ Starts after spec 0020 is merged (requirements §5).
     - node --check test/templates.test.mjs
   ```
 
-- [ ] **T3** Prove red checks, catch flakes, expand and run check layers (`engine`) → R1.1, R1.2, R1.3, R1.4, R1.5, R1.6, R1.7, R1.9, R1.10, R1.11, R2.1, R2.2, R2.3, R2.4, R2.5, R3.1, R3.2, R3.3, R3.4, R3.5, R3.6, R3.7, R3.8, R3.10, R3.11, R3.12, R3.13, R4.6
+- [ ] **T3** Prove red checks, catch flakes, expand and run check layers (`engine`) → R1.1, R1.2, R1.3, R1.4, R1.5, R1.6, R1.7, R1.9, R1.10, R1.11, R1.12, R2.1, R2.2, R2.3, R2.4, R2.5, R3.1, R3.2, R3.3, R3.4, R3.5, R3.6, R3.7, R3.8, R3.10, R3.11, R3.12, R3.13, R4.6
 
   Per `design.md` §1 and §2: `expandChecks` in `lib/execution-graph.mjs`;
   `expect_red` and `repeat` in the plan node and `nodeDigest`
@@ -70,7 +71,7 @@ Starts after spec 0020 is merged (requirements §5).
   `expect_red`, `repeat`, `red_evidence`, the carry rule, the anchored
   evidence ids and the close checks on `HEAD^{tree}` with the config read
   once in `lib/run-controller.mjs`, reading `expect_red` and `repeat` from
-  the approved plan; the config keys, enforced when loading, in
+  the approved plan and listing them in `planCommand` (R1.12); the config keys, enforced when loading, in
   `lib/config.mjs` and the schema; R1.6, R1.7, R2.2, R3.3 and R4.6 in
   `lib/validate.mjs`. `runVerification` is called, not changed.
 
@@ -86,7 +87,14 @@ Starts after spec 0020 is merged (requirements §5).
     - schema/aria.config.schema.json
   verification:
     - node --test test/run-cli.test.mjs test/run-state.test.mjs test/spec-graph.test.mjs test/config.test.mjs test/config-schema.test.mjs test/validate.test.mjs
+    - node --test test/tool-guard.test.mjs test/push-gate.test.mjs test/run-evidence.test.mjs test/status.test.mjs test/status-cli.test.mjs test/workflow-steps.test.mjs
   ```
+
+  The second command is the regression guard of SEC-0021-P9: suites that
+  are green before this spec and use the config loader and the plan
+  digest. The two suites whose names the tool guard refuses in a Bash
+  command stay out of it, so that the worker can run its own
+  verification; T4's `npm test` runs them.
 
 - [ ] **T4** Write `expect_red`, check layers and the concurrency model into the skills and templates (`content`) → R1.8, R3.9, R4.1, R4.2, R4.3, R4.4, R4.5
 
@@ -121,6 +129,10 @@ Starts after spec 0020 is merged (requirements §5).
   is dispatched, the Lead runs T1's tests on the tree after T1 and checks
   that every failure is an assertion failure, not an import or syntax
   error (SEC-0021-P6).
+- SEC-0021-P12: at close-out the Lead also runs the installed
+  `aria validate contracts`, `aria validate spec` and `aria validate graph`
+  on the branch, because T4's check uses the worktree's `lib/validate.mjs`,
+  which T3 rewrites. The final security review diffs `lib/validate.mjs`.
 - Accepted risk SEC-0021-P7: close checks run with the session's full
   environment, as task verification does (requirements §5).
 - R3.5 and R3.6 end to end: in a scratch project with

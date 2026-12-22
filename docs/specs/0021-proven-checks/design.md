@@ -49,7 +49,8 @@ test of a red check, used at accept, in `completionIsValid` and in the
 carry check. It requires the exact set of ids (approved, expanded
 `expect_red` commands times `repeat`), and for each record
 `typeof exit_code === "number"`, an exit code not in {0, 126, 127}, no
-signal, no error, `tree === endTree`, and a `command` from that set. It
+signal, no error, `tree === endTree`, a `command` from that set, and
+`task_id === node.id` under an id starting with `${node.id}-a` (P11). It
 never uses `!evidencePassed(...)`, because a record with an error also
 fails that test.
 
@@ -98,8 +99,8 @@ for each layer of config.run.closeChecks:
   check layer against ^[a-z][a-z0-9-]*$ again    # R3.13
   if no command → close check failed (R3.11)
   for each command:
-  evidence = runVerification(root, { tree, command })
-  write .aria/runs/<id>/evidence/close-<layer>-c<i>.json
+    evidence = runVerification(root, { tree, command })
+    write .aria/runs/<id>/evidence/close-<layer>-a<n>-c<i>.json   # n = close attempt (R3.13)
 if any failed: return { ok: false, reason: "close check failed", failed: [...] }
 ```
 
@@ -111,9 +112,18 @@ the failing path, as with any accept refusal.
 
 `readEvidence` keeps an allow-list of anchored patterns, one per form:
 `^(?:T\d+|TN)-a\d+-c\d+$`, `^(?:T\d+|TN)-a\d+-c\d+-r\d+$`,
-`^(?:T\d+|TN)-a\d+-red\d+-r\d+$` and `^close-[a-z][a-z0-9-]*-c\d+$`. No
-free character class. The writer builds a path only from an id that the
-same list accepts.
+`^(?:T\d+|TN)-a\d+-red\d+-r\d+$` and `^close-[a-z][a-z0-9-]*-a\d+-c\d+$`.
+No free character class. The writer builds a path only from an id that the
+same list accepts. The close attempt `n` is one more than the highest
+`close-*-a<n>-*` already in the run's evidence directory, so a refused
+close keeps its records (SEC-0021-P10).
+
+### Plan display (R1.12)
+
+`planCommand` (`lib/run-controller.mjs`) adds `expect_red` (expanded) and
+`repeat` to each task it lists, only when declared, next to
+`modifies_protected`, so the owner sees every command that accept will
+run before the click (SEC-0021-P8).
 
 ### Concurrency model (R4)
 
@@ -203,8 +213,9 @@ version (`CLAUDE.md`).
 | R3.1–R3.4, R3.8 | `test/config.test.mjs`, `test/config-schema.test.mjs`, `test/spec-graph.test.mjs` |
 | R3.5–R3.7 | `test/run-cli.test.mjs`: close with a red close check (state and locks unchanged), a green one, and none |
 | R1.10 | `test/run-state.test.mjs`: digest with and without `expect_red`/`repeat`; `test/run-cli.test.mjs`: changing either after approval voids it, and a carried task whose `expect_red` changed is not carried |
-| R1.11 | `test/run-cli.test.mjs`: red records with an error, a signal, another tree, an unapproved command, one missing and one extra; none counts as proven, at accept or carry |
+| R1.11 | `test/run-cli.test.mjs`: red records with an error, a signal, another tree, an unapproved command, another task's id, one missing and one extra; none counts as proven, at accept or carry |
+| R1.12 | `test/run-cli.test.mjs`: `plan --json` lists `expect_red` (expanded) and `repeat` for a task that declares them, and neither for one that does not |
 | R3.10–R3.12 | `test/config.test.mjs` (undefined layer fails loading), `test/run-cli.test.mjs`: an empty layer, a config edited after approval, and a red close check that stays red with an uncommitted fix outside every delta |
-| R3.13 | `test/run-cli.test.mjs`: evidence ids with `../` or an invalid layer are neither read nor written |
+| R3.13 | `test/run-cli.test.mjs`: evidence ids with `../` or an invalid layer are neither read nor written; a refused close then a green close keep both attempts' records |
 | R4.5 | `test/templates.test.mjs` |
 | R4.6 | `test/validate.test.mjs` |
