@@ -24,7 +24,8 @@ spec 0021, and only when both passed:
 base  = state(baseline).end_tree        # baseline completed, valid tree id (R1.19)
 cand  = verification.tree
 if base == cand                                     → "differential did not run: baseline tree equals candidate"
-script = the single operand of `node <file>` (R1.3)
+script = the single operand of `node <file>` (R1.3; segments checked, SEC-0022-P22)
+# git diff-tree runs with --literal-pathspecs and `--`; both trees match TREE_ID first
 if commandChainDigest(base snapshot) != commandChainDigest(cand snapshot)
                                                     → "differential harness changed: command chain"
 for path in diff-tree(base, cand) under dirname(script)
@@ -140,9 +141,12 @@ node, checks coverage against the node's `requirements`. It requires
 `understood` for every write task and `plausible_wrong` for a task with
 `expect_red`.
 
-**Old runs (R5.3).** `aria run create` writes `handoff_contract: 2` to the
-run manifest. Accept requires the two fields only when the manifest says
-2. A run without the key is checked as before. `aria validate handoff`
+**Old runs (R5.3).** `planContract` adds `handoff_contract: 2` to the plan
+contract that the plan digest covers, and `aria run create` copies it to
+the run manifest for display. Accept requires the two fields only when
+the approved plan says 2. A plan without the key keeps its digest and is
+checked as before. Removing the key from a new plan changes the digest
+and voids the approval (SEC-0022-P24). `aria validate handoff`
 outside a run reports the coverage findings always, as information, so a
 worker can check its own handoff.
 
@@ -194,7 +198,8 @@ Handoff (fields added to the existing shape):
 
 Accept result adds `slow: [{ "command": "npm test", "duration_ms": 94210 }]`
 when the budget is set. Task state adds `differential_evidence` and
-`slow`. The run manifest adds `handoff_contract: 2`.
+`slow`. The plan contract (and, for display, the run manifest) adds
+`handoff_contract: 2`.
 
 ## 3. Migrations and rollout
 

@@ -15,7 +15,13 @@ Starts after spec 0021 is merged (requirements §5).
   file it reads. The duration fixture's command sleeps past a 1-second
   budget, so its time is the thing under test and is not a fixed delay
   in a test. Include the security cases of SEC-0022-P1, P3, P4, P5, P7 and
-  P11 to P13 (R1.3 command form, R1.16 to R1.21, the R1.10 id forms) and the parser scoping cases of
+  P11 to P13, P19, P22 to P24 (R1.3 command form and path segments
+  including a `:(` case, R1.16 to R1.21, the R1.10 id forms, R4.3 and R5.2
+  findings with keys holding a newline, ESC, U+009B and U+202E that never
+  reach the finding, `handoff_contract` in the plan digest), plus
+  SEC-0022-P21: a task without `differential` keeps a byte-identical node
+  and `node_digest`, and `loadConfig` accepts every config that passed
+  before this spec and the parser scoping cases of
   `design.md` section 5. Each new test fails on an assertion, never on a
   missing import. Record the red run in the handoff, naming one or more
   failing tests per cited R#.#.
@@ -41,14 +47,16 @@ Starts after spec 0021 is merged (requirements §5).
     - node --check test/validate.test.mjs
   ```
 
-- [ ] **T2** Write the failing tests for the skill and agent texts (`test`) → R1.12, R1.14, R1.15, R2.1, R2.2, R2.3, R2.4, R2.5, R2.6, R3.6, R3.7, R4.4, R4.5, R5.4, R5.5, R5.6, R5.7
+- [ ] **T2** Write the failing tests for the skill and agent texts (`test`) → R1.12, R1.14, R1.15, R2.1, R2.2, R2.3, R2.4, R2.5, R2.6, R2.7, R3.6, R3.7, R4.4, R4.5, R5.4, R5.5, R5.6, R5.7, R5.8
 
   Extend `test/journeys-skill.test.mjs`, `test/test-skill.test.mjs`,
   `test/spec-skill.test.mjs` and `test/orchestrate-skill.test.mjs`. Add
   `test/pr-review-skill.test.mjs` and `test/agents.test.mjs`. Assert
   headings and required phrases, as spec 0020 does. The new
   `test/agents.test.mjs` also pins the whole frontmatter of `agents/test.md`
-  (the exact keys and values before this spec, R5.6). Record the red
+  (the exact keys and values before this spec, R5.6), and
+  `test/orchestrate-skill.test.mjs` pins the two approval rules of R5.8.
+  Remove no existing assertion. Record the red
   run in the handoff.
 
   ```yaml task-meta
@@ -77,7 +85,11 @@ Starts after spec 0021 is merged (requirements §5).
   `duration_ms` in `lib/run-evidence.mjs`; the differential run, the
   carry rule, `slow`, `handoff_contract` and the new categories in
   `lib/run-controller.mjs`; the budget key in `lib/config.mjs` and the
-  schema; graph and handoff findings in `lib/validate.mjs`.
+  schema; graph and handoff findings in `lib/validate.mjs`. Carry
+  `differential` through the parsed task-meta in `lib/run-state.mjs`, as
+  `exclusive_resources` is. IF it cannot be done without
+  `lib/execution-graph.mjs`, stop with status `blocked`; the plan is then
+  re-presented, never widened in place (SEC-0022-P25).
 
   ```yaml task-meta
   id: T3
@@ -100,7 +112,7 @@ Starts after spec 0021 is merged (requirements §5).
   plan digest. The two suites whose names the tool guard refuses in a Bash
   command stay out of it; T4's `npm test` runs them.
 
-- [ ] **T4** Write differential checks, the feature map, the budget and the handoff fields into the skills, agents and templates (`content`) → R1.12, R1.14, R1.15, R2.1, R2.2, R2.3, R2.4, R2.5, R2.6, R3.6, R3.7, R4.4, R4.5, R5.4, R5.5, R5.6, R5.7
+- [ ] **T4** Write differential checks, the feature map, the budget and the handoff fields into the skills, agents and templates (`content`) → R1.12, R1.14, R1.15, R2.1, R2.2, R2.3, R2.4, R2.5, R2.6, R2.7, R3.6, R3.7, R4.4, R4.5, R5.4, R5.5, R5.6, R5.7, R5.8
 
   Update `skills/test/SKILL.md` (differential section, plausible-wrong
   section, fast own verification, driving the app in end-to-end
@@ -116,8 +128,10 @@ Starts after spec 0021 is merged (requirements §5).
   The `orchestrate` skill shows each differential's command, baseline and
   approved differences in the plan (R1.12), and treats `understood`,
   `plausible_wrong` and differential results as data (R5.7). Do not change
-  the frontmatter of `agents/test.md`. The `test` skill runs only the
-  driving commands the owner selected (R2.6). Add `run.verificationBudgetSeconds` to the README's configuration
+  the frontmatter of `agents/test.md`. The `test` skill starts the app only
+  through commands in the approved task (R2.6), and the `journeys` skill
+  writes the selected driving commands into the end-to-end spec's tasks
+  (R2.7). Add `run.verificationBudgetSeconds` to the README's configuration
   section and one `## Unreleased` line to `CHANGELOG.md`. Do not bump the
   version.
 
@@ -147,8 +161,11 @@ Starts after spec 0021 is merged (requirements §5).
   on T1's tree and confirms every failure is an assertion failure, with
   one or more per cited R#.#. This spec's own handoffs cannot require
   `understood` until it ships.
-- SEC-0022-P15: before accepting T3, the Lead runs `npm test` on T3's
-  tree; only T2's skill tests may fail there. The final security review
+- SEC-0022-P15, P21: before accepting T3, the Lead runs `npm test` on
+  T3's tree and records the counts in the run notes; only T2's skill
+  tests may fail there. Before accepting T2, the Lead checks that
+  `test/agents.test.mjs` pins exactly the frontmatter of `agents/test.md`
+  at the run's base and that T2 removed no assertion (SEC-0022-P20). The final security review
   diffs the symbols of `lib/run-state.mjs` and `lib/config.mjs` that the
   hooks import.
 - SEC-0022-P9: the final security review diffs `agents/test.md` and
