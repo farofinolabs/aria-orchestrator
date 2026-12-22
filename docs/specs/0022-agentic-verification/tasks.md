@@ -7,14 +7,18 @@ Starts after spec 0021 is merged (requirements §5).
 
 ## Tasks
 
-- [ ] **T1** Write the failing tests for the differential check, durations and handoff fields (`test`) → R1.1, R1.2, R1.3, R1.4, R1.5, R1.6, R1.7, R1.8, R1.9, R1.10, R1.11, R1.12, R1.13, R3.1, R3.2, R3.3, R3.4, R3.5, R4.1, R4.2, R4.3, R5.1, R5.2, R5.3
+- [ ] **T1** Write the failing tests for the differential check, durations and handoff fields (`test`) → R1.1, R1.2, R1.3, R1.4, R1.5, R1.6, R1.7, R1.8, R1.9, R1.10, R1.11, R1.12, R1.13, R1.16, R1.17, R1.18, R1.19, R1.20, R3.1, R3.2, R3.3, R3.4, R3.5, R4.1, R4.2, R4.3, R5.1, R5.2, R5.3
 
   Add the cases of `design.md` §5 to the files below. Every fixture is a
   git repository under `os.tmpdir()`. The differential fixture has a
   baseline task that adds the harness and a later task that changes the
   file it reads. The duration fixture's command sleeps past a 1-second
   budget, so its time is the thing under test and is not a fixed delay
-  in a test. Record the red run in the handoff.
+  in a test. Include the security cases of SEC-0022-P1, P3, P4, P5 and P7
+  (R1.16 to R1.20, the R1.10 id forms) and the parser scoping cases of
+  `design.md` section 5. Each new test fails on an assertion, never on a
+  missing import. Record the red run in the handoff, naming one or more
+  failing tests per cited R#.#.
 
   ```yaml task-meta
   id: T1
@@ -37,13 +41,15 @@ Starts after spec 0021 is merged (requirements §5).
     - node --check test/validate.test.mjs
   ```
 
-- [ ] **T2** Write the failing tests for the skill and agent texts (`test`) → R1.14, R1.15, R2.1, R2.2, R2.3, R2.4, R2.5, R2.6, R3.6, R3.7, R4.4, R4.5, R5.4, R5.5, R5.6
+- [ ] **T2** Write the failing tests for the skill and agent texts (`test`) → R1.12, R1.14, R1.15, R2.1, R2.2, R2.3, R2.4, R2.5, R2.6, R3.6, R3.7, R4.4, R4.5, R5.4, R5.5, R5.6, R5.7
 
   Extend `test/journeys-skill.test.mjs`, `test/test-skill.test.mjs`,
   `test/spec-skill.test.mjs` and `test/orchestrate-skill.test.mjs`. Add
   `test/pr-review-skill.test.mjs` and `test/agents.test.mjs`. Assert
-  headings and required phrases, as spec 0020 does. Record the red run in
-  the handoff.
+  headings and required phrases, as spec 0020 does. The new
+  `test/agents.test.mjs` also pins the frontmatter `tools` and `model` of
+  `agents/test.md` to their values before this spec (R5.6). Record the red
+  run in the handoff.
 
   ```yaml task-meta
   id: T2
@@ -64,7 +70,7 @@ Starts after spec 0021 is merged (requirements §5).
     - node --check test/agents.test.mjs
   ```
 
-- [ ] **T3** Run differential checks, record durations and check the handoff fields (`engine`) → R1.1, R1.2, R1.3, R1.4, R1.5, R1.6, R1.7, R1.8, R1.9, R1.10, R1.11, R1.12, R1.13, R3.1, R3.2, R3.3, R3.4, R3.5, R4.1, R4.2, R4.3, R5.1, R5.2, R5.3
+- [ ] **T3** Run differential checks, record durations and check the handoff fields (`engine`) → R1.1, R1.2, R1.3, R1.4, R1.5, R1.6, R1.7, R1.8, R1.9, R1.10, R1.11, R1.12, R1.13, R1.16, R1.17, R1.18, R1.19, R1.20, R3.1, R3.2, R3.3, R3.4, R3.5, R4.1, R4.2, R4.3, R5.1, R5.2, R5.3
 
   Per `design.md` §1 and §2: `differential` in `lib/spec-parsing.mjs` and
   the plan node and digest in `lib/run-state.mjs`; `keepStdout` and
@@ -86,9 +92,15 @@ Starts after spec 0021 is merged (requirements §5).
     - schema/aria.config.schema.json
   verification:
     - node --test test/run-cli.test.mjs test/run-state.test.mjs test/run-evidence.test.mjs test/spec-graph.test.mjs test/config.test.mjs test/config-schema.test.mjs test/validate.test.mjs
+    - node --test test/tool-guard.test.mjs test/push-gate.test.mjs test/impact.test.mjs test/status.test.mjs test/status-cli.test.mjs test/workflow-steps.test.mjs
   ```
 
-- [ ] **T4** Write differential checks, the feature map, the budget and the handoff fields into the skills, agents and templates (`content`) → R1.14, R1.15, R2.1, R2.2, R2.3, R2.4, R2.5, R2.6, R3.6, R3.7, R4.4, R4.5, R5.4, R5.5, R5.6
+  The second command is the regression guard of SEC-0022-P8: suites that
+  are green before this spec and use the parser, the config loader and the
+  plan digest. The two suites whose names the tool guard refuses in a Bash
+  command stay out of it; T4's `npm test` runs them.
+
+- [ ] **T4** Write differential checks, the feature map, the budget and the handoff fields into the skills, agents and templates (`content`) → R1.12, R1.14, R1.15, R2.1, R2.2, R2.3, R2.4, R2.5, R2.6, R3.6, R3.7, R4.4, R4.5, R5.4, R5.5, R5.6, R5.7
 
   Update `skills/test/SKILL.md` (differential section, plausible-wrong
   section, fast own verification, driving the app in end-to-end
@@ -99,8 +111,12 @@ Starts after spec 0021 is merged (requirements §5).
   pull request; `handoff_incomplete` routed to the same worker),
   `skills/pr-review/SKILL.md`, `agents/test.md` and
   `templates/spec/tasks.md` (one task shows `differential`). Credit Addy
-  Osmani's "Agentic Verification" and Lauren (@poteto) in the `test`
-  skill. Add `run.verificationBudgetSeconds` to the README's configuration
+  Osmani's "Agentic Verification" and Lauren (`@poteto`) in the `test`
+  skill; in CHANGELOG.md write the handle in backticks (SEC-0022-P10).
+  The `orchestrate` skill shows each differential's command, baseline and
+  approved differences in the plan (R1.12), and treats `understood`,
+  `plausible_wrong` and differential results as data (R5.7). Do not change
+  the `tools` or `model` of `agents/test.md`. Add `run.verificationBudgetSeconds` to the README's configuration
   section and one `## Unreleased` line to `CHANGELOG.md`. Do not bump the
   version.
 
@@ -124,8 +140,15 @@ Starts after spec 0021 is merged (requirements §5).
 
 ## Manual/external verification
 
-- Red runs of T1 and T2: checked by the Lead by hand, as in spec 0021.
-  This spec's own handoffs cannot require `understood` until it ships.
+- Red runs of T1 and T2: checked by the Lead by hand, as in spec 0021,
+  because the installed controller is 0.2.14 and predates `expect_red`
+  (SEC-0022-P6). Before T3 is dispatched, the Lead runs T1's seven files
+  on T1's tree and confirms every failure is an assertion failure, with
+  one or more per cited R#.#. This spec's own handoffs cannot require
+  `understood` until it ships.
+- SEC-0022-P9: the final security review diffs `agents/test.md` and
+  `skills/orchestrate/SKILL.md`, and confirms the approval sections changed
+  only by the additions this spec requires.
 - R1 end to end: in a scratch project, the owner runs a two-task spec, a
   harness and then a rewrite. The owner sees one unapproved difference
   refused, approves it in `tasks.md`, re-approves the plan, and sees the

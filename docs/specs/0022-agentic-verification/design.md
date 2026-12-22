@@ -21,8 +21,12 @@ In `acceptCommand`, after the verification loop and the red checks of
 spec 0021, and only when both passed:
 
 ```text
-base  = state(baseline).end_tree
+base  = state(baseline).end_tree        # baseline completed, valid tree id (R1.19)
 cand  = verification.tree
+if base == cand                                     → "differential did not run: baseline tree equals candidate"
+script = first operand of command naming a repository file
+for path in diff-tree(base, cand) under dirname(script)
+                                                    → "differential harness changed: <path>" (R1.17)
 b = runVerification(root, { tree: base, command, keepStdout: true })
 c = runVerification(root, { tree: cand, command, keepStdout: true })
 if b or c did not pass, or parseCases fails        → "differential did not run: <reason>"
@@ -62,10 +66,32 @@ state holds `differential_evidence` whose candidate record ran on the
 source `end_tree` with no unapproved difference, as spec 0021 does for
 `red_evidence`.
 
-**Graph (R1.2–R1.4).** `graphFindings` walks the dependencies of the task
-for `baseline`, calls `parseVerificationCommand` on `command`, and checks
-the keys and cases. `check:<layer>` (spec 0021 R3.2) is not accepted as a
-differential command, because a layer can hold several commands.
+**Graph (R1.2–R1.4, R1.18).** `graphFindings` walks the dependencies of
+the task for `baseline`, calls `parseVerificationCommand` on `command`,
+checks the keys and cases, and reports a harness script covered by the
+task's own `allowed_paths`. `check:<layer>` (spec 0021 R3.2) is not
+accepted as a differential command, because a layer can hold several
+commands. The same checks go into `graphProblems` (`lib/run-state.mjs`),
+so `aria run create` refuses such a plan, as spec 0021 did for `repeat`
+and check layers (SEC-0022-P5).
+
+**Parser (R1.16).** `lib/spec-parsing.mjs` reads task-meta line by line
+and today trims indentation. It gains one nested form, only for
+`differential`: the block opens at `differential:` with nothing after
+the colon. Its lines are indented deeper than `differential:`, and it
+closes at the first line indented at or above that level. Inside it,
+`command:` and `baseline:` are scalars, and `approved:` is a list of
+`- case:` / `reason:` pairs. Any other indentation or key inside the
+block is a parse problem that becomes a graph problem. The parser never
+guesses. A task without `differential` parses through exactly the code
+path it uses today.
+
+**Evidence ids (R1.10, SEC-0022-P4).** `EVIDENCE_ID_FORMS` gains exactly
+`^(?:T\d+|TN)-a\d+-diff-(?:baseline|candidate)$`, and nothing looser.
+
+**Printing results (R1.20).** Any place that prints a `differences`
+result goes through `lib/terminal-text.mjs`. Findings carry case ids
+only.
 
 ### Registry: feature map and driving the app (R2)
 
@@ -198,11 +224,12 @@ bumps the patch version (`CLAUDE.md`).
 
 | Requirement | Proof |
 |---|---|
-| R1.1–R1.4 | `test/spec-graph.test.mjs`: baseline not a dependency, unparsable command, `check:` command, bad keys, empty reason, bad and duplicate cases |
-| R1.5–R1.10 | `test/run-cli.test.mjs`: a git fixture whose harness prints cases from a file the implementation task changes; same results (accepted), one unapproved difference (refused `differential`), an approved difference that happens (accepted), one that does not (refused), a malformed line and a non-zero exit (refused, did not run); evidence holds digests, counts and capped differences, never stdout |
-| R1.11, R1.12 | `test/run-state.test.mjs` (digest with and without `differential`), `test/run-cli.test.mjs` (`plan --json`) |
+| R1.1–R1.4, R1.16, R1.18 | `test/spec-graph.test.mjs`: baseline not a dependency (also refused by `run create`), unparsable command, `check:` command, bad keys, empty reason, bad and duplicate cases, a harness inside the task's own paths; parser scoping: a top-level `allowed_paths`/`verification` after the block stays top-level, a key indented under `differential` never leaks out, the same task with and without `differential` has identical `allowed_paths`, `verification` and `depends_on`, the design's example parses exactly, unknown nested indentation is a problem |
+| R1.5–R1.10 | `test/run-cli.test.mjs`: a git fixture whose harness prints cases from a file the implementation task changes; same results (accepted), one unapproved difference (refused `differential`), an approved difference that happens (accepted), one that does not (refused), a malformed line and a non-zero exit (refused, did not run); evidence holds digests, counts and capped differences, never stdout; the candidate edits the harness (refused, R1.17); a baseline equal to the candidate tree or not completed (refused, R1.19); a `differential_evidence` id outside the two forms is never read (R1.10) |
+| R1.11, R1.12 | `test/run-state.test.mjs` (digest with and without `differential`), `test/run-cli.test.mjs` (`plan --json` lists command, baseline and approved differences) |
+| R1.20 | `test/run-cli.test.mjs`: a result holding an ANSI escape is printed sanitized, and no finding contains a result |
 | R1.13 | `test/run-cli.test.mjs`: carry with and without `differential_evidence` |
-| R2.1–R2.6, R1.14, R1.15, R3.6, R3.7, R4.4, R4.5, R5.4–R5.6 | `test/journeys-skill.test.mjs`, `test/test-skill.test.mjs`, `test/spec-skill.test.mjs`, `test/orchestrate-skill.test.mjs`, plus a new `test/pr-review-skill.test.mjs` and `test/agents.test.mjs` pinning headings and phrases |
+| R2.1–R2.6, R1.14, R1.15, R3.6, R3.7, R4.4, R4.5, R5.4–R5.7 | `test/journeys-skill.test.mjs`, `test/test-skill.test.mjs`, `test/spec-skill.test.mjs`, `test/orchestrate-skill.test.mjs`, plus a new `test/pr-review-skill.test.mjs` and `test/agents.test.mjs` pinning headings and phrases, and `agents/test.md` frontmatter `tools` and `model` unchanged (R5.6) |
 | R3.1 | `test/run-evidence.test.mjs` |
 | R3.2 | `test/config.test.mjs`, `test/config-schema.test.mjs` |
 | R3.3–R3.5 | `test/run-cli.test.mjs`: a budget of 1 s and a command that sleeps 1.5 s (listed, accepted), no budget (no field) |

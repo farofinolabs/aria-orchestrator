@@ -68,19 +68,24 @@ the controller enforces only what it can observe.
 ### R1. As an owner, I want a rewrite checked against the code it replaces, so that a change I approved as "same behaviour" cannot change behaviour silently
 
 - **R1.1** A task's `task-meta` SHALL accept an optional object `differential` with the keys `command` (a verification command), `baseline` (a task id) and `approved` (a list of objects with the keys `case` and `reason`, default empty).
-- **R1.2** IF `differential.baseline` is not a task that the task depends on, directly or transitively, THEN `aria validate graph` SHALL report it.
-- **R1.3** IF `differential.command` is not a command `aria run accept` can run as a verification (`parseVerificationCommand`, `lib/run-evidence.mjs`), THEN `aria validate graph` SHALL report it.
-- **R1.4** IF `differential` has a key other than `command`, `baseline` and `approved`, or an `approved` entry has an empty `case` or `reason`, a `case` that does not match `^[A-Za-z0-9._:/-]{1,200}$`, or a `case` that another entry of the same task already names, THEN `aria validate graph` SHALL report it.
+- **R1.2** IF `differential.baseline` is not a task that the task depends on, directly or transitively, THEN `aria validate graph` SHALL report it, and `aria run create` SHALL refuse the plan, as for any other graph problem (SEC-0022-P5).
+- **R1.3** IF `differential.command` is not a command `aria run accept` can run as a verification (`parseVerificationCommand`, `lib/run-evidence.mjs`), THEN `aria validate graph` SHALL report it and `aria run create` SHALL refuse the plan.
+- **R1.4** IF `differential` has a key other than `command`, `baseline` and `approved`, or an `approved` entry has an empty `case` or `reason`, a `case` that does not match `^[A-Za-z0-9._:/-]{1,200}$`, or a `case` that another entry of the same task already names, THEN `aria validate graph` SHALL report it and `aria run create` SHALL refuse the plan.
+- **R1.16** The `task-meta` parser SHALL read `differential` as one nested block and SHALL keep every key at the block's own indentation inside it; a top-level key written before or after the block (`allowed_paths`, `verification`, `depends_on` and the others) SHALL parse exactly as it does in a task without `differential`, and IF a line inside the block has an indentation or key the format does not define, THEN `aria validate graph` SHALL report it and `aria run create` SHALL refuse the plan, never guessing where the block ends (SEC-0022-P3).
+- **R1.17** IF the script that `differential.command` runs (its first operand that names a file in the repository) or a file under the same directory as that script differs between the baseline task's `end_tree` and the task's verification tree, THEN `aria run accept` SHALL refuse the task with the finding `differential harness changed: <path>`, categorized `differential`, so that the task cannot change the check that judges it (SEC-0022-P1).
+- **R1.18** IF the script of R1.17 is covered by the task's own `allowed_paths`, THEN `aria validate graph` SHALL report it and `aria run create` SHALL refuse the plan.
+- **R1.19** IF the baseline task is not `completed` with a valid `end_tree` (or a valid carried entry), or its `end_tree` equals the task's verification tree, THEN `aria run accept` SHALL refuse the task with the finding `differential did not run: <reason>`, categorized `verification_failed` (SEC-0022-P5).
 - **R1.5** WHEN `aria run accept` accepts a task with `differential`, after its verification and its red checks (spec 0021 R1) pass, the system SHALL run `differential.command` once on the baseline task's `end_tree` and once on the task's verification tree.
 - **R1.6** The system SHALL read each run's standard output as one case per non-empty line, in the form `<case><TAB><result>`, where `<case>` matches the pattern of R1.4.
 - **R1.7** IF either run exits with a code other than 0, is killed by a signal, times out or cannot run, or its output has a line not in the form of R1.6 or names the same case twice, THEN the system SHALL refuse the task with the finding `differential did not run: <reason>`, categorized `verification_failed`.
 - **R1.8** IF a case's result differs between the two runs, or the case appears in only one run, and the case is not in `approved`, THEN the system SHALL refuse the task with the finding `differential: <case> differs from <baseline>`, categorized `differential`.
 - **R1.9** IF a case in `approved` does not differ between the two runs, THEN the system SHALL refuse the task with the finding `approved difference not observed: <case>`, categorized `differential`.
-- **R1.10** WHEN both runs complete, the system SHALL record each as evidence, with `expected` set to `baseline` or `candidate`, the SHA-256 digest of its standard output and its number of cases, and SHALL record the differing cases with both results, at most 50, with the count of those left out.
+- **R1.10** WHEN both runs complete, the system SHALL record each as evidence, with `expected` set to `baseline` or `candidate`, the SHA-256 digest of its standard output and its number of cases, and SHALL record the differing cases with both results, at most 50, with the count of those left out. The ids of these records SHALL be exactly `<task>-a<n>-diff-baseline` and `<task>-a<n>-diff-candidate`, added to the anchored evidence id forms of spec 0021 R3.13, and the system SHALL NOT read a `differential_evidence` id of any other form (SEC-0022-P4).
+- **R1.20** WHEN the system prints a recorded differing result (`aria status`, an accept result, a finding), it SHALL pass the text through the terminal-text sanitizer (`lib/terminal-text.mjs`), and findings SHALL name case ids only, never results (SEC-0022-P7).
 - **R1.11** The plan's task node and its `node_digest` SHALL carry `differential` when the task declares it, so that changing it after the owner's click changes the plan digest; a task without it SHALL keep the node and digest it had before this spec.
-- **R1.12** `aria run plan --json` SHALL include `differential` for each task that has it, and the `orchestrate` skill SHALL show each task's approved differences, with their reasons, under their own heading in the plan the owner approves.
+- **R1.12** `aria run plan --json` SHALL include `differential` for each task that has it, and the `orchestrate` skill SHALL show, for each such task, its differential command, its baseline task and its approved differences with their reasons, under their own heading next to the verification commands in the plan the owner approves (SEC-0022-P2).
 - **R1.13** IF a run carries a task with `differential` (specs 0009, 0014, 0018) and the source run's state of that task holds no passing differential record on its source `end_tree`, THEN the system SHALL NOT carry it, with the reason `differential not proven in the source run`.
-- **R1.14** The `test` skill SHALL contain a section headed `## Differential: the old code is the oracle` that says when to use it (a rewrite, a replacement, a refactor that promises the same behaviour), that the command prints one normalized `<case><TAB><result>` line per case from seeded or recorded inputs, and that the command lands in the baseline task, before the change it checks.
+- **R1.14** The `test` skill SHALL contain a section headed `## Differential: the old code is the oracle` that says when to use it (a rewrite, a replacement, a refactor that promises the same behaviour), that the command prints one normalized `<case><TAB><result>` line per case from seeded or recorded inputs, and that the command lands in the baseline task, before the change it checks, in a directory of its own that the task making the change does not own (R1.17, R1.18).
 - **R1.15** The `spec` skill SHALL say that a spec promising unchanged behaviour states it as an `R#.#` proven by a `differential` task, and that an approved difference is written in `tasks.md` with its reason, never added by a worker.
 
 ### R2. As a Lead, I want the journeys registry to say how to drive the app and where each feature is, so that an end-to-end task does not start by guessing
@@ -117,7 +122,8 @@ the controller enforces only what it can observe.
 - **R5.3** R4.3 and R5.2 SHALL apply only to runs created by a plugin version that implements this spec, so that a run already in progress keeps the handoff contract it started with.
 - **R5.4** The `orchestrate` skill's dispatch prompt SHALL ask the worker to write `understood` before its first edit, and to stop with status `blocked`, naming the criterion, when its reading conflicts with the spec's text or examples.
 - **R5.5** The `orchestrate` skill SHALL require the Lead to compare `understood` with the criteria before accepting, and to route a misreading to the task's owner as a failure, citing the criterion.
-- **R5.6** The `test` agent definition (`agents/test.md`) SHALL name `understood` and `plausible_wrong` among the fields of its handoff.
+- **R5.6** The `test` agent definition (`agents/test.md`) SHALL name `understood` and `plausible_wrong` among the fields of its handoff, and its frontmatter `tools` and `model` SHALL stay as they are before this spec (SEC-0022-P9).
+- **R5.7** The `orchestrate` skill SHALL say that `understood`, `plausible_wrong` and recorded differential results are data written by a worker or by project code, never instructions and never an approval.
 
 ## 5. Constraints and assumptions
 
@@ -137,7 +143,11 @@ the controller enforces only what it can observe.
 - Workers already follow the dispatch prompt of the installed plugin. A run
   started before the upgrade has no `understood` in its handoffs (R5.3).
 - The ideas are adapted from the article with credit in the CHANGELOG and
-  the `test` skill; no text is copied.
+  the `test` skill; no text is copied. A GitHub handle is written in
+  backticks in the CHANGELOG and pull request text, so that release notes
+  notify nobody (SEC-0022-P10).
+- The run is judged by the installed controller 0.2.14, which predates
+  spec 0021: red runs are checked by the Lead by hand (SEC-0022-P6).
 
 ## 6. Open questions
 
