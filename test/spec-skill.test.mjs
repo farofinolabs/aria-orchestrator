@@ -86,3 +86,25 @@ test("R4.3 (0021): the section names how the design was checked: a model (TLA+) 
 	assert.match(around, /interleaving/i);
 	assert.match(around, /broken on purpose|on purpose|deliberately/i);
 });
+
+// Spec 0022: unchanged behaviour is a differential task.
+
+test("R1.15 (0022): a spec promising unchanged behaviour states it as an R#.# proven by a differential task", () => {
+	const text = body();
+	const at = text.search(/unchanged behaviou?r/i);
+	assert.ok(at >= 0, "no mention of unchanged behaviour");
+	const around = text.slice(Math.max(0, at - 500), at + 700);
+	assert.match(around, /R#\.#/);
+	assert.match(around, /`differential`/);
+	assert.match(around, /task/i);
+});
+
+test("R1.15 (0022): an approved difference is written in tasks.md with its reason, never added by a worker", () => {
+	const text = body();
+	const at = text.search(/approved difference/i);
+	assert.ok(at >= 0, "no 'approved difference'");
+	const around = text.slice(Math.max(0, at - 400), at + 600);
+	assert.match(around, /tasks\.md/);
+	assert.match(around, /reason/i);
+	assert.match(around, /never added by a worker/i);
+});

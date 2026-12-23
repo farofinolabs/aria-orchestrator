@@ -131,3 +131,76 @@ test("R4.7: it names the runner config, auto-loaded setup files (conftest.py, gl
 test("R4.8: the README lists /aria-orchestrator:journeys", () => {
 	assert.match(read("README.md"), /\/aria-orchestrator:journeys/);
 });
+
+// Spec 0022, R2.1 to R2.5 and R2.7.
+
+function registryStep() {
+	const text = journeys().body;
+	const at = text.indexOf("## 4. Write the registry");
+	assert.ok(at >= 0, "no '## 4. Write the registry' section");
+	const rest = text.slice(at + 5);
+	const end = rest.search(/^## \d\./m);
+	return end < 0 ? rest : rest.slice(0, end);
+}
+
+test("R2.1 (0022): the registry gets a '## Feature map' section after the journeys, with the six columns", () => {
+	const text = registryStep();
+	assert.match(text, /^## Feature map$/m);
+	assert.ok(text.indexOf("## Feature map") > text.indexOf("## J1."), "the feature map is not after the journeys");
+	assert.match(text, /\|\s*Feature\s*\|/);
+	assert.match(text, /reaches it/i);
+	assert.match(text, /test finds it/i);
+	assert.match(text, /Expected outcome/i);
+	assert.match(text, /Gotchas/i);
+	assert.match(text, /\|\s*Journeys\s*\|/);
+});
+
+test("R2.1 (0022): how a test finds a feature is by role, label, visible text or shortcut", () => {
+	const text = journeys().body;
+	assert.match(text, /role, label, visible text or shortcut/i);
+});
+
+test("R2.2 (0022): the registry gets a '## Driving the app' section: start with seeded data, open, observe, stop", () => {
+	const text = registryStep();
+	assert.match(text, /^## Driving the app$/m);
+	assert.match(text, /seeded data/i);
+	assert.match(text, /Start:/);
+	assert.match(text, /Open:/);
+	assert.match(text, /Observe:/);
+	assert.match(text, /Stop:/);
+	assert.match(text, /logs/i);
+	assert.match(text, /screenshots/i);
+	assert.match(text, /traces/i);
+});
+
+test("R2.3 (0022): a step with no project command is written as 'none yet', never invented or installed", () => {
+	const { body } = journeys();
+	assert.match(body, /none yet/);
+	assert.match(body, /(not|never) invent/i);
+	assert.match(body, /(not|never) install/i);
+});
+
+test("R2.4 (0022): the feature map and driving steps are proposed with the journeys through the same AskUserQuestion selection; no row for a feature only unselected journeys use", () => {
+	const { body } = journeys();
+	assert.match(body, /feature map/i);
+	assert.match(body, /driving steps/i);
+	assert.match(body, /same `?AskUserQuestion`? selection/i);
+	assert.match(body, /only unselected journeys/i);
+});
+
+test("R2.5 (0022): an existing feature map keeps its rows and gets the new ones added", () => {
+	const { body } = journeys();
+	assert.match(body, /already has a feature map/i);
+	assert.match(body, /keeps? the existing rows/i);
+	assert.match(body, /add(s)? (the )?new (rows|ones)/i);
+});
+
+test("R2.7 (0022): the drafted end-to-end spec carries the owner-selected driving commands in its tasks, so the plan approves them", () => {
+	const text = journeys().body;
+	const at = text.indexOf("## 6. After the registry is written");
+	assert.ok(at >= 0, "no section 6");
+	const step = text.slice(at);
+	assert.match(step, /driving commands/i);
+	assert.match(step, /selected/i);
+	assert.match(step, /approved with the plan/i);
+});

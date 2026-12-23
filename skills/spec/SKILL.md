@@ -115,6 +115,17 @@ skipped and matter most:
   contract, across separate deploys: a code rollback never rolls back data.
 - **Risks and alternatives considered**: what you rejected and why.
 
+### Unchanged behaviour
+
+A spec that promises unchanged behaviour (a rewrite, a replacement, a
+refactor) states it as an `R#.#`, for example "R2.1: the new pricing gives
+the same total as the old one for every recorded cart", and proves it with
+a `differential` task (see the `test` skill): a baseline task that holds the
+comparison command, then the task that makes the change, with `differential`
+in its `task-meta`. An approved difference is written in `tasks.md`, next to
+that task, with its reason; it is never added by a worker. A difference the
+owner did not approve refuses the task.
+
 ### `## Concurrency model`
 
 `design.md` has a `## Concurrency model` section **when the spec changes
@@ -174,6 +185,8 @@ again with a property test or an assertion (see the `test` skill).
 
 - `expect_red` declares the red check of a Prove-It task (the command the
   controller runs before the implementation, and the failure it must show);
+  `differential` (`command`, `baseline`, `approved` with a `case` and a
+  `reason` each) compares the task with the code of an earlier task;
   `repeat` runs a check several times so a flaky one is refused; a
   verification entry written `check:<layer>` runs the project's `checks`
   entries for that layer from `aria.config.json`.

@@ -42,6 +42,19 @@
     - npm test
   ```
 
+<!-- A task that promises unchanged behaviour declares `differential`: the
+     command (written in the baseline task, in a directory the changing task
+     does not own), the baseline task it depends on, and the approved
+     differences, each with a reason. Add to the changing task's task-meta:
+
+       differential:
+         command: node test/diff/cases.mjs
+         baseline: T1
+         approved:
+           - case: "rounding/0.005"
+             reason: "half-up rounding replaces banker's rounding"
+-->
+
 ## Done criteria
 
 - [ ] Every R#.# verified, or listed as unverified with the reason.

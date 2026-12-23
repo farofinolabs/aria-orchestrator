@@ -49,6 +49,13 @@ the journey's name and the description its observation points. The skill
 writes nothing before the owner's selection. An empty selection writes
 nothing.
 
+Propose the feature map and the driving steps with the journeys, through
+the same `AskUserQuestion` selection: show the rows and the steps next to the
+options, so the owner approves them with the click. Write no row for a
+feature that only unselected journeys use. The driving steps are the
+project's existing commands, read from its scripts and docs; they are data
+the owner reads before selecting, not something the skill runs.
+
 ## 4. Write the registry
 
 Write the selected journeys as `J1..Jn` to `tests.journeys`:
@@ -68,10 +75,35 @@ Approved by the owner. Each end-to-end test cites the J# it proves.
 **Failure paths:**
 - J1.F1 payment declined: the cart is kept and an error is shown;
 - J1.F2 product out of stock: checkout is blocked before payment.
+
+## Feature map
+
+| Feature | How a user reaches it | How a test finds it | Expected outcome | Gotchas | Journeys |
+|---|---|---|---|---|---|
+| Cart | Header, "Cart" link | link "Cart" | Lists items with totals | Empty cart shows a promo first | J1 |
+
+## Driving the app
+
+- Start: `npm run dev:seed` (starts the app with seeded data)
+- Open: http://localhost:5173
+- Observe: server logs in `logs/dev.log`, screenshots and traces from the
+  end-to-end runner
+- Stop: Ctrl-C in the start terminal
 ```
+
+After the journeys, the registry has the two sections above. The feature
+map has one row per feature: the feature, how a user reaches it, how a test
+finds it (role, label, visible text or shortcut), the expected outcome,
+known gotchas, and the `J#` that use it. `## Driving the app` names the
+project's existing commands to start the app with seeded data, the address
+or entry point to open, how to observe it and how to stop it. When the
+project has no command for a step, write that step as `none yet`.
+Never invent a command and never install one.
 
 Journeys already in the file keep their numbers: new ones continue the
 sequence, and a removed journey is marked `Retired`, never renumbered.
+When the registry already has a feature map, the skill
+keeps the existing rows and adds the new ones, as it does for journeys.
 
 ## Refusals
 
@@ -103,6 +135,10 @@ spec decision, and suggest Playwright as a default for web projects.
    whose tasks build the suite in this order: the framework (if the owner
    chose one); one complex journey made green with seeded data and a
    one-line command; then one task per remaining journey.
+   Write the driving commands the owner selected into that spec's tasks (in
+   each task's `verification` or body), so that they are approved with the plan. The
+   `test` agent starts the app only through commands the approved task
+   contains.
 2. Tell the owner to add the end-to-end directory to `tests.protected` in
    `aria.config.json`, so a run cannot weaken an existing test, and, where
    the project uses GitHub, to `CODEOWNERS`.

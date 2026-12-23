@@ -133,6 +133,7 @@ test("validate handoff: --base compares the handoff with the real change", (t) =
 		status: "completed",
 		requirements: { "R1.1": "ok" },
 		evidence: { "R1.1": "node tools/check.mjs" },
+		understood: { "R1.1": "The library module exists." },
 		changed_files: ["src/lib/new.ts"],
 		verification: [],
 		findings: [],

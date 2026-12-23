@@ -67,6 +67,12 @@
           "maximum": 5,
           "default": 1
         },
+        "verificationBudgetSeconds": {
+          "description": "Seconds a verification command of a task may take before aria run accept lists it in slow. A report only: no task is refused for being slow. Absent means no budget and no slow field.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 3600
+        },
         "closeChecks": {
           "description": "Names of layers of checks that aria run close runs once on the committed tree (HEAD) and that must pass for the run to close. Each name must be a layer defined in checks.",
           "type": "array",

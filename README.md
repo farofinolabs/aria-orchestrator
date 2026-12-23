@@ -98,6 +98,12 @@ test suite) that `aria run close` runs on the committed `HEAD` tree.
 flaky check is refused. A task can also declare `expect_red`, the red check
 the controller runs before the implementation.
 
+`run.verificationBudgetSeconds` (an integer from 1 to 3600, spec 0022) is the
+time a task's verification command may take. `aria run accept` lists the
+commands over it as `slow` and still accepts the task; move such a suite to
+`run.closeChecks`. A task can also declare `differential`, which compares
+its result with the code of an earlier task.
+
 ## Command line
 
 `node bin/aria.mjs --help` lists every command. All of them take `--root`

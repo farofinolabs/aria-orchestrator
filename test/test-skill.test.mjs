@@ -194,3 +194,97 @@ test("R4.4 (0021): each invariant of a concurrency model is proven in the code b
 	assert.match(text, /checks? the design/i);
 	assert.match(text, /not the code|rather than the code/i);
 });
+
+// Spec 0022: differential, fast loop, journey driving, plausible wrong.
+
+const DIFF = "Differential: the old code is the oracle";
+const PLAUSIBLE = "A test that tells right from plausible";
+
+test("R1.14 (0022): the skill has the section '## Differential: the old code is the oracle' saying when to use it", () => {
+	const text = section(skill(), DIFF);
+	assert.match(text, /rewrite/i);
+	assert.match(text, /replacement/i);
+	assert.match(text, /refactor/i);
+	assert.match(text, /same behaviou?r|unchanged behaviou?r/i);
+});
+
+test("R1.14 (0022): the differential command prints one normalized <case><TAB><result> line per case from seeded or recorded inputs", () => {
+	const text = section(skill(), DIFF);
+	assert.match(text, /<case><TAB><result>/);
+	assert.match(text, /one (normalized )?line per case/i);
+	assert.match(text, /normaliz/i);
+	assert.match(text, /seeded|recorded/i);
+});
+
+test("R1.14 (0022): the command lands in the baseline task, before the change, in a directory the changing task does not own", () => {
+	const text = section(skill(), DIFF);
+	assert.match(text, /baseline task/i);
+	assert.match(text, /before the change/i);
+	assert.match(text, /directory of its own/i);
+	assert.match(text, /does not own/i);
+	assert.match(text, /R1\.17/);
+	assert.match(text, /R1\.18/);
+});
+
+test("R1.14 (0022, SEC-0022-P23): the script imports only the code under test and files in its own directory", () => {
+	const text = section(skill(), DIFF);
+	assert.match(text, /imports only/i);
+	assert.match(text, /code under test/i);
+	assert.match(text, /its own directory/i);
+});
+
+test("R3.6 (0022): 'A check an agent can use' says a task's verification must be fast enough to run after every change", () => {
+	const text = check();
+	assert.match(text, /fast enough/i);
+	assert.match(text, /after every change/i);
+});
+
+test("R3.6 (0022): a suite over the budget belongs in a run.closeChecks layer", () => {
+	const text = check();
+	assert.match(text, /budget/i);
+	assert.match(text, /run\.closeChecks/);
+	assert.match(text, /layer/i);
+});
+
+test("R4.4 (0022): the skill has the section '## A test that tells right from plausible' asking, per criterion, for the wrong implementation", () => {
+	const text = section(skill(), PLAUSIBLE);
+	assert.match(text, /each criterion/i);
+	assert.match(text, /wrong implementation/i);
+});
+
+test("R4.4 (0022): it names an off-by-one at a threshold, a constant and code that special-cases the fixture", () => {
+	const text = section(skill(), PLAUSIBLE);
+	assert.match(text, /off-by-one/i);
+	assert.match(text, /threshold/i);
+	assert.match(text, /constant/i);
+	assert.match(text, /special-cases? the fixture/i);
+});
+
+test("R4.4 (0022): it asks which assertion fails on the wrong implementation and requires a rewrite when none does", () => {
+	const text = section(skill(), PLAUSIBLE);
+	assert.match(text, /which assertion fails/i);
+	assert.match(text, /rewritten|rewrite/i);
+	assert.match(text, /none/i);
+});
+
+test("R2.6 (0022): journey tests start the app with the commands of '## Driving the app' and find elements as the feature map says", () => {
+	const text = section(skill(), "End-to-end journeys");
+	assert.match(text, /## Driving the app/);
+	assert.match(text, /feature map/i);
+});
+
+test("R2.6 (0022): a gotcha the map does not list is reported in the handoff's next, not written into the registry by the test agent", () => {
+	const text = section(skill(), "End-to-end journeys");
+	assert.match(text, /gotcha/i);
+	assert.match(text, /`next`/);
+	assert.match(text, /not written into the registry/i);
+});
+
+test("R2.6 (0022, SEC-0022-P16, P18): the app is started only through commands of the dispatched task's approved verification or body, and other registry driving commands go to next, never run", () => {
+	const text = section(skill(), "End-to-end journeys");
+	assert.match(text, /approved/i);
+	assert.match(text, /verification/i);
+	assert.match(text, /plan digest/i);
+	assert.match(text, /driving command/i);
+	assert.match(text, /never run/i);
+});
