@@ -26,6 +26,26 @@ Starts after spec 0021 is merged (requirements §5).
   missing import. Record the red run in the handoff, naming one or more
   failing tests per cited R#.#.
 
+  The same task adapts the existing tests that R5.2 and R5.3 would break
+  and that no later task can fix (found in the first attempt of this run,
+  SEC-0022-P28, P31, P32). The tests of the first attempt (fb2186f) are
+  already at `HEAD`; keep them. Add an `understood` entry, one per cited
+  requirement, to the shared handoff fixtures that a write task's accept
+  uses: `HANDOFF_T1` in `test/helpers/run-cli.mjs`, the handoffs in
+  `test/helpers/simulated-team.mjs` and `test/loop.test.mjs` (each
+  handoff names only the requirements its own task cites), and the
+  argument of the old owner test in `test/validate.test.mjs` (as
+  `{ ...HANDOFF, understood: ... }`, never the shared `HANDOFF`, which
+  the R5.2 tests rely on). The R5.2 and R4.3 tests that spread
+  `HANDOFF_T1` pass `understood: undefined` so that they still test a
+  handoff without it. Keep `AGENTS_ONLY_PLAN_DIGEST` as the legacy pin,
+  asserted on the plan without `handoff_contract`, and add the new
+  digest as a separate 64-hex literal (never computed in the test) for
+  the plan with `handoff_contract: 2` (SEC-0022-P30). In the helpers,
+  change only fixture data: no new import, no new top-level statement,
+  no change to any exported function (SEC-0022-P29). Change no
+  assertion's meaning, and remove none; adding the pin is allowed.
+
   ```yaml task-meta
   id: T1
   depends_on: []
@@ -37,6 +57,9 @@ Starts after spec 0021 is merged (requirements §5).
     - test/config.test.mjs
     - test/config-schema.test.mjs
     - test/validate.test.mjs
+    - test/helpers/run-cli.mjs
+    - test/helpers/simulated-team.mjs
+    - test/loop.test.mjs
   verification:
     - node --check test/run-cli.test.mjs
     - node --check test/run-state.test.mjs
@@ -45,6 +68,9 @@ Starts after spec 0021 is merged (requirements §5).
     - node --check test/config.test.mjs
     - node --check test/config-schema.test.mjs
     - node --check test/validate.test.mjs
+    - node --check test/helpers/run-cli.mjs
+    - node --check test/helpers/simulated-team.mjs
+    - node --check test/loop.test.mjs
   ```
 
 - [ ] **T2** Write the failing tests for the skill and agent texts (`test`) → R1.12, R1.14, R1.15, R2.1, R2.2, R2.3, R2.4, R2.5, R2.6, R2.7, R3.6, R3.7, R4.4, R4.5, R5.4, R5.5, R5.6, R5.7, R5.8
@@ -93,7 +119,7 @@ Starts after spec 0021 is merged (requirements §5).
 
   ```yaml task-meta
   id: T3
-  depends_on: [T1, T5]
+  depends_on: [T1]
   allowed_paths:
     - lib/spec-parsing.mjs
     - lib/run-state.mjs
@@ -153,36 +179,18 @@ Starts after spec 0021 is merged (requirements §5).
     - node bin/aria.mjs validate contracts
   ```
 
-- [ ] **T5** Adapt the shared test fixtures and pinned digests to the new handoff contract (`test`) → R5.2, R5.3
-
-  Added after T1, when its red run showed that R5.2 and R5.3 break
-  existing tests that no later task could fix: the shared handoff
-  fixtures in `test/helpers/run-cli.mjs` (`HANDOFF_T1` and the others a
-  write task's accept uses) have no `understood`; `test/run-cli.test.mjs`
-  pins plan digests (specs 0016 and 0017) that move once every new plan
-  carries `handoff_contract: 2`; and one test in
-  `test/validate.test.mjs` expects no finding for a write handoff
-  without `understood`. Add an `understood` entry for each cited
-  requirement to those fixtures (today's controller ignores the field),
-  update each pinned digest to its value under `handoff_contract: 2`
-  (red until T3), and give the `test/validate.test.mjs` fixture an
-  `understood`. Change no assertion's meaning, and remove none. Record
-  the red run in the handoff.
-
-  ```yaml task-meta
-  id: T5
-  depends_on: [T1]
-  allowed_paths:
-    - test/helpers/run-cli.mjs
-    - test/run-cli.test.mjs
-    - test/validate.test.mjs
-  verification:
-    - node --check test/helpers/run-cli.mjs
-    - node --check test/run-cli.test.mjs
-    - node --check test/validate.test.mjs
-  ```
-
 ## Manual/external verification
+
+- SEC-0022-P29, before accepting T1: `git diff --stat` touches only T1's
+  paths; the helper diffs change only fixture data (no import, no
+  top-level statement, `aria`, `run`, `create`, `presentAndClick`,
+  `approvedRun`, `HOOK_SOURCE`, `HOOK_DIGEST`, `PLUGIN` and
+  `PLAIN_TERMINAL` unchanged); the diff has no `assert.<name> =`,
+  `syncBuiltinESMExports`, `defineProperty`, `globalThis`,
+  `process.on`, `mock` or `node:module`; and a canary run shows the
+  first attempt's red tests still red under the same names, and every
+  suite that imports the helpers with the same counts as before, except
+  the new digest pin. The Lead recomputes the new pin on their own.
 
 - Red runs of T1 and T2: checked by the Lead by hand, as in spec 0021,
   because the installed controller is 0.2.14 and predates `expect_red`
