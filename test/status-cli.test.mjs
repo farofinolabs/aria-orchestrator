@@ -85,6 +85,7 @@ test("every task accepted: the next step is the final review", async (t) => {
 	run(root, ["start", runId, "T1"]);
 	writeFile(root, "src/lib/new.txt", "new\n");
 	assert.equal(run(root, ["accept", runId, "T1", handoff(root, "t1.json", HANDOFF_T1)]).code, 0);
+	const understood = { T2: { "R1.2": "The second file exists." }, T3: { "R1.3": "The third task changes no file." } };
 	for (const [id, file] of [["T2", "src/lib/two.txt"], ["T3", null]]) {
 		run(root, ["start", runId, id]);
 		if (file) writeFile(root, file, `${id}\n`);
@@ -95,6 +96,7 @@ test("every task accepted: the next step is the final review", async (t) => {
 			changed_files: file ? [file] : [],
 			requirements: {},
 			evidence: {},
+			understood: understood[id],
 		};
 		const accepted = run(root, ["accept", runId, id, handoff(root, `${id}.json`, body)]);
 		assert.equal(accepted.code, 0, accepted.stdout);

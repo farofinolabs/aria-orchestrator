@@ -2402,9 +2402,15 @@ async function p21Started(t, options = {}) {
 	return { root, runId };
 }
 
+// The plausible wrong implementation spec 0022 R4.3 asks of a task with
+// `expect_red`: one entry for the requirement (R1.1) the spec 0021 fixture's
+// T1 cites. A literal used only by the spec 0021 tests, never added to
+// HANDOFF_T1 (SEC-0022-P39).
+const P21_PLAUSIBLE = [{ requirement: "R1.1", implementation: "A stub that exits 1 without testing the library module", caught_by: "node tools/exit.mjs 1: the red check fails until the module exists" }];
+
 function p21Accept(root, runId) {
 	writeFile(root, "src/lib/new.txt", "new\n");
-	return run(root, ["accept", runId, "T1", handoff(root, "t1.json", HANDOFF_T1)]);
+	return run(root, ["accept", runId, "T1", handoff(root, "t1.json", { ...HANDOFF_T1, plausible_wrong: P21_PLAUSIBLE })]);
 }
 
 function p21Refused(result) {
@@ -2478,7 +2484,7 @@ test("R1.2: the red commands run after the verification passes, and never when i
 	const failing = await p21Started(t, { pair: { red: [`node tools/mark.mjs ${failedMarker}`] } });
 	writeFile(failing.root, "src/lib/flag.txt", "FAIL\n");
 	writeFile(failing.root, "src/lib/new.txt", "new\n");
-	const body = { ...HANDOFF_T1, changed_files: ["src/lib/flag.txt", "src/lib/new.txt"] };
+	const body = { ...HANDOFF_T1, changed_files: ["src/lib/flag.txt", "src/lib/new.txt"], plausible_wrong: P21_PLAUSIBLE };
 	const refused = p21Refused(run(failing.root, ["accept", failing.runId, "T1", handoff(failing.root, "t1.json", body)]));
 	assert.ok(refused.findings.some((finding) => finding.startsWith("verification failed:")), refused.findings.join(" | "));
 	assert.equal(existsSync(failedMarker), false, "a red command ran although the verification failed");
@@ -2727,6 +2733,7 @@ const P21_LEAD_HANDOFF = {
 	requirements: { "R1.1": "ok" },
 	evidence: { "R1.1": "node tools/check.mjs" },
 	understood: { "R1.1": "The docs are in place." },
+	plausible_wrong: [{ requirement: "R1.1", implementation: "A docs file with no content that exits 1 on the check", caught_by: "node tools/exit.mjs 1: the red check fails until the docs exist" }],
 };
 
 async function p21LeadStarted(t, { red, repeat }) {
@@ -3169,7 +3176,7 @@ const P22_DID_NOT_RUN = {
 	"a case with a wildcard": { candidate: "same/*\tone\n" },
 	"an empty case": { candidate: "\tone\n" },
 	"a case longer than 200 characters": { candidate: `${"a".repeat(201)}\tone\n` },
-	"a candidate that exits with 3": { candidate: P22_BASE, candidateExit: "3\n" },
+	"a candidate that exits with 3": { candidateExit: "3\n" },
 	"a baseline that exits with 3": { baseExit: "3\n", candidateExit: null },
 	"a baseline that prints a case twice": { base: "same/a\tone\nsame/a\tone\n", candidate: "same/a\tone\n" },
 	"a candidate killed by a signal": { harness: p22Harness({ signal: true }) },
@@ -3212,8 +3219,10 @@ for (const [label, tamper] of Object.entries(P22_BASELINE_TAMPERS)) {
 		const setup = await p22Setup(t);
 		editJson(p21StateFile(setup.root, setup.runId, "T1"), tamper);
 		const refused = p21Refused(p22Accept(setup));
+		// SEC-0022-P37: the tampered state file is in the sensitive set, whose change is always reported, next to the differential line.
+		assert.ok(refused.findings.includes(`sensitive set changed during the task: .aria/runs/${setup.runId}/tasks/T1.json`), refused.findings.join(" | "));
 		assert.ok(refused.findings.some((finding) => /^differential did not run: /.test(finding)), refused.findings.join(" | "));
-		assert.equal(refused.routing.category, "verification_failed");
+		assert.equal(refused.routing.category, "other");
 		assert.deepEqual(p22DiffFiles(setup), []);
 	});
 }

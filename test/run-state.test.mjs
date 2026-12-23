@@ -677,7 +677,8 @@ const AGENTS_ONLY_DIGEST = "d3390b807db493568ca4d22abe0224a66e25a0a92ffed127da50
 test("R1.4 (0016): the digest of an agents-only plan is the one recorded before this spec", (t) => {
 	const root = workspace(t);
 	const contract = planContract(root, SPEC);
-	assert.equal(planDigest(contract), AGENTS_ONLY_DIGEST);
+	const { handoff_contract: _handoffContract, ...legacy } = contract;
+	assert.equal(planDigest(legacy), AGENTS_ONLY_DIGEST);
 	for (const node of contract.nodes) assert.equal(Object.hasOwn(node, "owner_problems"), false, node.id);
 });
 
