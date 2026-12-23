@@ -184,6 +184,15 @@
   pull request's CODEOWNERS review checks it (SEC-0023-P8, accepted by the
   owner on 2026-12-23 instead of a scripted check).
 
+  Changed on 2026-12-23 after run 20261223T202147Z-38512c refused T5:
+  `aria run accept` runs each check in a `git archive` snapshot that is
+  not a git repository, so `check --base origin/main` (which reads the
+  base with `git show`) cannot pass there. The verification is now
+  `publish-info /dev/null`, which needs no git: both files hold the same
+  version and CHANGELOG.md has its section. `check --base origin/main`
+  stays a closing check in the real tree (aria-review) and in CI's
+  `version` job (owner decision).
+
   ```yaml task-meta
   id: T5
   depends_on: [T4]
@@ -191,7 +200,7 @@
     - .claude-plugin/plugin.json
     - package.json
   verification:
-    - node .github/scripts/release-version.mjs check --base origin/main
+    - node .github/scripts/release-version.mjs publish-info /dev/null
   ```
 
 ## Known issues
