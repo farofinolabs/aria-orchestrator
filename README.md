@@ -273,6 +273,16 @@ cd site && npm install && npm test   # builds dist/ and tests it
 The page's install command is pinned to the latest GitHub release, read at
 build time; publishing a release rebuilds the site.
 
+### Traffic history
+
+GitHub keeps only the last 14 days of the repository's clone and view
+counts. A daily workflow (`.github/workflows/traffic.yml`) merges them into
+`traffic.json` on the orphan `traffic` branch, which holds no other file:
+one entry per day and the latest 14-day window, committed only when
+something changed. The `traffic` branch is public, like the rest of the
+repository, so anyone can read these counts. Clones are not installs: they
+include CI, bots and mirrors.
+
 ### Pull requests
 
 - Pull requests are opened by the `farofino-bot` GitHub App, never by a

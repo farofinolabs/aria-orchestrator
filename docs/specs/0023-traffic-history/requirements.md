@@ -1,7 +1,7 @@
 # Requirements: traffic history
 
 **Spec ID:** 0023
-**Status:** Draft
+**Status:** Implemented in 0.2.18; the first workflow run is for the owner to check
 
 ## 1. Summary
 

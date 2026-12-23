@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 0.2.18 — 2026-12-23
+
+Ships spec 0023.
+
+- Traffic history (spec 0023): a daily workflow, `.github/workflows/traffic.yml`, keeps the repository's clone and view counts past GitHub's 14-day window in `traffic.json` on the orphan `traffic` branch, through `.github/scripts/traffic.mjs`. It pushes only when the file changed, runs only in `farofinolabs/aria-orchestrator`, and takes its App token from the `traffic` Environment.
+- The Node 24 check (spec 0012) accepts `actions/create-github-app-token`, which runs on node24 since v3.
+
 ## 0.2.17 — 2026-12-23
 
 Ships spec 0022.

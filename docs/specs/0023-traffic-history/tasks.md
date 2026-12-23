@@ -1,7 +1,7 @@
 # Tasks: traffic history
 
 **Spec ID:** 0023
-**Status:** Draft
+**Status:** Implemented in 0.2.18; the first workflow run is for the owner to check
 
 ## Tasks
 
@@ -193,6 +193,14 @@
   verification:
     - node .github/scripts/release-version.mjs check --base origin/main
   ```
+
+## Known issues
+
+Owner's decision of 2026-12-23: `run()` in `test/traffic.test.mjs` replaces
+`process.stdout.write` while `main()` runs, so under `node --test` process
+isolation the per-test reports are swallowed ("tests 1" instead of 17; a
+failure still exits non-zero but names only the file). To be fixed by a
+later spec that captures `console.*` only.
 
 ## Manual/external verification
 
