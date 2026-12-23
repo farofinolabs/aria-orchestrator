@@ -113,15 +113,22 @@ Starts after spec 0021 is merged (requirements §5).
   `lib/run-controller.mjs`; the budget key in `lib/config.mjs` and the
   schema; graph and handoff findings in `lib/validate.mjs`. Carry
   `differential` through the parsed task-meta in `lib/run-state.mjs`, as
-  `exclusive_resources` is. IF it cannot be done without
-  `lib/execution-graph.mjs`, stop with status `blocked`; the plan is then
-  re-presented, never widened in place (SEC-0022-P25).
+  `exclusive_resources` is. On the graph node, in
+  `lib/execution-graph.mjs`, add `differential` (normalized, `approved`
+  defaulting to `[]`) and its parse problems only when the task declares
+  the block, in the style of `redAndRepeat()`; a task without it keeps
+  its node byte for byte. Change nothing else in that file: the tool
+  guard imports it (added after the first attempt stopped as blocked,
+  SEC-0022-P25; owner's decision 2026-12-23). IF anything else outside
+  these paths is needed, stop with status `blocked`; the plan is then
+  re-presented, never widened in place.
 
   ```yaml task-meta
   id: T3
   depends_on: [T1]
   allowed_paths:
     - lib/spec-parsing.mjs
+    - lib/execution-graph.mjs
     - lib/run-state.mjs
     - lib/run-evidence.mjs
     - lib/run-controller.mjs
