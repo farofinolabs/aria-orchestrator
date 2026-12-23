@@ -134,11 +134,18 @@
   installs). Rerun `npm test` and record the result.
   Move the entry into a new `## <version> — <date>` CHANGELOG section with
   the next patch version (CLAUDE.md), and update `Status:` in the three
-  spec files to what landed.
+  spec files to what landed. Add a "Known issues" section to tasks.md
+  with the owner's decision of 2026-12-23: `run()` in
+  `test/traffic.test.mjs` replaces `process.stdout.write` while `main()`
+  runs, so under `node --test` process isolation the per-test reports are
+  swallowed ("tests 1" instead of 17; a failure still exits non-zero but
+  names only the file). To be fixed by a later spec (capture `console.*`
+  only). Change nothing else in the spec's decision records
+  (SEC-0023-P15).
 
   ```yaml task-meta
   id: T4
-  depends_on: [T3]
+  depends_on: [T3, T6]
   allowed_paths:
     - README.md
     - CHANGELOG.md
@@ -146,6 +153,27 @@
   verification:
     - npm test
     - node bin/aria.mjs validate contracts
+  ```
+
+- [ ] **T6** Accept the token action in the Node 24 check (`test`) → R3.3
+
+  Added on 2026-12-23 after run 20261223T181436Z-95de6d blocked at T4:
+  `npm test` fails because `test/node-version.test.mjs` (spec 0012)
+  lists only `actions/checkout` and `actions/setup-node` in
+  `NODE24_ACTIONS`, and T3's workflow uses
+  `actions/create-github-app-token`. Its v3.5.0 (commit
+  `acaece7d8da19e4b5d04e168913c70a76932682e`) declares
+  `runs.using: "node24"`. Add `"actions/create-github-app-token": 3` to
+  `NODE24_ACTIONS`, and nothing else. Red run first: the test fails on
+  `traffic.yml` before the entry and passes after it.
+
+  ```yaml task-meta
+  id: T6
+  depends_on: [T3]
+  allowed_paths:
+    - test/node-version.test.mjs
+  verification:
+    - node --test test/node-version.test.mjs
   ```
 
 - [ ] **T5** Bump the version and mark the pull request ready (`lead`) → R3.1
