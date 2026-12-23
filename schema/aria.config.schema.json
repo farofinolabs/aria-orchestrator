@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/leandroaps/aria-orchestrator/blob/main/schema/aria.config.schema.json",
+  "$id": "https://github.com/farofinolabs/aria-orchestrator/blob/main/schema/aria.config.schema.json",
   "title": "ARIA configuration",
-  "description": "aria.config.json at the root of a repository orchestrated by ARIA. lib/config.mjs is the validator the engine runs; this schema describes the same rules for editors and documentation, and the tests keep the two in step. Two rules are checked only by the loader: an impact rule must name an agent declared in \"agents\", and a forbidden claim pattern must compile as a JavaScript regular expression.",
+  "description": "aria.config.json at the root of a repository orchestrated by ARIA. lib/config.mjs is the validator the engine runs; this schema describes the same rules for editors and documentation, and the tests keep the two in step. Three rules are checked only by the loader: an impact rule must name an agent declared in \"agents\", a forbidden claim pattern must compile as a JavaScript regular expression, and each name in run.closeChecks must be a layer defined in checks.",
   "type": "object",
   "required": ["version", "agents"],
   "additionalProperties": false,
@@ -59,8 +59,33 @@
           "type": "array",
           "items": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" },
           "default": []
+        },
+        "verificationRepeats": {
+          "description": "How many times accept runs each verification and expect_red command of a task on the same snapshot. A task's own repeat replaces it. Results that are not all alike are refused as flaky.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 5,
+          "default": 1
+        },
+        "verificationBudgetSeconds": {
+          "description": "Seconds a verification command of a task may take before aria run accept lists it in slow. A report only: no task is refused for being slow. Absent means no budget and no slow field.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 3600
+        },
+        "closeChecks": {
+          "description": "Names of layers of checks that aria run close runs once on the committed tree (HEAD) and that must pass for the run to close. Each name must be a layer defined in checks.",
+          "type": "array",
+          "items": { "$ref": "#/$defs/layerName" },
+          "default": []
         }
       }
+    },
+    "checks": {
+      "description": "Named layers of commands that tasks cite as check:<layer> in verification and expect_red, and that run.closeChecks runs at close. Each layer holds at least one command.",
+      "type": "object",
+      "propertyNames": { "$ref": "#/$defs/layerName" },
+      "additionalProperties": { "$ref": "#/$defs/checkLayer" }
     },
     "contracts": {
       "type": "object",
@@ -74,6 +99,22 @@
         }
       }
     },
+    "tests": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "journeys": {
+          "description": "Registry of critical user journeys written by the journeys skill: a normalised repository-relative .md path that is not a control file (.claude/, .git/, .aria/, .github/, node_modules/, or aria.config.json, CLAUDE.md, CLAUDE.local.md, AGENTS.md, CODEOWNERS at any depth). The loader folds case as spec 0017 does; this pattern folds ASCII case only.",
+          "$ref": "#/$defs/journeysPath"
+        },
+        "protected": {
+          "description": "Test paths a run cannot modify, delete or rename away unless the approved plan lists them in modifies_protected. An exact path (a file, or a directory with everything under it) or a directory ending in one /**; no other *, no leading !, normalised. Matched with case folded.",
+          "type": "array",
+          "items": { "$ref": "#/$defs/protectedPath" },
+          "default": []
+        }
+      }
+    },
     "locale": {
       "description": "Language of the approval label and the questions ARIA asks.",
       "enum": ["en", "pt-BR"],
@@ -81,6 +122,17 @@
     }
   },
   "$defs": {
+    "layerName": {
+      "description": "The name of a layer of checks: lowercase letters, digits and hyphens, starting with a letter.",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]*$"
+    },
+    "checkLayer": {
+      "description": "The commands of one layer, run in order.",
+      "type": "array",
+      "minItems": 1,
+      "items": { "type": "string", "minLength": 1, "pattern": "\\S" }
+    },
     "forbiddenClaim": {
       "type": "object",
       "additionalProperties": false,
@@ -124,6 +176,21 @@
         "requirement": { "enum": ["required", "recommended"] },
         "rule": { "description": "Name shown as the reason for the review.", "type": "string", "minLength": 1 },
         "match": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "protectedPath": {
+      "description": "A normalised repository-relative path: an exact path or one trailing /**, with no other * and no leading !.",
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^(?!!)[^/\\\\*:]*[^/\\\\*:. ](/[^/\\\\*:]*[^/\\\\*:. ])*(/\\*\\*)?$"
+    },
+    "journeysPath": {
+      "description": "A normalised repository-relative path that ends in .md and is not a control file.",
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^(?=.*\\.md$)[^/\\\\:]*[^/\\\\:. ](/[^/\\\\:]*[^/\\\\:. ])*$",
+      "not": {
+        "pattern": "^(\\.[Cc][Ll][Aa][Uu][Dd][Ee]|\\.[Gg][Ii][Tt]|\\.[Aa][Rr][Ii][Aa]|\\.[Gg][Ii][Tt][Hh][Uu][Bb]|[Nn][Oo][Dd][Ee]_[Mm][Oo][Dd][Uu][Ll][Ee][Ss])/|(^|/)([Aa][Rr][Ii][Aa]\\.[Cc][Oo][Nn][Ff][Ii][Gg]\\.[Jj][Ss][Oo][Nn]|[Cc][Ll][Aa][Uu][Dd][Ee]\\.([Ll][Oo][Cc][Aa][Ll]\\.)?[Mm][Dd]|[Aa][Gg][Ee][Nn][Tt][Ss]\\.[Mm][Dd]|[Cc][Oo][Dd][Ee][Oo][Ww][Nn][Ee][Rr][Ss])$"
       }
     },
     "containedPath": {

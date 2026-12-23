@@ -48,7 +48,7 @@ until 1.0. See [`CHANGELOG.md`](CHANGELOG.md).
 ## Install
 
 ```text
-/plugin marketplace add leandroaps/aria-orchestrator
+/plugin marketplace add farofinolabs/aria-orchestrator
 /plugin install aria-orchestrator@aria
 ```
 
@@ -89,6 +89,20 @@ node bin/aria.mjs validate config --json   # for scripts and CI
 ```
 
 Exit codes: 0 valid, 1 invalid, 2 usage error.
+
+Three settings control how checks run (spec 0021). `checks` names the
+project's checks by layer, so a task can list `check:<layer>` in its
+`verification`. `run.closeChecks` lists the closing commands (build, full
+test suite) that `aria run close` runs on the committed `HEAD` tree.
+`run.verificationRepeats` sets how many times a task's check runs, so a
+flaky check is refused. A task can also declare `expect_red`, the red check
+the controller runs before the implementation.
+
+`run.verificationBudgetSeconds` (an integer from 1 to 3600, spec 0022) is the
+time a task's verification command may take. `aria run accept` lists the
+commands over it as `slow` and still accepts the task; move such a suite to
+`run.closeChecks`. A task can also declare `differential`, which compares
+its result with the code of an earlier task.
 
 ## Command line
 
@@ -174,6 +188,7 @@ controller.
 |---|---|---|
 | Skill | `orchestrate` | The Lead's protocol for a spec: reality check, impact, graph, the owner's approval, dispatch, handoffs, routing, close-out |
 | Skill | `spec` | Writing and closing a spec: EARS criteria, `tasks.md` with owners and `task-meta` |
+| Skill | `journeys` | `/aria-orchestrator:journeys` proposes your critical user journeys and writes the ones you select to a registry the end-to-end tests cite |
 | Skill | `interview` | Confirmed intent before a spec exists, one question at a time |
 | Skill | `reality-check` | What the spec claims against what the repository holds |
 | Skill | `doubt-review` | A fresh-context reviewer told to disprove one decision |

@@ -96,8 +96,8 @@ test("a run with every task accepted stops the loop for review", async (t) => {
 	run(root, ["select", runId]);
 	for (const [task, body] of [
 		["T1", HANDOFF_T1],
-		["T2", { ...HANDOFF_T1, task: "T2", changed_files: ["src/lib/second.txt"], requirements: { "R1.2": "ok" }, evidence: { "R1.2": "node tools/check.mjs" } }],
-		["T3", { ...HANDOFF_T1, task: "T3", changed_files: [], requirements: { "R1.3": "ok" }, evidence: { "R1.3": "node tools/check.mjs" } }],
+		["T2", { ...HANDOFF_T1, task: "T2", changed_files: ["src/lib/second.txt"], requirements: { "R1.2": "ok" }, evidence: { "R1.2": "node tools/check.mjs" }, understood: { "R1.2": "The second file exists and the check passes." } }],
+		["T3", { ...HANDOFF_T1, task: "T3", changed_files: [], requirements: { "R1.3": "ok" }, evidence: { "R1.3": "node tools/check.mjs" }, understood: { "R1.3": "The third task changes no file and the check passes." } }],
 	]) {
 		assert.equal(run(root, ["start", runId, task]).code, 0, task);
 		for (const file of body.changed_files) writeFile(root, file, `${task}\n`);

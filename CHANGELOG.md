@@ -2,6 +2,32 @@
 
 ## Unreleased
 
+## 0.2.17 — 2026-12-23
+
+Ships spec 0022.
+
+- Upgrade note: a run created by 0.2.16 or earlier needs a new plan approval after this update, because the plan digest now carries `handoff_contract: 2`.
+- Agentic verification (spec 0022): a `differential` task field makes `aria run accept` compare a rewrite with the baseline task's code, case by case, with owner-approved differences; `run.verificationBudgetSeconds` lists `slow` commands; handoffs carry `understood` and `plausible_wrong`. The `test`, `journeys`, `spec`, `orchestrate` and `pr-review` skills and the `test` agent gain the matching rules, and the journeys registry gets a feature map and driving steps. Ideas adapted from Addy Osmani's "Agentic Verification" (2026-10-14); the running-app idea is credited there to Lauren (`@poteto`).
+
+## 0.2.16 — 2026-12-22
+
+Ships spec 0021.
+
+- Proven checks (spec 0021): `expect_red` makes the controller prove a red check before the implementation, `repeat` and `run.verificationRepeats` refuse flaky checks, `checks` and `check:<layer>` expand check layers, `run.closeChecks` run on `HEAD` at `aria run close`, and the spec skill and design template add a concurrency model section.
+
+## 0.2.15 — 2026-12-22
+
+Ships spec 0020.
+
+- Test layers (spec 0020): the `test` skill and agent cover agent-usable checks, integration, end-to-end journeys and property tests; the new `/aria-orchestrator:journeys` skill keeps an owner-approved journey registry; `tests.protected` makes `aria run accept` refuse changes to existing protected tests the plan did not list.
+- The run controller judges protected tests before crediting a change to another task, runs a `modifies_protected` task alone (by state, read-only tasks included), reads `aria.config.json` once at accept, blocks the run at the first `protected_test` refusal, and refuses `run create` and a task's first `run start` while a protected test differs from the run's base without an accepted exemption (spec 0020, R6.16 to R6.20).
+
+## 0.2.14 — 2026-12-15
+
+### Fixed
+
+- The repository moved to `farofinolabs/aria-orchestrator`: the project site, README install command, config `$schema` URL and release workflow guard point to it, so releases publish again on merge.
+
 ## 0.2.13 — 2026-12-15
 
 Ships spec 0019.

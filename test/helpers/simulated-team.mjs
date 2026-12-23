@@ -162,6 +162,7 @@ export function handoff({ owner, taskId, files, requirement }) {
 		status: "completed",
 		requirements: { [requirement]: "ok" },
 		evidence: { [requirement]: "node tools/check.mjs" },
+		understood: { [requirement]: `The task's change makes ${requirement} true.` },
 		changed_files: files,
 		verification: [{ command: "node tools/check.mjs", status: "passed" }],
 		findings: [],

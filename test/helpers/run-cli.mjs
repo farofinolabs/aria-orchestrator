@@ -77,4 +77,5 @@ export const HANDOFF_T1 = {
 	changed_files: ["src/lib/new.txt"],
 	requirements: { "R1.1": "ok" },
 	evidence: { "R1.1": "node tools/check.mjs" },
+	understood: { "R1.1": "The library module exists and the check passes." },
 };

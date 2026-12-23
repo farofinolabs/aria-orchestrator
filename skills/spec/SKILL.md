@@ -72,6 +72,23 @@ The only document that creates a requirement.
   invalidates the design, including the runtime's limits.
 - **Open questions**: leave open what is genuinely open.
 
+A criterion that states a **threshold** (a numeric, date or ordinal limit:
+"over 100.00", "after the 5th", "at least Gold") gives at least one example
+on each side of the threshold and one at the threshold, in the criterion or
+in a table under its story. Without them the code and its test can share the
+same misreading of "over". The test asserts every example; it invents none.
+
+| Order total | Charged |
+|---|---|
+| 100.00 | 100.00 |
+| 100.01 | 90.01 |
+| 101.00 | 90.90 |
+
+An invariant that a property test will check ("a total is never negative",
+"processing an event twice equals once") is written as an `R#.#` in
+`requirements.md`, so the owner approves the property with the plan. An agent
+may propose a property, but it does not choose it.
+
 For every criterion, ask _which assertion proves this?_ If the answer is "it
 depends", rewrite it. Cover the unhappy path: every rule that can be broken
 deserves an `IF … THEN`, so the test author does not have to invent the
@@ -97,6 +114,35 @@ skipped and matter most:
   the change is destructive. A destructive change ships as expand, migrate,
   contract, across separate deploys: a code rollback never rolls back data.
 - **Risks and alternatives considered**: what you rejected and why.
+
+### Unchanged behaviour
+
+A spec that promises unchanged behaviour (a rewrite, a replacement, a
+refactor) states it as an `R#.#`, for example "R2.1: the new pricing gives
+the same total as the old one for every recorded cart", and proves it with
+a `differential` task (see the `test` skill): a baseline task that holds the
+comparison command, then the task that makes the change, with `differential`
+in its `task-meta`. An approved difference is written in `tasks.md`, next to
+that task, with its reason; it is never added by a worker. A difference the
+owner did not approve refuses the task.
+
+### `## Concurrency model`
+
+`design.md` has a `## Concurrency model` section **when the spec changes
+locking, a queue, retries, payment or billing, or synchronization between
+devices or services**. Otherwise leave it out. It lists:
+
+- the actors (processes, devices, workers, users) that touch the shared state;
+- the events whose order can vary, and what each ordering must not break;
+- the invariants, each one cited as an `R#.#` from `requirements.md`
+  (write the literal `R#.#` form, for example "R2.3: a charge is applied at
+  most once").
+
+It also says how the design was checked: a model (TLA+ with its checker), or
+a property test that generates interleavings of the events. A model includes
+one run where an invariant is broken on purpose and the checker reports it,
+so you know the model can fail. The implementation proves each invariant
+again with a property test or an assertion (see the `test` skill).
 
 ## `tasks.md`
 
@@ -136,6 +182,14 @@ skipped and matter most:
   device, an external audit), list it under
   `## Manual/external verification`, with who verifies it and how.
 - On completion, check the box and write on the same line where it landed.
+
+- `expect_red` declares the red check of a Prove-It task (the command the
+  controller runs before the implementation, and the failure it must show);
+  `differential` (`command`, `baseline`, `approved` with a `case` and a
+  `reason` each) compares the task with the code of an earlier task;
+  `repeat` runs a check several times so a flaky one is refused; a
+  verification entry written `check:<layer>` runs the project's `checks`
+  entries for that layer from `aria.config.json`.
 
 Check the result with `aria validate spec <spec>` and
 `aria validate graph <spec>`.
@@ -177,6 +231,7 @@ mark the original `Superseded` citing its successors, and do not delete it.
 | Happy path only | Every rule that can be broken gets an `IF … THEN` |
 | Two `SHALL`s in one item | One behaviour per item: two tests, two numbers |
 | A new requirement in `design.md` or `tasks.md` | Send it back to `requirements.md` with its own number |
+| A threshold with no example at the edge | Examples on each side of it and at it, in the criterion or a table |
 | Empty non-goals | They hold the line on scope later |
 | Reusing a discarded number | Sequential; gaps are permanent |
 | `Implemented` with a hidden loose end | Write the loose end on the same line |

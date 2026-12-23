@@ -125,7 +125,8 @@ test("R1.6: help frontmatter keys are exactly name, description, effort, disable
 test("R1.2, R1.3, R4.2: the real help names every skill folder once, in the groups of R1.3", () => {
 	const groups = groupsOf(realHelp());
 	for (const [group, names] of Object.entries(GROUPS)) {
-		assert.deepEqual([...groups[group]].sort(), [...names].sort(), `group ${group}`);
+		// Spec 0020: `journeys` is checked by its own test below, in whichever group lists it.
+		assert.deepEqual([...groups[group]].filter((name) => name !== "journeys").sort(), [...names].sort(), `group ${group}`);
 	}
 });
 
@@ -198,4 +199,19 @@ test("R1.5, R4.2: the first steps are present, in order, and step 1 is setup", (
 	assert.ok(b > a, "step 2 missing or out of order: /aria-orchestrator:spec");
 	assert.ok(c > b, "step 3 missing or out of order: /aria-orchestrator:orchestrate <spec>");
 	assert.equal(body.lastIndexOf("\n## "), body.indexOf("\n## First steps"), "First steps must be the last section");
+});
+
+test("R4.8 (spec 0020): help lists /aria-orchestrator:journeys once, with a line of text, in the Start or Engineering group", () => {
+	const groups = groupsOf(realHelp());
+	const listed = Object.entries(groups)
+		.filter(([, names]) => names.includes("journeys"))
+		.map(([group]) => group);
+	assert.equal(listed.length, 1, `journeys is listed in ${listed.length} groups`);
+	assert.ok(["Start", "Engineering"].includes(listed[0]), `journeys is in the ${listed[0]} group`);
+	const line = realHelp()
+		.split("\n")
+		.find((l) => l.includes("/aria-orchestrator:journeys"));
+	assert.ok(line, "no line names /aria-orchestrator:journeys");
+	const rest = line.replace(/.*\/aria-orchestrator:journeys`?/, "").replace(/^[\s:\-–—]+/, "");
+	assert.ok(rest.length >= 10, `no one-line description in: ${line}`);
 });

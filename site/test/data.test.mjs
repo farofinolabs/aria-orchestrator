@@ -9,7 +9,7 @@ const release = (tag, publishedAt, extra = {}) => ({
 	tag_name: tag,
 	name: `Release ${tag}`,
 	published_at: publishedAt,
-	html_url: `https://github.com/leandroaps/aria-orchestrator/releases/tag/${tag}`,
+	html_url: `https://github.com/farofinolabs/aria-orchestrator/releases/tag/${tag}`,
 	draft: false,
 	prerelease: false,
 	...extra,
@@ -35,7 +35,7 @@ test("normalizeReleases drops drafts and falls back to the tag for an empty name
 			tag: "v0.1.0",
 			name: "v0.1.0",
 			date: "2026-11-30",
-			url: "https://github.com/leandroaps/aria-orchestrator/releases/tag/v0.1.0",
+			url: "https://github.com/farofinolabs/aria-orchestrator/releases/tag/v0.1.0",
 			prerelease: true,
 		},
 	]);
@@ -53,9 +53,9 @@ test("normalizeReleases keeps the five newest, newest first", () => {
 
 test("fetchReleases sends the token and GitHub headers, and normalizes the answer", async () => {
 	const { impl, calls } = fakeFetch(200, [release("v0.1.0", "2026-12-01T00:00:00Z")]);
-	const rows = await fetchReleases({ repo: "leandroaps/aria-orchestrator", token: "t", required: true, fetchImpl: impl });
+	const rows = await fetchReleases({ repo: "farofinolabs/aria-orchestrator", token: "t", required: true, fetchImpl: impl });
 	assert.equal(rows[0].date, "2026-12-01");
-	assert.equal(calls[0].url, "https://api.github.com/repos/leandroaps/aria-orchestrator/releases?per_page=20");
+	assert.equal(calls[0].url, "https://api.github.com/repos/farofinolabs/aria-orchestrator/releases?per_page=20");
 	assert.deepEqual(calls[0].options.headers, {
 		Accept: "application/vnd.github+json",
 		"User-Agent": "aria-site-build",
@@ -64,7 +64,7 @@ test("fetchReleases sends the token and GitHub headers, and normalizes the answe
 });
 
 test("fetchReleases fails a required build on an HTTP error, a missing token or a network error", async () => {
-	const repo = "leandroaps/aria-orchestrator";
+	const repo = "farofinolabs/aria-orchestrator";
 	await assert.rejects(
 		fetchReleases({ repo, token: "t", required: true, fetchImpl: fakeFetch(403, {}).impl }),
 		/403/,
@@ -79,7 +79,7 @@ test("fetchReleases fails a required build on an HTTP error, a missing token or 
 test("fetchReleases without a token, when not required, warns once and returns no releases", async (t) => {
 	const warn = t.mock.method(console, "warn", () => {});
 	const { impl, calls } = fakeFetch(200, [release("v0.1.0", "2026-12-01T00:00:00Z")]);
-	assert.deepEqual(await fetchReleases({ repo: "leandroaps/aria-orchestrator", required: false, fetchImpl: impl }), []);
+	assert.deepEqual(await fetchReleases({ repo: "farofinolabs/aria-orchestrator", required: false, fetchImpl: impl }), []);
 	assert.equal(calls.length, 0);
 	assert.equal(warn.mock.callCount(), 1);
 });
