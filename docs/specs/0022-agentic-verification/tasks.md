@@ -46,6 +46,18 @@ Starts after spec 0021 is merged (requirements §5).
   no change to any exported function (SEC-0022-P29). Change no
   assertion's meaning, and remove none; adding the pin is allowed.
 
+  A T3 attempt (run 20261223T112340Z-64284f) found more existing tests
+  that the new contract breaks and no other task can fix; adapt them the
+  same way (owner's decision 2026-12-23): the 0016 digest pin in
+  `test/run-state.test.mjs` (legacy pin on the contract without
+  `handoff_contract`, as in `test/run-cli.test.mjs`); every accept in
+  `test/run-cli.test.mjs` of a task with `expect_red` (the spec 0021
+  tests, `P21_LEAD_HANDOFF` among them) gets a `plausible_wrong` entry
+  for each requirement its task cites, except the R4.3 tests that check
+  its absence; the R1.7 "exits with 3" fixture lists only files it really
+  changes; and the write handoffs in `test/status-cli.test.mjs` and
+  `test/cli.test.mjs` get an `understood` entry per cited requirement.
+
   ```yaml task-meta
   id: T1
   depends_on: []
@@ -60,6 +72,8 @@ Starts after spec 0021 is merged (requirements §5).
     - test/helpers/run-cli.mjs
     - test/helpers/simulated-team.mjs
     - test/loop.test.mjs
+    - test/status-cli.test.mjs
+    - test/cli.test.mjs
   verification:
     - node --check test/run-cli.test.mjs
     - node --check test/run-state.test.mjs
@@ -71,6 +85,8 @@ Starts after spec 0021 is merged (requirements §5).
     - node --check test/helpers/run-cli.mjs
     - node --check test/helpers/simulated-team.mjs
     - node --check test/loop.test.mjs
+    - node --check test/status-cli.test.mjs
+    - node --check test/cli.test.mjs
   ```
 
 - [ ] **T2** Write the failing tests for the skill and agent texts (`test`) → R1.12, R1.14, R1.15, R2.1, R2.2, R2.3, R2.4, R2.5, R2.6, R2.7, R3.6, R3.7, R4.4, R4.5, R5.4, R5.5, R5.6, R5.7, R5.8
