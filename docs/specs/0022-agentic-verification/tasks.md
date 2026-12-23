@@ -57,6 +57,14 @@ Starts after spec 0021 is merged (requirements §5).
   its absence; the R1.7 "exits with 3" fixture lists only files it really
   changes; and the write handoffs in `test/status-cli.test.mjs` and
   `test/cli.test.mjs` get an `understood` entry per cited requirement.
+  In the four R1.19 tests that tamper with the baseline's state, assert
+  both lines, `sensitive set changed during the task:` naming that state
+  file and `differential did not run:`, with category `other`: a change
+  to the sensitive set is always reported (SEC-0022-P37). Each
+  `plausible_wrong` entry is a literal in its own fixture naming only
+  requirements that fixture's task cites, never in `HANDOFF_T1` or a
+  constant the R4.3 tests spread; no `status`, `changed_files` or
+  approval assertion changes (SEC-0022-P39).
 
   ```yaml task-meta
   id: T1
@@ -137,7 +145,11 @@ Starts after spec 0021 is merged (requirements §5).
   guard imports it (added after the first attempt stopped as blocked,
   SEC-0022-P25; owner's decision 2026-12-23). IF anything else outside
   these paths is needed, stop with status `blocked`; the plan is then
-  re-presented, never widened in place.
+  re-presented, never widened in place. Every `sensitive set changed`
+  line is still reported when a differential finding is added
+  (SEC-0022-P37). For a task with `differential`, the sensitive snapshot
+  at start and at accept covers `depends_on` plus the baseline, the same
+  set on both sides; a task without it is unchanged (SEC-0022-P38).
 
   ```yaml task-meta
   id: T3
