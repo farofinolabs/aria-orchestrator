@@ -181,6 +181,11 @@
   Before the move, the Actions history from 2026-12-16 showed only
   `ci.yml` runs off `main`, and no workflow change on any branch since
   2026-12-15 references `secrets.`, so the key was not rotated.
+  Done by the owner and checked on 2026-12-23: no `TRAFFIC_*` repository
+  secret; `traffic` has `custom_branch_policies: true`,
+  `protected_branches: false`, one policy (`main`, branch); its secrets
+  are `TRAFFIC_APP_ID` (18:13:38Z) and `TRAFFIC_APP_PRIVATE_KEY`
+  (18:13:42Z).
 - R1.1, R3.2, R3.4, R3.6: the owner runs the workflow once by
   `workflow_dispatch` after the secrets are set, and checks that the
   `traffic` branch holds only `traffic.json` with up to 14 days and one
