@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.2.17 — 2026-12-23
+
+Ships spec 0022.
+
+- Upgrade note: a run created by 0.2.16 or earlier needs a new plan approval after this update, because the plan digest now carries `handoff_contract: 2`.
 - Agentic verification (spec 0022): a `differential` task field makes `aria run accept` compare a rewrite with the baseline task's code, case by case, with owner-approved differences; `run.verificationBudgetSeconds` lists `slow` commands; handoffs carry `understood` and `plausible_wrong`. The `test`, `journeys`, `spec`, `orchestrate` and `pr-review` skills and the `test` agent gain the matching rules, and the journeys registry gets a feature map and driving steps. Ideas adapted from Addy Osmani's "Agentic Verification" (2026-10-14); the running-app idea is credited there to Lauren (`@poteto`).
 
 ## 0.2.16 — 2026-12-22

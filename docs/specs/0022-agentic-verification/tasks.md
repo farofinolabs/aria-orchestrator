@@ -1,13 +1,13 @@
 # Tasks: agentic verification
 
 **Spec ID:** 0022
-**Status:** Draft
+**Status:** Implemented (controller, skills, agent and template, run 20261223T123819Z-c14393); the owner's end-to-end checks of R1 and R2 under Manual/external verification are not done yet
 
 Starts after spec 0021 is merged (requirements §5).
 
 ## Tasks
 
-- [ ] **T1** Write the failing tests for the differential check, durations and handoff fields (`test`) → R1.1, R1.2, R1.3, R1.4, R1.5, R1.6, R1.7, R1.8, R1.9, R1.10, R1.11, R1.12, R1.13, R1.16, R1.17, R1.18, R1.19, R1.20, R1.21, R3.1, R3.2, R3.3, R3.4, R3.5, R4.1, R4.2, R4.3, R5.1, R5.2, R5.3
+- [x] **T1** Write the failing tests for the differential check, durations and handoff fields (`test`) → R1.1, R1.2, R1.3, R1.4, R1.5, R1.6, R1.7, R1.8, R1.9, R1.10, R1.11, R1.12, R1.13, R1.16, R1.17, R1.18, R1.19, R1.20, R1.21, R3.1, R3.2, R3.3, R3.4, R3.5, R4.1, R4.2, R4.3, R5.1, R5.2, R5.3
 
   Add the cases of `design.md` §5 to the files below. Every fixture is a
   git repository under `os.tmpdir()`. The differential fixture has a
@@ -97,7 +97,7 @@ Starts after spec 0021 is merged (requirements §5).
     - node --check test/cli.test.mjs
   ```
 
-- [ ] **T2** Write the failing tests for the skill and agent texts (`test`) → R1.12, R1.14, R1.15, R2.1, R2.2, R2.3, R2.4, R2.5, R2.6, R2.7, R3.6, R3.7, R4.4, R4.5, R5.4, R5.5, R5.6, R5.7, R5.8
+- [x] **T2** Write the failing tests for the skill and agent texts (`test`) → R1.12, R1.14, R1.15, R2.1, R2.2, R2.3, R2.4, R2.5, R2.6, R2.7, R3.6, R3.7, R4.4, R4.5, R5.4, R5.5, R5.6, R5.7, R5.8
 
   Extend `test/journeys-skill.test.mjs`, `test/test-skill.test.mjs`,
   `test/spec-skill.test.mjs` and `test/orchestrate-skill.test.mjs`. Add
@@ -128,7 +128,7 @@ Starts after spec 0021 is merged (requirements §5).
     - node --check test/agents.test.mjs
   ```
 
-- [ ] **T3** Run differential checks, record durations and check the handoff fields (`engine`) → R1.1, R1.2, R1.3, R1.4, R1.5, R1.6, R1.7, R1.8, R1.9, R1.10, R1.11, R1.12, R1.13, R1.16, R1.17, R1.18, R1.19, R1.20, R1.21, R3.1, R3.2, R3.3, R3.4, R3.5, R4.1, R4.2, R4.3, R5.1, R5.2, R5.3
+- [x] **T3** Run differential checks, record durations and check the handoff fields (`engine`) → R1.1, R1.2, R1.3, R1.4, R1.5, R1.6, R1.7, R1.8, R1.9, R1.10, R1.11, R1.12, R1.13, R1.16, R1.17, R1.18, R1.19, R1.20, R1.21, R3.1, R3.2, R3.3, R3.4, R3.5, R4.1, R4.2, R4.3, R5.1, R5.2, R5.3
 
   Per `design.md` §1 and §2: `differential` in `lib/spec-parsing.mjs` and
   the plan node and digest in `lib/run-state.mjs`; `keepStdout` and
@@ -173,7 +173,7 @@ Starts after spec 0021 is merged (requirements §5).
   plan digest. The two suites whose names the tool guard refuses in a Bash
   command stay out of it; T4's `npm test` runs them.
 
-- [ ] **T4** Write differential checks, the feature map, the budget and the handoff fields into the skills, agents and templates (`content`) → R1.12, R1.14, R1.15, R2.1, R2.2, R2.3, R2.4, R2.5, R2.6, R2.7, R3.6, R3.7, R4.4, R4.5, R5.4, R5.5, R5.6, R5.7, R5.8
+- [x] **T4** Write differential checks, the feature map, the budget and the handoff fields into the skills, agents and templates (`content`) → R1.12, R1.14, R1.15, R2.1, R2.2, R2.3, R2.4, R2.5, R2.6, R2.7, R3.6, R3.7, R4.4, R4.5, R5.4, R5.5, R5.6, R5.7, R5.8
 
   Update `skills/test/SKILL.md` (differential section, plausible-wrong
   section, fast own verification, driving the app in end-to-end
@@ -258,11 +258,77 @@ Starts after spec 0021 is merged (requirements §5).
 
 ## Done criteria
 
-- [ ] `npm test` green and `aria validate contracts` with 0 findings.
-- [ ] Every R#.# verified by a test or by the manual checks above.
-- [ ] `security` reviewed the plan before dispatch and the change before done.
-- [ ] Close-out by the Lead after `aria run close`, outside the run, as in
+- [x] `npm test` green (1368/1368) and `aria validate contracts` with 0 findings.
+- [ ] Every R#.# verified by a test or by the manual checks above. Every R#.# has a passing test; the owner's end-to-end checks of R1 and R2 are not done yet.
+- [x] `security` reviewed the plan before dispatch and the change before done.
+- [x] Close-out by the Lead after `aria run close`, outside the run, as in
       spec 0021: rerun `npm test`, paste `aria usage` into the pull request.
-- [ ] After `aria run close`: version bumped and CHANGELOG section written
+- [x] After `aria run close`: version bumped and CHANGELOG section written
       (`CLAUDE.md`), `Status:` updated in the three files.
-- [ ] The draft pull request marked ready for review.
+- [x] The draft pull request marked ready for review.
+
+## Run notes and known issues
+
+Run 20261223T123819Z-c14393 (plan digest e41b56c77b82), judged by the
+installed controller 0.2.14 (its hashes unchanged from dispatch to close).
+The plan was approved six times; each re-creation came from something a
+task or a review found, never a widening in place:
+
+- 20261222T222519Z-c65a09: T1 accepted (fb2186f); its red run showed that
+  the new handoff contract breaks shared fixtures no later task could fix.
+- 20261223T020429Z-ce6f93: a separate T5 for those fixtures was dropped
+  before approval, because a later task editing T1's files voids T1's
+  acceptance (SEC-0022-P28); T5 was folded into T1.
+- 20261223T021017Z-48a8dc: T1 (3f2f8a4) and T2 (9fe985c) accepted; T3
+  stopped as blocked, needing `lib/execution-graph.mjs` (SEC-0022-P25).
+- 20261223T112340Z-64284f: T3 got that one file; its attempt implemented
+  the controller but was blocked by test defects outside its paths. Its
+  diff was saved and the tree reverted.
+- 20261223T123043Z-44014b: T1 widened to `test/status-cli.test.mjs` and
+  `test/cli.test.mjs`; cancelled before approval to fold SEC-0022-P37
+  to P39 in.
+- 20261223T123819Z-c14393: T1 (f933277), T3 (bdb6688, the saved diff with
+  P37 and P38) and T4 (bc814ea) accepted, T2 carried; closed
+  `ready_for_review`.
+
+Checks the Lead ran before accepting:
+
+- T1: the diff limited to fixture data (P29), no assertion removed, the
+  failing set equal to the earlier red run plus the new pin, every
+  failure an assertion; the new digest pin recomputed; `status-cli` and
+  `cli` kept 14 and 12 tests.
+- T2: the `agents/test.md` frontmatter pin byte for byte against 696d9ff,
+  0 deleted lines, 30 assertion failures.
+- T3: the `lib/execution-graph.mjs` diff is one import name, one
+  non-exported helper and one spread; the graphs of the 21 other specs and
+  the export list byte-identical; `aria validate graph` output identical
+  for all 22 specs; `npm test` 1368 tests, 1338 pass, the 30 failures
+  exactly T2's text tests (P26).
+- T4: frontmatter unchanged, no line removed from `skills/orchestrate`
+  or `agents/test.md` (P9).
+- Close: `npm test` 1368/1368 and `validate contracts` 0 findings.
+
+Known issues, accepted for this release:
+
+- SEC-0022-F1 (Medium): `evidence.generatedInputs` (and `node_modules`)
+  are copied from the live worktree into both differential snapshots, so
+  a harness that imports generated code compares new code with new code.
+  Until fixed, a differential harness imports tracked source only. First
+  candidate for a follow-up spec.
+- SEC-0022-F2 (Low): a run created by 0.2.16 or earlier needs a new
+  approval after the upgrade, because its plan digest now includes
+  `handoff_contract`. It fails closed; R5.3's "keeps the old contract"
+  holds only for runs created on this version.
+- SEC-0022-F3 (Low): control characters in `differential` scalars reach
+  `validate graph` and `run create` findings unescaped, as other graph
+  findings already do.
+- SEC-0022-F4 (Low): T3's `understood` entries describe other
+  requirements than the ones they are keyed by. The installed controller
+  does not check the field; the code came from an attempt whose reading
+  was right and passes every test. Under this spec's own R5.5 the Lead
+  would route it back.
+- Accepted residuals from the plan reviews: SEC-0022-P17 (code under test
+  can game its own differential) and SEC-0022-P27 (T2's pins are
+  checked by the Lead, not by a controller check).
+- Known issue SEC-0022-P12 from the plan: `bin/aria.mjs` prints
+  `output_tail` raw.

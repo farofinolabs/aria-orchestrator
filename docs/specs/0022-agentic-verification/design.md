@@ -1,7 +1,7 @@
 # Design: agentic verification
 
 **Spec ID:** 0022
-**Status:** Draft
+**Status:** Implemented (controller, skills, agent and template, run 20261223T123819Z-c14393); the owner's end-to-end checks of R1 and R2 under Manual/external verification are not done yet
 
 ## 1. Approach
 
