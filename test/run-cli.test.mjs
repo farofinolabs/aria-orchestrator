@@ -360,10 +360,10 @@ test("run close: once every task is accepted and committed, the run is ready for
 	assert.equal(run(root, ["accept", runId, "T1", handoff(root, "t1.json", HANDOFF_T1)]).code, 0);
 	run(root, ["start", runId, "T2"]);
 	writeFile(root, "src/lib/more.txt", "more\n");
-	const t2 = { ...HANDOFF_T1, task: "T2", changed_files: ["src/lib/more.txt"], requirements: { "R1.2": "ok" }, evidence: { "R1.2": "node tools/check.mjs" } };
+	const t2 = { ...HANDOFF_T1, task: "T2", changed_files: ["src/lib/more.txt"], requirements: { "R1.2": "ok" }, evidence: { "R1.2": "node tools/check.mjs" }, understood: { "R1.2": "The second file exists." } };
 	assert.equal(run(root, ["accept", runId, "T2", handoff(root, "t2.json", t2)]).code, 0);
 	run(root, ["start", runId, "T3"]);
-	const t3 = { ...HANDOFF_T1, task: "T3", changed_files: [], requirements: { "R1.3": "ok" }, evidence: { "R1.3": "node tools/check.mjs" } };
+	const t3 = { ...HANDOFF_T1, task: "T3", changed_files: [], requirements: { "R1.3": "ok" }, evidence: { "R1.3": "node tools/check.mjs" }, understood: { "R1.3": "The third task changes no file." } };
 	assert.equal(run(root, ["accept", runId, "T3", handoff(root, "t3.json", t3)]).code, 0);
 
 	// The accepted change is still in the working tree: not ready yet.
@@ -395,7 +395,7 @@ test("run close: files outside the accepted change do not block it, and it frees
 	assert.equal(run(root, ["accept", runId, "T1", handoff(root, "t1.json", HANDOFF_T1)]).code, 0);
 	for (const [id, requirement] of [["T2", "R1.2"], ["T3", "R1.3"]]) {
 		run(root, ["start", runId, id]);
-		const body = { ...HANDOFF_T1, task: id, changed_files: [], requirements: { [requirement]: "ok" }, evidence: { [requirement]: "node tools/check.mjs" } };
+		const body = { ...HANDOFF_T1, task: id, changed_files: [], requirements: { [requirement]: "ok" }, evidence: { [requirement]: "node tools/check.mjs" }, understood: { [requirement]: "The task's change makes it true." } };
 		assert.equal(run(root, ["accept", runId, id, handoff(root, `${id}.json`, body)]).code, 0);
 	}
 	git(root, ["add", "src/lib/new.txt"]);
@@ -863,8 +863,8 @@ test("R2.12 (0009): a candidate whose verification fails at HEAD is not carried"
 
 const HANDOFFS = {
 	T1: HANDOFF_T1,
-	T2: { ...HANDOFF_T1, task: "T2", changed_files: ["src/lib/more.txt"], requirements: { "R1.2": "ok" }, evidence: { "R1.2": "node tools/check.mjs" } },
-	T3: { ...HANDOFF_T1, task: "T3", changed_files: [], requirements: { "R1.3": "ok" }, evidence: { "R1.3": "node tools/check.mjs" } },
+	T2: { ...HANDOFF_T1, task: "T2", changed_files: ["src/lib/more.txt"], requirements: { "R1.2": "ok" }, evidence: { "R1.2": "node tools/check.mjs" }, understood: { "R1.2": "The second file exists." } },
+	T3: { ...HANDOFF_T1, task: "T3", changed_files: [], requirements: { "R1.3": "ok" }, evidence: { "R1.3": "node tools/check.mjs" }, understood: { "R1.3": "The third task changes no file." } },
 };
 const TASK_FILES = { T1: "src/lib/new.txt", T2: "src/lib/more.txt" };
 const NO_SUCH_RUN = "20260101T000000Z-abcdef";
@@ -1458,6 +1458,7 @@ const HANDOFF_LEAD = {
 	changed_files: [".github/workflows/ci.yml"],
 	requirements: { "R1.1": "ok" },
 	evidence: { "R1.1": "node tools/check.mjs" },
+	understood: { "R1.1": "The workflow file is in place." },
 };
 
 async function startedLeadTask(t) {
@@ -1594,7 +1595,22 @@ const AGENTS_ONLY_PLAN_DIGEST = "d3390b807db493568ca4d22abe0224a66e25a0a92ffed12
 test("R3.5 (0017): the plan digest of an agents-only fixture plan is the one computed before this spec", (t) => {
 	const root = workspace(t);
 	const plan = run(root, ["plan", create(root)]).json();
-	assert.equal(plan.plan_digest, AGENTS_ONLY_PLAN_DIGEST);
+	const contract = planContract(root, SPEC, { carried: [] });
+	const { handoff_contract: _handoffContract, ...legacy } = contract;
+	assert.equal(planDigest(legacy), AGENTS_ONLY_PLAN_DIGEST);
+	assert.equal(plan.plan_digest, planDigest(contract));
+});
+
+// SEC-0022-P30: the same plan with `handoff_contract: 2`, computed once by
+// hand (canonical JSON, sorted keys); never computed in a test.
+const AGENTS_ONLY_PLAN_DIGEST_HANDOFF_2 = "bf15710e1a7008d032ccdf158f6ee471fc33e1e7c9792b7867f8e87d4b207c37";
+
+test("R5.3 (0022): the plan digest of the agents-only fixture plan with handoff_contract 2 is the pinned literal", (t) => {
+	const root = workspace(t);
+	const plan = run(root, ["plan", create(root)]).json();
+	const { handoff_contract: _handoffContract, ...legacy } = planContract(root, SPEC, { carried: [] });
+	assert.equal(planDigest({ ...legacy, handoff_contract: 2 }), AGENTS_ONLY_PLAN_DIGEST_HANDOFF_2);
+	assert.equal(plan.plan_digest, AGENTS_ONLY_PLAN_DIGEST_HANDOFF_2);
 });
 
 // --- Spec 0018: a running task reads the plan the owner approved ---------------------------
@@ -1653,6 +1669,7 @@ const HANDOFF_DOCS = (files) => ({
 	changed_files: files,
 	requirements: { "R1.1": "ok" },
 	evidence: { "R1.1": "node tools/check.mjs" },
+	understood: { "R1.1": "The docs are in place." },
 });
 
 const widenWithB = (text) => text.replace("    - docs/a.md\n", "    - docs/a.md\n    - docs/b.md\n");
@@ -1883,6 +1900,7 @@ function acceptQa(root, runId, changed, name = "qa.json") {
 		changed_files: changed,
 		requirements: { "R1.1": "ok" },
 		evidence: { "R1.1": "node tools/check.mjs" },
+		understood: { "R1.1": "The qa task's change makes R1.1 true." },
 	};
 	return run(root, ["accept", runId, "T1", handoff(root, name, body)]);
 }
@@ -2119,6 +2137,7 @@ function acceptReview(root, runId, taskId, agent, changed) {
 		changed_files: changed,
 		requirements: { [requirement]: "ok" },
 		evidence: { [requirement]: "node tools/check.mjs" },
+		understood: { [requirement]: "The reviewed change makes the requirement true." },
 	};
 	return run(root, ["accept", runId, taskId, handoff(root, `${taskId}-${agent}.json`, body)]);
 }
@@ -2707,6 +2726,7 @@ const P21_LEAD_HANDOFF = {
 	changed_files: P21_LEAD_PATHS,
 	requirements: { "R1.1": "ok" },
 	evidence: { "R1.1": "node tools/check.mjs" },
+	understood: { "R1.1": "The docs are in place." },
 };
 
 async function p21LeadStarted(t, { red, repeat }) {
@@ -2969,6 +2989,7 @@ const p22Handoff = (id, changed, requirement, extra = {}) => ({
 	changed_files: changed,
 	requirements: { [requirement]: "ok" },
 	evidence: { [requirement]: "node tools/check.mjs" },
+	understood: { [requirement]: "The task's change makes the requirement true." },
 	...extra,
 });
 
@@ -3543,7 +3564,7 @@ const P22_PLAUSIBLE = [{ requirement: "R1.1", implementation: "A constant that s
 
 function p22AcceptT1(root, runId, extra) {
 	writeFile(root, "src/lib/new.txt", "new\n");
-	return run(root, ["accept", runId, "T1", handoff(root, "t1.json", { ...HANDOFF_T1, ...extra })]);
+	return run(root, ["accept", runId, "T1", handoff(root, "t1.json", { ...HANDOFF_T1, understood: undefined, ...extra })]);
 }
 
 test("R5.3 (SEC-0022-P24): the plan the owner approves carries handoff_contract 2, and so does the run manifest", async (t) => {

@@ -368,18 +368,19 @@ test("handoff: shape", () => {
 test("handoff: the owner comes from the graph and files stay in the task's paths", (t) => {
 	const root = workspace(t);
 	const tree = buildExecutionGraph(join(root, "specs"), SPEC, loadConfig(root));
-	assert.deepEqual(handoffOwnershipFindings(HANDOFF, tree), []);
+	const understood = { "R1.1": "The library module exists and its check passes." };
+	assert.deepEqual(handoffOwnershipFindings({ ...HANDOFF, understood }, tree), []);
 	assert.deepEqual(
-		handoffOwnershipFindings({ ...HANDOFF, agent: "frontend", changed_files: ["src/app/page.tsx"] }, tree),
+		handoffOwnershipFindings({ ...HANDOFF, understood, agent: "frontend", changed_files: ["src/app/page.tsx"] }, tree),
 		[
 			'handoff.agent ("frontend") differs from the task\'s owner in the graph ("backend")',
 			'changed file "src/app/page.tsx" is outside the allowed_paths of T1 (src/lib/**)',
 		],
 	);
-	assert.deepEqual(handoffOwnershipFindings({ ...HANDOFF, task: "T3", changed_files: ["src/lib/a"] }, tree), [
+	assert.deepEqual(handoffOwnershipFindings({ ...HANDOFF, understood, task: "T3", changed_files: ["src/lib/a"] }, tree), [
 		'changed file "src/lib/a" is outside the allowed_paths of T3 (none)',
 	]);
-	assert.deepEqual(handoffOwnershipFindings({ ...HANDOFF, task: "T9" }, tree), [`task "T9" is not in the graph of ${SPEC}`]);
+	assert.deepEqual(handoffOwnershipFindings({ ...HANDOFF, understood, task: "T9" }, tree), [`task "T9" is not in the graph of ${SPEC}`]);
 });
 
 // --- Run -------------------------------------------------------------------------
