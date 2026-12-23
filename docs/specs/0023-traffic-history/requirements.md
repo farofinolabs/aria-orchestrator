@@ -111,6 +111,9 @@ collected from the people who use the plugin.
   reaches bernardo-pet, so whoever can merge a workflow change to `main`
   here can read a key that writes there. A dedicated App with only
   Administration (read) was the alternative and was not chosen.
+- Accepted 2026-12-23 (SEC-0023-P11): the repository is public, so the
+  `traffic` branch publishes the daily clone and view counts and their
+  uniques, kept permanently. They are aggregates with no personal data.
 - Branch protection or rulesets do not block `GITHUB_TOKEN` from pushing a
   branch named `traffic`. If they do, the ruleset gets an exception for that
   branch.

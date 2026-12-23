@@ -25,7 +25,8 @@ schedule / dispatch
 
 Every `uses:` is pinned to a commit SHA with a version comment and every
 checkout sets `persist-credentials: false`, as `release.yml` does.
-`GITHUB_TOKEN` is supplied only to the push step and `TRAFFIC_TOKEN` only
+`GITHUB_TOKEN` reaches only the push step, as `GH_TOKEN` read by
+`gh auth setup-git` at push time, and `TRAFFIC_TOKEN` only
 to the script step's `env:`. No `run:` interpolates `${{ }}`.
 `test/traffic-workflow.test.mjs` checks this layout line by line, without
 a YAML parser.
@@ -106,3 +107,8 @@ Rollback: disable the workflow; the branch stays as a record.
   the Environment `traffic`, limited to `main`, so no branch or pull
   request workflow can read it. A dedicated App was considered and not
   chosen (requirements.md §5, SEC-0023-P3).
+- **Risk, accepted 2026-12-23 (SEC-0023-P12):** one job holds both the
+  `contents: write` `GITHUB_TOKEN` and the App token while it runs
+  third-party actions. SHA pinning and step-scoped tokens (`GH_TOKEN` in
+  the push step only, `TRAFFIC_TOKEN` in the script step only) limit it.
+  Splitting into a read job and a push job was considered and not chosen.

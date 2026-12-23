@@ -48,6 +48,11 @@
     `permission-` input is `permission-administration: read`;
   - `TRAFFIC_TOKEN` is set only in the script step's `env:`, from
     `steps.<id>.outputs.token`, and the file never mentions `GITHUB_ENV`;
+  - `github.token` or `secrets.GITHUB_TOKEN` appears exactly once, as
+    `GH_TOKEN` in the push step's `env:`, and that step runs
+    `gh auth setup-git` before the push; the file has no workflow- or
+    job-level `env:` and no `set-url`, `x-access-token`, `extraheader` or
+    `credential.helper` (SEC-0023-P10);
   - no line inside a `run:` block contains `${{`;
   - the no-change test is `git add traffic.json && git diff --cached
     --quiet`, the orphan branch is created inside `./traffic-data`
@@ -105,9 +110,11 @@
   `./traffic-data` so its first commit holds only `traffic.json`
   (SEC-0023-P7); `git add traffic.json && git diff --cached --quiet`
   decides whether to commit; a static commit message, no `${{ }}` inside
-  `run:`; the push is `git push origin HEAD:refs/heads/traffic`, without
-  `--force`, with `GITHUB_TOKEN` supplied only to that step. A governance
-  path: `security` reviewed the plan before dispatch (SEC-0023-P1 to P8)
+  `run:`; the push step alone gets `env: GH_TOKEN: ${{ github.token }}`
+  and runs `gh auth setup-git && git push origin
+  HEAD:refs/heads/traffic`, without `--force`, so no credential is written
+  to a repository config (SEC-0023-P10). A governance
+  path: `security` reviewed the plan before dispatch (SEC-0023-P1 to P12)
   and reviews the file before done. `test/traffic-workflow.test.mjs` (T1)
   passes.
 
@@ -122,8 +129,9 @@
 
 - [ ] **T4** README, CHANGELOG and spec status (`content`) → R3.1
 
-  A short "Traffic history" note in the README (what is kept, where, and
-  that clones are not installs). Rerun `npm test` and record the result.
+  A short "Traffic history" note in the README (what is kept, where, that
+  the `traffic` branch is public (SEC-0023-P11), and that clones are not
+  installs). Rerun `npm test` and record the result.
   Move the entry into a new `## <version> — <date>` CHANGELOG section with
   the next patch version (CLAUDE.md), and update `Status:` in the three
   spec files to what landed.
@@ -144,8 +152,9 @@
 
   Set the patch version of T4's CHANGELOG section in
   `.claude-plugin/plugin.json` and `package.json`, then mark the pull
-  request ready. Only the `version` value changes in either file
-  (SEC-0023-P8).
+  request ready. Only the `version` value changes in either file; the
+  pull request's CODEOWNERS review checks it (SEC-0023-P8, accepted by the
+  owner on 2026-12-23 instead of a scripted check).
 
   ```yaml task-meta
   id: T5
@@ -155,15 +164,23 @@
     - package.json
   verification:
     - node .github/scripts/release-version.mjs check --base origin/main
-    - node -e "const {execFileSync}=require('child_process'),fs=require('fs'),u=require('util'); for (const f of ['.claude-plugin/plugin.json','package.json']) { const a=JSON.parse(execFileSync('git',['show','origin/main:'+f],{encoding:'utf8'})), b=JSON.parse(fs.readFileSync(f,'utf8')); delete a.version; delete b.version; if (!u.isDeepStrictEqual(a,b)) { console.error(f+' changes more than version'); process.exit(1) } }"
   ```
 
 ## Manual/external verification
 
-- Before the first run, the owner creates the GitHub Environment
-  `traffic`, limits its deployment branches to `main`, and puts
-  `TRAFFIC_APP_ID` and `TRAFFIC_APP_PRIVATE_KEY` there, not in the
-  repository's secrets (SEC-0023-P3, decided 2026-12-23).
+- Before dispatch (SEC-0023-P3 and P9, decided 2026-12-23), the owner
+  creates the GitHub Environment `traffic` with deployment branches
+  limited to `main`, puts `TRAFFIC_APP_ID` and `TRAFFIC_APP_PRIVATE_KEY`
+  there, and deletes the repository-level copies. Checked read-only:
+  - `gh secret list` shows no `TRAFFIC_*` name;
+  - `gh api repos/farofinolabs/aria-orchestrator/environments/traffic`
+    shows `deployment_branch_policy.custom_branch_policies: true`;
+  - `.../environments/traffic/deployment-branch-policies` lists only
+    `main`;
+  - `.../environments/traffic/secrets` lists both names.
+  Before the move, the Actions history from 2026-12-16 showed only
+  `ci.yml` runs off `main`, and no workflow change on any branch since
+  2026-12-15 references `secrets.`, so the key was not rotated.
 - R1.1, R3.2, R3.4, R3.6: the owner runs the workflow once by
   `workflow_dispatch` after the secrets are set, and checks that the
   `traffic` branch holds only `traffic.json` with up to 14 days and one
