@@ -93,7 +93,7 @@ Starts after spec 0021 is merged (requirements §5).
 
   ```yaml task-meta
   id: T3
-  depends_on: [T1]
+  depends_on: [T1, T5]
   allowed_paths:
     - lib/spec-parsing.mjs
     - lib/run-state.mjs
@@ -151,6 +151,35 @@ Starts after spec 0021 is merged (requirements §5).
   verification:
     - npm test
     - node bin/aria.mjs validate contracts
+  ```
+
+- [ ] **T5** Adapt the shared test fixtures and pinned digests to the new handoff contract (`test`) → R5.2, R5.3
+
+  Added after T1, when its red run showed that R5.2 and R5.3 break
+  existing tests that no later task could fix: the shared handoff
+  fixtures in `test/helpers/run-cli.mjs` (`HANDOFF_T1` and the others a
+  write task's accept uses) have no `understood`; `test/run-cli.test.mjs`
+  pins plan digests (specs 0016 and 0017) that move once every new plan
+  carries `handoff_contract: 2`; and one test in
+  `test/validate.test.mjs` expects no finding for a write handoff
+  without `understood`. Add an `understood` entry for each cited
+  requirement to those fixtures (today's controller ignores the field),
+  update each pinned digest to its value under `handoff_contract: 2`
+  (red until T3), and give the `test/validate.test.mjs` fixture an
+  `understood`. Change no assertion's meaning, and remove none. Record
+  the red run in the handoff.
+
+  ```yaml task-meta
+  id: T5
+  depends_on: [T1]
+  allowed_paths:
+    - test/helpers/run-cli.mjs
+    - test/run-cli.test.mjs
+    - test/validate.test.mjs
+  verification:
+    - node --check test/helpers/run-cli.mjs
+    - node --check test/run-cli.test.mjs
+    - node --check test/validate.test.mjs
   ```
 
 ## Manual/external verification
