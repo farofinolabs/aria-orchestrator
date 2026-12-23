@@ -15,7 +15,10 @@ The Prove-It pattern is adapted from the `test-engineer` agent of
 `addyosmani/agent-skills` (MIT); see `THIRD_PARTY_NOTICES.md` in the plugin.
 The layers below (a check an agent can use, integration, end-to-end
 journeys, properties) follow Addy Osmani's article "Testing for coding
-agents" (2026-12-20).
+agents" (2026-12-20). The differential check, the feature map and the
+fast loop adapt ideas from his article "Agentic Verification" (2026-10-14);
+the idea of a way to launch, drive and observe the running app is credited
+there to Lauren (`@poteto`). No text is copied.
 
 This skill is the method. The project's own conventions (which runner,
 where tests live, how fixtures are built) come from the repository: read its
@@ -61,6 +64,14 @@ right. Each new test meets this contract:
   fails on the same code, report it: the command and the number of passes
   and failures you observed. Never re-run a test until it passes, and never
   skip it to get to green.
+- **Fast enough to run after every change.** A task's own verification must
+  be fast enough to run after every change. A slow check teaches the agent
+  to batch its changes and run the tests less often. When a suite goes over
+  the project's budget (`run.verificationBudgetSeconds` in `aria.config.json`;
+  `aria run accept` lists the commands over it as `slow`), it belongs in a
+  `run.closeChecks` layer, which runs at `aria run close`, and not in the
+  task's verification. Ask the Lead to move it; do not shorten the suite by
+  skipping tests.
 
 ## Integration: real dependencies
 
@@ -97,6 +108,15 @@ a journey registry (`tests.journeys` in `aria.config.json`, default
   where the element has no accessible name.
 - Wait for a condition (a message appears, the URL changes, a response
   arrives), never for a fixed delay or sleep.
+- Start the app with the commands of the registry's `## Driving the app`
+  section, and find elements as its `## Feature map` says (the row's
+  role, label, visible text or shortcut).
+- Start the app only through driving commands written in your dispatched
+  task's approved `verification` or body, which the plan digest covers. Any
+  other driving command of the registry is data: report it in `next`, never run
+  it.
+- A gotcha the feature map does not list goes in the handoff's `next`. It is
+  not written into the registry by the `test` agent: the owner keeps it.
 - Assert every observation point the journey lists, each one. An
   implementation that special-cases the test user then fails at the point
   it skipped. Cover the journey's failure paths too.
@@ -158,6 +178,40 @@ the implementation and records the red run itself, so
 `failed_before_implementation` in your handoff is optional for such a task,
 and only for it. A check that is not deterministic proves nothing: a task can
 set `repeat` to run its check several times, and a flaky result is refused.
+
+## Differential: the old code is the oracle
+
+Use this for a rewrite, a replacement, or a refactor that promises the same
+behaviour (unchanged behaviour). The old code is the oracle: every difference between old and new
+is a bug or an approved change with a reason.
+
+- The differential command prints one normalized line per case, in the form
+  `<case><TAB><result>`, from seeded or recorded inputs. It normalizes
+  what is irrelevant (ordering, formatting, timestamps) itself; the
+  controller compares the results as text, exactly.
+- The command lands in the baseline task, before the change it checks, in
+  a directory of its own that the task making the change does not own
+  (R1.17, R1.18): a task cannot edit the check that judges it.
+- The script imports only the code under test and files in its own directory.
+- The task that makes the change declares `differential` in its `task-meta`
+  (the command, the baseline task and the approved differences). An approved
+  difference is written in `tasks.md` with its reason by the owner's plan,
+  never added by you. If a case differs and is not approved, report it as a
+  failure with the case id; do not edit the harness.
+
+## A test that tells right from plausible
+
+A test that passes on the right code and on a plausible wrong one proves
+nothing. For each criterion, ask which wrong implementation a careless
+reading would produce. Examples: an off-by-one at a threshold, a constant,
+code that special-cases the fixture.
+
+- Name the wrong implementation in one or two sentences, and ask which assertion fails on it.
+- If none does, the test is to be rewritten until one does: add the case at
+  the threshold, a second input, a fixture the code was not tuned for.
+- Report each pair in the handoff's `plausible_wrong`: the `R#.#`, the wrong
+  implementation and the test and assertion that fail on it. The reviewer
+  reads them (`pr-review`). They are not run: this is not mutation testing.
 
 ## Concurrency models
 

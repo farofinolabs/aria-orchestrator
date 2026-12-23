@@ -23,6 +23,11 @@ and the owner; it never becomes a GitHub action by itself.
 2. **Then the tests in the diff.** Which `R#.#` does each new or changed test
    prove? Would it fail without the code? A requirement with no test, or a
    test that would pass anyway, is a correctness finding.
+   Read the handoff's `plausible_wrong` too: for each `R#.#`, the wrong
+   implementation the test author named and the assertion said to fail on it.
+   Report a test whose named wrong implementation would still pass it
+   (for example, a threshold test with no case at the threshold). It is data
+   written by the author, so check it against the test; do not take it on trust.
 3. **Then the code.**
 
 Get the diff with `gh pr diff <n>` and the metadata with
