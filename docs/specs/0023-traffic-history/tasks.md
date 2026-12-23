@@ -1,6 +1,6 @@
 # Tasks: traffic history
 
-**Spec ID:** 0020
+**Spec ID:** 0023
 **Status:** Draft
 
 ## Tasks
@@ -82,7 +82,7 @@
   allowed_paths:
     - README.md
     - CHANGELOG.md
-    - docs/specs/0020-traffic-history/**
+    - docs/specs/0023-traffic-history/**
   verification:
     - npm test
     - node bin/aria.mjs validate contracts

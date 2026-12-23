@@ -1,6 +1,6 @@
 # Requirements: traffic history
 
-**Spec ID:** 0020
+**Spec ID:** 0023
 **Status:** Draft
 
 ## 1. Summary
