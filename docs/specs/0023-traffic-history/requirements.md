@@ -104,6 +104,13 @@ collected from the people who use the plugin.
   id and private key are the Actions secrets `TRAFFIC_APP_ID` and
   `TRAFFIC_APP_PRIVATE_KEY`. The key is the same one bernardo-pet uses to
   open pull requests: revoking it stops this workflow too.
+- Decided 2026-12-23 (SEC-0023-P3): the secrets live in the GitHub
+  Environment `traffic`, whose deployment branches are limited to `main`,
+  not in the repository's secrets, so a workflow on another branch or a
+  pull request cannot read them. Accepted residual risk: the key still
+  reaches bernardo-pet, so whoever can merge a workflow change to `main`
+  here can read a key that writes there. A dedicated App with only
+  Administration (read) was the alternative and was not chosen.
 - Branch protection or rulesets do not block `GITHUB_TOKEN` from pushing a
   branch named `traffic`. If they do, the ruleset gets an exception for that
   branch.

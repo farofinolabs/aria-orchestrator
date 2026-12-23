@@ -13,14 +13,22 @@ without the network.
 
 ```text
 schedule / dispatch
-  └─ traffic.yml (farofinolabs/aria-orchestrator only)
+  └─ traffic.yml (farofinolabs/aria-orchestrator, ref main, environment traffic)
        ├─ actions/create-github-app-token  → TRAFFIC_TOKEN (Administration: read)
        ├─ checkout main (scripts) + checkout traffic into ./traffic-data
-       │    (or start an empty orphan branch when it does not exist, R3.2)
-       ├─ node .github/scripts/traffic.mjs --repo $GITHUB_REPOSITORY
+       │    (or start an empty orphan branch there when it does not exist, R3.2)
+       ├─ node .github/scripts/traffic.mjs --repo "$GITHUB_REPOSITORY"
        │        --file traffic-data/traffic.json
-       └─ git diff --quiet || commit + push traffic  (GITHUB_TOKEN, R1.7, R3.6)
+       └─ git add traffic.json && git diff --cached --quiet
+            || commit + git push origin HEAD:refs/heads/traffic  (GITHUB_TOKEN, R1.7, R3.6)
 ```
+
+Every `uses:` is pinned to a commit SHA with a version comment and every
+checkout sets `persist-credentials: false`, as `release.yml` does.
+`GITHUB_TOKEN` is supplied only to the push step and `TRAFFIC_TOKEN` only
+to the script step's `env:`. No `run:` interpolates `${{ }}`.
+`test/traffic-workflow.test.mjs` checks this layout line by line, without
+a YAML parser.
 
 ## 2. Files
 
@@ -94,3 +102,7 @@ Rollback: disable the workflow; the branch stays as a record.
   `permission-administration: read` only, so the run's token holds no
   write permission. It expires in an hour and is passed only to the script
   as `TRAFFIC_TOKEN`; `security` reviews the workflow before dispatch.
+- **Risk:** the private key is the shared farofino-bot key. It is kept in
+  the Environment `traffic`, limited to `main`, so no branch or pull
+  request workflow can read it. A dedicated App was considered and not
+  chosen (requirements.md §5, SEC-0023-P3).

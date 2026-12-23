@@ -5,7 +5,7 @@
 
 ## Tasks
 
-- [ ] **T1** Write the failing tests for the merge and the failures (`test`) → R1.2, R1.3, R1.4, R1.5, R1.6, R1.7, R2.1, R2.2, R2.3, R2.4, R2.5
+- [ ] **T1** Write the failing tests for the merge, the failures and the workflow's shape (`test`) → R1.2, R1.3, R1.4, R1.5, R1.6, R1.7, R2.1, R2.2, R2.3, R2.4, R2.5, R3.2, R3.3, R3.4, R3.5, R3.6
 
   Create `test/traffic.test.mjs` against `.github/scripts/traffic.mjs`
   (design.md §2), with a fake `fetch`. Cases: a first run on an empty
@@ -19,22 +19,63 @@
   `days`, rejects and is not rewritten (R2.3); the CLI with no
   `TRAFFIC_TOKEN` exits non-zero and the fake `fetch` is never called
   (R2.4); no error message or output contains the token string (R2.5).
-  Every file case uses a directory under `os.tmpdir()`. Record the red run
-  in the handoff.
+  The CLI is called in-process through the module's exported
+  `main({ argv, env, fetch })`, never as a child process (SEC-0023-P6); a
+  `--repo` that does not match `^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$` rejects
+  before any request, and every request goes to `https://api.github.com`
+  whatever the environment holds.
+  Every file case uses a directory under `os.tmpdir()`.
+
+  Also create `test/traffic-workflow.test.mjs`, which reads
+  `.github/workflows/traffic.yml` as text (no YAML parser: line-anchored
+  regexes over the layout design.md §1 fixes) and fails unless
+  (SEC-0023-P1 to P5, P7):
+  - `on:` holds exactly `schedule` and `workflow_dispatch`, and the file
+    has no `push:`, `pull_request`, `pull_request_target` or
+    `workflow_run` (R3.3);
+  - the job's `if:` requires both
+    `github.repository == 'farofinolabs/aria-orchestrator'` and
+    `github.ref == 'refs/heads/main'` (R3.4);
+  - concurrency group `traffic` with `cancel-in-progress: false` (R3.5);
+  - there is exactly one `permissions:` block, it holds only
+    `contents: write`, and the file has no `write-all` (R3.6);
+  - the job declares `environment: traffic`, and `TRAFFIC_APP_ID` and
+    `TRAFFIC_APP_PRIVATE_KEY` appear only in the token step (SEC-0023-P3);
+  - every `uses:` is pinned to a 40-hex commit SHA followed by a
+    `# v<version>` comment, and `persist-credentials: false` appears at
+    least as many times as `actions/checkout` does;
+  - the token step has `repositories: aria-orchestrator`, and its only
+    `permission-` input is `permission-administration: read`;
+  - `TRAFFIC_TOKEN` is set only in the script step's `env:`, from
+    `steps.<id>.outputs.token`, and the file never mentions `GITHUB_ENV`;
+  - no line inside a `run:` block contains `${{`;
+  - the no-change test is `git add traffic.json && git diff --cached
+    --quiet`, the orphan branch is created inside `./traffic-data`
+    (R3.2), and the push is exactly
+    `git push origin HEAD:refs/heads/traffic` with no `--force` or `-f`
+    (R3.6).
+
+  Record the red run of both files in the handoff (the workflow test is
+  red because `traffic.yml` does not exist yet).
 
   ```yaml task-meta
   id: T1
   depends_on: []
   allowed_paths:
     - test/traffic.test.mjs
+    - test/traffic-workflow.test.mjs
   verification:
     - node --check test/traffic.test.mjs
+    - node --check test/traffic-workflow.test.mjs
   ```
 
 - [ ] **T2** Write the traffic script (`lead`) → R1.1, R1.2, R1.3, R1.4, R1.5, R1.6, R1.7, R2.1, R2.2, R2.3, R2.4, R2.5
 
-  `.github/scripts/traffic.mjs` as in design.md §2 to §4. The tests of T1
-  pass.
+  `.github/scripts/traffic.mjs` as in design.md §2 to §4, with the CLI as
+  an exported `main({ argv, env, fetch })` (run when the file is the entry
+  point), the base URL fixed to `https://api.github.com` with no
+  environment override, and `--repo` validated before the URL is built
+  (SEC-0023-P6). The tests of `test/traffic.test.mjs` pass.
 
   ```yaml task-meta
   id: T2
@@ -49,15 +90,26 @@
 
   `.github/workflows/traffic.yml` as in design.md §1: `schedule`
   (`17 6 * * *`) and `workflow_dispatch` only; job `if:
-  github.repository == 'farofinolabs/aria-orchestrator'`; concurrency
-  group `traffic`, `cancel-in-progress: false`; `permissions: contents:
-  write` and nothing else; the App token from
+  github.repository == 'farofinolabs/aria-orchestrator' && github.ref ==
+  'refs/heads/main'` (SEC-0023-P4); `environment: traffic`, which holds
+  the secrets and allows only `main` (SEC-0023-P3); concurrency group
+  `traffic`, `cancel-in-progress: false`; `permissions: contents: write`
+  and nothing else; every `uses:` pinned to a commit SHA with a version
+  comment and both checkouts with `persist-credentials: false`, as in
+  `release.yml` (SEC-0023-P1); the App token from
   `actions/create-github-app-token` (secrets `TRAFFIC_APP_ID` and
   `TRAFFIC_APP_PRIVATE_KEY`, `repositories: aria-orchestrator`,
   `permission-administration: read`, design.md §6) passed to the script
-  as `TRAFFIC_TOKEN` only; the orphan branch created when missing; commit
-  and push only when `git diff --quiet` fails. A governance path:
-  `security` reviews the plan before dispatch.
+  step's `env:` only as `TRAFFIC_TOKEN`, from the step output, never
+  through `GITHUB_ENV` (SEC-0023-P5); the orphan branch created inside
+  `./traffic-data` so its first commit holds only `traffic.json`
+  (SEC-0023-P7); `git add traffic.json && git diff --cached --quiet`
+  decides whether to commit; a static commit message, no `${{ }}` inside
+  `run:`; the push is `git push origin HEAD:refs/heads/traffic`, without
+  `--force`, with `GITHUB_TOKEN` supplied only to that step. A governance
+  path: `security` reviewed the plan before dispatch (SEC-0023-P1 to P8)
+  and reviews the file before done. `test/traffic-workflow.test.mjs` (T1)
+  passes.
 
   ```yaml task-meta
   id: T3
@@ -65,7 +117,7 @@
   allowed_paths:
     - .github/workflows/traffic.yml
   verification:
-    - node -e "const s=require('fs').readFileSync('.github/workflows/traffic.yml','utf8'); for (const k of ['schedule:','workflow_dispatch:','farofinolabs/aria-orchestrator','contents: write','cancel-in-progress: false','TRAFFIC_TOKEN','TRAFFIC_APP_PRIVATE_KEY','permission-administration: read']) if (!s.includes(k)) { console.error('missing '+k); process.exit(1) }"
+    - node --test test/traffic-workflow.test.mjs
   ```
 
 - [ ] **T4** README, CHANGELOG and spec status (`content`) → R3.1
@@ -92,7 +144,8 @@
 
   Set the patch version of T4's CHANGELOG section in
   `.claude-plugin/plugin.json` and `package.json`, then mark the pull
-  request ready.
+  request ready. Only the `version` value changes in either file
+  (SEC-0023-P8).
 
   ```yaml task-meta
   id: T5
@@ -102,10 +155,15 @@
     - package.json
   verification:
     - node .github/scripts/release-version.mjs check --base origin/main
+    - node -e "const {execFileSync}=require('child_process'),fs=require('fs'),u=require('util'); for (const f of ['.claude-plugin/plugin.json','package.json']) { const a=JSON.parse(execFileSync('git',['show','origin/main:'+f],{encoding:'utf8'})), b=JSON.parse(fs.readFileSync(f,'utf8')); delete a.version; delete b.version; if (!u.isDeepStrictEqual(a,b)) { console.error(f+' changes more than version'); process.exit(1) } }"
   ```
 
 ## Manual/external verification
 
+- Before the first run, the owner creates the GitHub Environment
+  `traffic`, limits its deployment branches to `main`, and puts
+  `TRAFFIC_APP_ID` and `TRAFFIC_APP_PRIVATE_KEY` there, not in the
+  repository's secrets (SEC-0023-P3, decided 2026-12-23).
 - R1.1, R3.2, R3.4, R3.6: the owner runs the workflow once by
   `workflow_dispatch` after the secrets are set, and checks that the
   `traffic` branch holds only `traffic.json` with up to 14 days and one
