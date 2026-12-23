@@ -17,6 +17,7 @@ const NODE_MAJOR = 24;
 const NODE24_ACTIONS = {
 	"actions/checkout": 5,
 	"actions/setup-node": 5,
+	"actions/create-github-app-token": 3,
 };
 
 const workflows = readdirSync(path(".github/workflows"))
