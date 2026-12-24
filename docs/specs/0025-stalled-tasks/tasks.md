@@ -1,7 +1,7 @@
 # Tasks: stalled tasks
 
 **Spec ID:** 0025
-**Status:** Draft
+**Status:** Implemented (run 20261224T135124Z-d7ac99, commits 10d0434, c0ce28d, 51c37c8; release 0.2.19); every R#.# verified by npm test (1416/1416). R4.3 holds on runs with no accepted task to revalidate (design §4). Known issues: S0025-F1 Low, `aria status` labels a read-only task's progress `loop` while it is measured from the attempt start (display only); S0025-F2 Low, the accepted risk S0025-P3 (no guard stops the main session from running fail or resume on a stall). The owner's one-time manual check (a real follow-run loop stopping on an interrupted agent) is still open.
 
 <!-- The version bump, the CHANGELOG section and the Status: lines are the
      Lead's close-out after `aria run close`, not a task. No task here owns
@@ -9,7 +9,7 @@
 
 ## Tasks
 
-- [ ] **T1** Write the failing tests for stall detection, the config key, the category, the status fields and the skill text (`test`) → R1.1, R1.2, R1.3, R1.4, R1.5, R1.6, R1.7, R1.8, R1.9, R1.10, R1.11, R2.1, R2.2, R2.3, R2.4, R3.1, R3.2, R3.3, R3.4, R3.5, R4.1, R4.2, R4.3, R4.4
+- [x] **T1** Write the failing tests for stall detection, the config key, the category, the status fields and the skill text (`test`) → R1.1, R1.2, R1.3, R1.4, R1.5, R1.6, R1.7, R1.8, R1.9, R1.10, R1.11, R2.1, R2.2, R2.3, R2.4, R3.1, R3.2, R3.3, R3.4, R3.5, R4.1, R4.2, R4.3, R4.4 — landed: test/stalled-tasks.test.mjs, test/follow-run-skill.test.mjs (78ec356, 10d0434)
 
   Create `test/stalled-tasks.test.mjs`, built on `test/helpers/run-cli.mjs`
   and `test/helpers/workspace.mjs` as `test/loop.test.mjs` is. Approve a
@@ -82,7 +82,7 @@
     - node --check test/follow-run-skill.test.mjs
   ```
 
-- [ ] **T2** Detect stalled tasks in `observe` and show progress in `status`, add the config key and the category (`engine`) → R1.1, R1.2, R1.3, R1.4, R1.5, R1.6, R1.7, R1.8, R1.9, R1.10, R1.11, R2.1, R2.2, R2.3, R2.4, R4.1, R4.2, R4.3, R4.4
+- [x] **T2** Detect stalled tasks in `observe` and show progress in `status`, add the config key and the category (`engine`) → R1.1, R1.2, R1.3, R1.4, R1.5, R1.6, R1.7, R1.8, R1.9, R1.10, R1.11, R2.1, R2.2, R2.3, R2.4, R4.1, R4.2, R4.3, R4.4 — landed: lib/ and schema/ (c0ce28d)
 
   As in design.md §3 to §5. The idle key is unchanged. `stalled` is
   computed only after the stop-state and approval checks.
@@ -102,7 +102,7 @@
     - node --test test/status-cli.test.mjs
   ```
 
-- [ ] **T3** Notify on stop and document the threshold (`content`) → R3.1, R3.2, R3.3, R3.4, R3.5
+- [x] **T3** Notify on stop and document the threshold (`content`) → R3.1, R3.2, R3.3, R3.4, R3.5 — landed: skills/follow-run/SKILL.md, README.md, CHANGELOG.md (51c37c8)
 
   In `skills/follow-run/SKILL.md`, step 2 `stop`: one push notification
   when the session offers a notification tool (run id and `reason` only).
@@ -125,7 +125,7 @@
     - node bin/aria.mjs validate contracts
   ```
 
-- [ ] **T4** Run the full suite on the integrated change (`test`) → R1.4, R1.7, R2.3, R3.1, R4.3
+- [x] **T4** Run the full suite on the integrated change (`test`) → R1.4, R1.7, R2.3, R3.1, R4.3 — landed: npm test 1416/1416, validate contracts 0 findings (accepted, no files)
 
   Reruns every test together once T2 and T3 are accepted; writes
   nothing. After `aria run close`, the Lead writes the close-out commit
@@ -162,7 +162,7 @@
 
 ## Done criteria
 
-- [ ] Every R#.# verified, or listed as unverified with the reason.
-- [ ] `Status:` updated in requirements.md, design.md and tasks.md at
+- [x] Every R#.# verified, or listed as unverified with the reason.
+- [x] `Status:` updated in requirements.md, design.md and tasks.md at
       close-out, by the Lead.
 - [ ] The pull request marked ready for review.

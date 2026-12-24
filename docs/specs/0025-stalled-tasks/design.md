@@ -1,7 +1,7 @@
 # Design: stalled tasks
 
 **Spec ID:** 0025
-**Status:** Draft
+**Status:** Implemented (run 20261224T135124Z-d7ac99, commits 10d0434, c0ce28d, 51c37c8; release 0.2.19); every R#.# verified by npm test (1416/1416). R4.3 holds on runs with no accepted task to revalidate (design §4). Known issues: S0025-F1 Low, `aria status` labels a read-only task's progress `loop` while it is measured from the attempt start (display only); S0025-F2 Low, the accepted risk S0025-P3 (no guard stops the main session from running fail or resume on a stall). The owner's one-time manual check (a real follow-run loop stopping on an interrupted agent) is still open.
 
 ## 1. Overview
 
