@@ -111,10 +111,15 @@ function actorTerritory(root, config, actor, running) {
 
 // --- Paths ------------------------------------------------------------------
 
+// Run state: whatever folds to a path under `.aria/`, except the handoffs
+// spelled exactly. A case variant of them is run state too (spec 0026).
+function isRunState(path) {
+	if (!foldCase(path).startsWith(`${foldCase(STATE_DIR)}/`)) return false;
+	return !(path === `${STATE_DIR}/handoffs` || path.startsWith(`${STATE_DIR}/handoffs/`));
+}
+
 // Every pattern below is lower case and tested against `foldCase(path)`.
-const RUN_STATE = new RegExp(`^${RegExp.escape(foldCase(STATE_DIR))}/(?!handoffs(/|$))`);
 const SENSITIVE_WRITE = [
-	RUN_STATE,
 	/^\.claude\/settings\.local\.json$/,
 	/^\.git(\/|$)/,
 	/(^|\/)\.env[^/]*$/,
@@ -122,6 +127,11 @@ const SENSITIVE_WRITE = [
 	/\.pem$/,
 	/^node_modules(\/|$)/,
 ];
+
+function isSensitiveWrite(path) {
+	const folded = foldCase(path);
+	return isRunState(path) || SENSITIVE_WRITE.some((pattern) => pattern.test(folded));
+}
 
 // Canonical path relative to the root; `null` when it escapes the root.
 export function canonicalPath(root, cwd, rawPath) {
@@ -237,7 +247,7 @@ export function protectedPathProblem(root, cwd, rawPath) {
 function writeVerdict(path, territory) {
 	if (path === null) return "path outside the repository root (or a symlink escape)";
 	const folded = foldCase(path);
-	if (SENSITIVE_WRITE.some((pattern) => pattern.test(folded))) return `${path} is in the run's sensitive set`;
+	if (isSensitiveWrite(path)) return `${path} is in the run's sensitive set`;
 	if (folded === ".claude/settings.json" && !territory.some((entry) => foldCase(entry) === folded)) {
 		return ".claude/settings.json is outside the running task's territory";
 	}
@@ -685,7 +695,7 @@ const LEAD_ONLY_RUN_WORDS = new Set(["record-approval", "resume", "recover-lock"
 
 function subagentRunStateProblem(root, cwd, tool, input, path, agentType) {
 	if (WRITE_TOOLS.includes(tool)) {
-		return path !== null && RUN_STATE.test(foldCase(path)) ? `${path} is in the run's sensitive set: run state is not written by a subagent` : null;
+		return path !== null && isRunState(path) ? `${path} is in the run's sensitive set: run state is not written by a subagent` : null;
 	}
 	if (tool !== "Bash") return null;
 	const command = String(input.command ?? "");
@@ -704,7 +714,7 @@ function subagentRunStateProblem(root, cwd, tool, input, path, agentType) {
 	}
 	for (const target of bashWriteTargets(command)) {
 		const resolved = canonicalPath(root, cwd, target);
-		if (resolved !== null && RUN_STATE.test(foldCase(resolved))) {
+		if (resolved !== null && isRunState(resolved)) {
 			return `indirect write to ${resolved}: run state is not written by a subagent`;
 		}
 	}
@@ -755,7 +765,7 @@ export function decide(payload, { root }) {
 	const actor = actorOf(payload);
 	const readOnly = config.agents[actor]?.mode === "read-only";
 
-	if (tool === "NotebookEdit" && path !== null && SENSITIVE_WRITE.some((pattern) => pattern.test(foldCase(path)))) {
+	if (tool === "NotebookEdit" && path !== null && isSensitiveWrite(path)) {
 		return deny(`${path} is in the run's sensitive set`);
 	}
 	if (tool.startsWith("mcp__") || tool === "NotebookEdit") return deny(`${tool} is denied while a task runs`);
@@ -787,7 +797,7 @@ export function decide(payload, { root }) {
 		const directories = new Set(mkdirTargets(command));
 		for (const target of bashWriteTargets(command)) {
 			const resolved = canonicalPath(root, cwd, target);
-			if (directories.has(target) && holdsTerritory(resolved, territory) && !SENSITIVE_WRITE.some((pattern) => pattern.test(foldCase(resolved)))) {
+			if (directories.has(target) && holdsTerritory(resolved, territory) && !isSensitiveWrite(resolved)) {
 				continue;
 			}
 			const problem = writeVerdict(resolved, territory);
