@@ -9,7 +9,7 @@
 
 ## Tasks
 
-- [ ] **T1** Write the failing tests for stall detection, the config key, the category and the skill text (`test`) → R1.1, R1.2, R1.3, R1.4, R1.5, R1.6, R1.7, R1.8, R1.9, R2.1, R2.2, R2.3, R2.4, R3.1, R3.2, R3.3, R3.4
+- [ ] **T1** Write the failing tests for stall detection, the config key, the category, the status fields and the skill text (`test`) → R1.1, R1.2, R1.3, R1.4, R1.5, R1.6, R1.7, R1.8, R1.9, R2.1, R2.2, R2.3, R2.4, R3.1, R3.2, R3.3, R3.4, R3.5, R4.1, R4.2, R4.3, R4.4
 
   Create `test/stalled-tasks.test.mjs`, built on `test/helpers/run-cli.mjs`
   and `test/helpers/workspace.mjs` as `test/loop.test.mjs` is. Approve a
@@ -36,11 +36,21 @@
     `aria validate config` with the key and the value.
   - **R2.3, R2.4:** `fail --category stalled` marks the task `failed` and
     removes its lock. Repeated up to the attempt limit, it blocks the run.
+  - **R4.1:** `aria status --json` on a running task with a `loop.json`
+    record gives `progress_source: "loop"` and that `last_progress_at`.
+    Without a record it gives `attempt_start` and `attempt_started_at`.
+  - **R4.2:** with both instants 31 minutes back, the entry has
+    `stalled: true` and the text output labels the task stalled with its
+    minutes.
+  - **R4.3:** the bytes of `loop.json` are equal before and after
+    `aria status`, and a run with no `loop.json` still has none after it.
+  - **R4.4:** a run with no running task has none of the fields.
 
   Create `test/follow-run-skill.test.mjs` (R3): `skills/follow-run/SKILL.md`
   tells the Lead to notify on `stop` with the run id and the `reason`,
   limits the notification to the controller's output, and for `stalled`
-  brings the decision to the owner without running `aria run fail`.
+  brings the decision to the owner without running `aria run fail`. For a
+  stall from an interrupted session, it names `aria run resume`.
   `README.md` names `run.stallMinutes`, and `CHANGELOG.md` has an entry
   under `## Unreleased`.
 
@@ -58,9 +68,9 @@
     - node --check test/follow-run-skill.test.mjs
   ```
 
-- [ ] **T2** Detect stalled tasks in `observe`, add the config key and the category (`engine`) → R1.1, R1.2, R1.3, R1.4, R1.5, R1.6, R1.7, R1.8, R1.9, R2.1, R2.2, R2.3, R2.4
+- [ ] **T2** Detect stalled tasks in `observe` and show progress in `status`, add the config key and the category (`engine`) → R1.1, R1.2, R1.3, R1.4, R1.5, R1.6, R1.7, R1.8, R1.9, R2.1, R2.2, R2.3, R2.4, R4.1, R4.2, R4.3, R4.4
 
-  As in design.md §3 and §4. The idle key is unchanged. `stalled` is
+  As in design.md §3 to §5. The idle key is unchanged. `stalled` is
   computed only after the stop-state and approval checks.
 
   ```yaml task-meta
@@ -71,17 +81,20 @@
     - lib/run-state.mjs
     - lib/config.mjs
     - schema/aria.config.schema.json
+    - lib/experience/run-status.mjs
   verification:
     - node --test test/stalled-tasks.test.mjs
     - node --test test/loop.test.mjs
+    - node --test test/status-cli.test.mjs
   ```
 
-- [ ] **T3** Notify on stop and document the threshold (`content`) → R3.1, R3.2, R3.3, R3.4
+- [ ] **T3** Notify on stop and document the threshold (`content`) → R3.1, R3.2, R3.3, R3.4, R3.5
 
   In `skills/follow-run/SKILL.md`, step 2 `stop`: one push notification
   when the session offers a notification tool (run id and `reason` only).
-  For a non-empty `stalled`, give the owner the two decisions and run
-  nothing. In `README.md`, document `run.stallMinutes` beside the other
+  For a non-empty `stalled`, give the owner the decisions and run
+  nothing: `aria run fail … --category stalled`, keep waiting, or
+  `aria run resume` when the session was interrupted. In `README.md`, document `run.stallMinutes` beside the other
   `run.*` keys. Add the `CHANGELOG.md` entry under `## Unreleased`. Add to
   the existing text; do not rewrite it.
 
@@ -97,7 +110,7 @@
     - node bin/aria.mjs validate contracts
   ```
 
-- [ ] **T4** Run the full suite on the integrated change (`test`) → R1.4, R1.7, R2.3, R3.1
+- [ ] **T4** Run the full suite on the integrated change (`test`) → R1.4, R1.7, R2.3, R3.1, R4.3
 
   Reruns every test together once T2 and T3 are accepted; writes
   nothing. After `aria run close`, the Lead writes the close-out commit

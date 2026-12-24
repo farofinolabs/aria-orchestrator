@@ -16,17 +16,19 @@ aria run observe
 
 aria run fail --category stalled   (DEFECT_CATEGORIES + "stalled")  R2.3, R2.4
 skills/follow-run: notify on stop; stalled → owner decides          R3
+aria status: reads loop.json progress, computes nothing              R4
 ```
 
 ## 2. Files
 
 | Path | Owner | Role |
 |---|---|---|
-| `test/stalled-tasks.test.mjs` | `test` | R1, R2, through the CLI as `test/loop.test.mjs` does. |
-| `test/follow-run-skill.test.mjs` | `test` | R3.1 to R3.4 on the skill, README and CHANGELOG text. |
+| `test/stalled-tasks.test.mjs` | `test` | R1, R2 and R4, through the CLI as `test/loop.test.mjs` and `test/status-cli.test.mjs` do. |
+| `test/follow-run-skill.test.mjs` | `test` | R3.1 to R3.5 on the skill, README and CHANGELOG text. |
 | `lib/run-controller.mjs` | `engine` | `observeCommand`: digest, `progress`, `stalled`. |
 | `lib/run-state.mjs` | `engine` | `"stalled"` in `DEFECT_CATEGORIES`. |
 | `lib/config.mjs`, `schema/aria.config.schema.json` | `engine` | `run.stallMinutes`. |
+| `lib/run-controller.mjs` (`summaryCommand`), `lib/experience/run-status.mjs` | `engine` | R4: progress fields and the stalled label. |
 | `skills/follow-run/SKILL.md`, `README.md`, `CHANGELOG.md` | `content` | R3. |
 
 ## 3. The territory digest
@@ -52,7 +54,25 @@ last = max(Date.parse(state.attempt_started_at), Date.parse(progress_at))
 stalled if now - last > stallMinutes * 60_000
 ```
 
-## 4. Why nothing acts on its own
+## 4. Status reads, the loop writes (R4)
+
+`summaryCommand` reads `loop.json` if it exists and, for each `running`
+task, takes `progress_at` from `progress.<task>` (source `loop`) or falls
+back to `attempt_started_at` (source `attempt_start`). It computes
+`minutes` and `stalled` against `run.stallMinutes`. It never calls
+`snapshotTree` and never writes (R4.3). An unreadable `loop.json` reads
+as no record.
+
+`observeCommand` calls `summaryCommand` before it updates `loop.json`, so
+the summary inside a tick sees the previous tick's record. `observe`
+computes its own `stalled` list after the update, and that list decides
+the action. The summary's fields are only displayed.
+
+`renderRunStatus` adds `stalled <minutes> min` to a stalled task's line,
+and `last progress <minutes> min (<source>)` to every running task in the
+standard and debug verbosities.
+
+## 5. Why nothing acts on its own
 
 The precedent in `recoverLock` (`lib/run-state.mjs`) is that elapsed time
 never proves abandonment. A stall is the same evidence, so it only stops
@@ -62,7 +82,7 @@ task's locks (`releaseTaskLocks`) and applies the attempt limit
 (`recordDefect` → `blocked`). After that, `recoverLock` succeeds on its
 own terms, because the task is no longer `running`.
 
-## 5. Migrations and rollout
+## 6. Migrations and rollout
 
 - `loop.json` is local run state. An old file without `progress` reads
   as "no record" (R1.3). Nothing to migrate.
@@ -74,7 +94,7 @@ own terms, because the task is no longer `running`.
 - The spec needs `lib/` changes, so its run uses the installed plugin's
   controller, not the worktree's `bin/aria`.
 
-## 6. Risks and alternatives considered
+## 7. Risks and alternatives considered
 
 - **False stalls on long silent work** (a long `npm test` inside a task,
   a read-only review). The cost is one stop and a notification. Rejected
@@ -88,6 +108,9 @@ own terms, because the task is no longer `running`.
   anyway. Rejected (non-goal).
 - **Auto-fail on stall.** It would retry a task whose agent may still be
   alive and writing a moment later, with two writers on one territory.
-  Rejected (R1.7).
+  Rejected (R1.7), also after a second stall (requirements §6).
+- **`fail` after an interrupted session.** It spends an attempt on a
+  failure that is not the task's. `resume` already marks the task
+  `unknown` for a new start, so the skill names it for that case (R3.4).
 - **Cost of `snapshotTree` per tick.** It runs only while a task is
   running, and once per tick for all tasks.

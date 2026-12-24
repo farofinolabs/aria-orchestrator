@@ -29,6 +29,8 @@ it stops.
   stalled`, which already releases the task's locks and counts toward the
   attempt limit (R2).
 - The owner learns of a `stop` without reading the terminal (R3).
+- `aria status` shows how long each running task has gone without
+  progress, from what the loop recorded (R4).
 
 ## 3. Non-goals
 
@@ -42,7 +44,8 @@ it stops.
 - Running the loop from cron, launchd or `claude -p`, or an exit code for
   `observe`. That is a later spec.
 - Stalls on another host or in another clone.
-- Changing `aria status` or `aria run resume`.
+- Changing `aria run resume`, or making `aria status` compute progress:
+  status only reads what the loop recorded (R4.3).
 
 ## 4. User stories and acceptance criteria
 
@@ -105,8 +108,27 @@ them. "Last progress" of a running task is the later of its
   skill SHALL tell the Lead to bring the decision to the owner (fail the
   task with `stalled`, or keep waiting) and SHALL NOT run `aria run fail`
   on its own.
-- **R3.4** The README SHALL describe `run.stallMinutes` and what a stall
+- **R3.4** WHEN the owner knows the stall comes from an interrupted
+  session (a plan usage limit, a closed session or laptop), the
+  `follow-run` skill SHALL name `aria run resume <run>` as the option
+  instead of `aria run fail`. `resume` marks the running task `unknown`
+  for a new start without using an attempt.
+- **R3.5** The README SHALL describe `run.stallMinutes` and what a stall
   stop means. `CHANGELOG.md` SHALL list the change under `## Unreleased`.
+
+### R4. As the owner, I want `aria status` to show how long each running task has gone without progress, so that a stall notification can be checked where I look first
+
+- **R4.1** WHEN `aria status` reports a run with a task in `running`, the
+  summary SHALL give that task `last_progress_at`, `minutes` and
+  `progress_source`. The source is `loop` when the run's `loop.json`
+  holds a `progress` record for the task, and `attempt_start` otherwise.
+- **R4.2** IF a running task's `minutes` exceed `run.stallMinutes`, THEN
+  its summary entry SHALL carry `stalled: true`, and the rendered status
+  SHALL label the task as stalled, with its minutes.
+- **R4.3** `aria status` SHALL NOT write `loop.json` or compute a tree
+  snapshot. The file's bytes are the same before and after the command.
+- **R4.4** WHILE no task is `running`, the summary entries SHALL carry
+  none of the R4.1 fields.
 
 ## 5. Constraints and assumptions
 
@@ -123,9 +145,23 @@ them. "Last progress" of a running task is the later of its
 - Tests set the clock by rewriting `attempt_started_at` and
   `progress_at` in the run's files. No clock is injected into the CLI.
 
-## 6. Open questions
+## 6. Decisions (owner, 2026-12-24)
 
-- Is 30 minutes the right default? The article used 25.
-- After a second stall of the same task, should `follow-run` be allowed
-  to fail it on its own? This spec says no (R3.3).
-- Should `aria status` show stalled tasks too? Not here (non-goals).
+- **Default of 30 minutes, not the article's 25.** The signal here is a
+  write inside the territory, which is sparser than a log line. A long
+  `npm test` or a read-only review passes 25 minutes without writing,
+  and every false stall costs the owner's attention. The retro can tune
+  `run.stallMinutes` later.
+- **`follow-run` never fails a task on its own, even after a second
+  stall (R3.3).** A second stall is the same time-only evidence. Failing
+  and re-dispatching a task whose agent is still alive puts two writers
+  on one territory, and a retry after a usage limit dies the same way.
+  Revisit with retro data on real and false stalls.
+- **`aria status` shows progress, read-only (R4).** It is the first
+  command the owner runs after a notification. It reads what the loop
+  recorded and computes nothing.
+- **Interrupted sessions resume instead of failing (R3.4).**
+
+## 7. Open questions
+
+- None.
