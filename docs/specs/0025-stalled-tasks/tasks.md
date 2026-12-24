@@ -42,7 +42,12 @@
     11-minute gap stalls). `4`, `1441` and `"30"` are reported by
     `aria validate config` with the key and the value.
   - **R2.3, R2.4:** `fail --category stalled --repro "<case>"` marks the task `failed` and
-    removes its lock. Repeated up to the attempt limit, it blocks the run.
+    removes the task's own locks. Repeated up to the attempt limit, it blocks the run.
+    Locks: `releaseTaskLocks` releases only a task's `resource:` keys. The
+    `worktree:` lock belongs to the run and stays until `close` or `cancel`,
+    for every category. So use a task with an `exclusive_resources` entry
+    and assert that its `resource:` lock is gone and the `worktree:` lock
+    is still there, never an empty lock directory.
   - **R4.1:** `aria status --json` on a running task with a `loop.json`
     record gives `progress_source: "loop"` and that `last_progress_at`.
     Without a record it gives `attempt_start` and `attempt_started_at`.

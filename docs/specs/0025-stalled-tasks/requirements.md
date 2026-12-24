@@ -138,8 +138,10 @@ them. "Last progress" of a running task is the later of its
 - **R4.3** Computing the R4.1 fields SHALL NOT write `loop.json` or call
   `snapshotTree`. The file's bytes, and the count of loose objects in
   `.git/objects`, are the same before and after `aria status` on a run
-  without carried tasks. (A run with carried tasks already snapshots in
-  `allTaskStates`; that predates this spec and is not changed here.)
+  where no accepted task has to be revalidated. (Validating an accepted
+  task, carried or a dependency of a pending one, needs the current tree.
+  That snapshot predates this spec, and `readyCommand` takes it only when
+  such a task exists.)
 - **R4.4** WHILE no task is `running`, the summary entries SHALL carry
   none of the R4.1 fields.
 

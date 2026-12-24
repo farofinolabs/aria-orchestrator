@@ -67,8 +67,11 @@ stalled if now - last > stallMinutes * 60_000
 task, takes `progress_at` from `progress.<task>` (source `loop`) or falls
 back to `attempt_started_at` (source `attempt_start`). It computes
 `minutes` and `stalled` against `run.stallMinutes`. It never calls
-`snapshotTree` and never writes, and the progress code is kept apart from
-`allTaskStates`'s existing carried-task snapshot (R4.3). An unreadable `loop.json` reads
+`snapshotTree` and never writes (R4.3). The snapshot that already exists
+in `readyCommand`/`allTaskStates`, which validates accepted tasks, is taken
+only when an accepted task has to be validated, not on every call. This
+is the one change outside the progress code, and the final `security`
+review checks it. An unreadable `loop.json` reads
 as no record.
 
 `observeCommand` calls `summaryCommand` before it updates `loop.json`, so
