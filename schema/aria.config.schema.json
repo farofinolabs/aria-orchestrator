@@ -73,6 +73,13 @@
           "minimum": 1,
           "maximum": 3600
         },
+        "stallMinutes": {
+          "description": "Minutes a running task may show no progress inside its territory before aria run observe stops the loop. A stop only: no task is failed and no lock is released.",
+          "type": "integer",
+          "minimum": 5,
+          "maximum": 1440,
+          "default": 30
+        },
         "closeChecks": {
           "description": "Names of layers of checks that aria run close runs once on the committed tree (HEAD) and that must pass for the run to close. Each name must be a layer defined in checks.",
           "type": "array",
