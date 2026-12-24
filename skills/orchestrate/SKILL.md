@@ -110,6 +110,11 @@ not from the workflow's relayed `plan.tasks`. It checks the task owners there
 too: if any owner folds to `lead` and no `security` pre-review ran, it
 requests one before the approval question. Also, a plan with a `lead` task
 always gets the `security` pre-review.
+`record-approval` refuses a lead plan until a `security` pre-review of that
+exact plan is recorded and does not block dispatch. The plan workflow records
+it through the controller. Otherwise, the Lead records it with
+`aria run record-review <run-id> --file <path>` after a `security` review it
+ran itself.
 
 **Protected tests (`modifies_protected`).** When a task in
 `aria run plan --json` has `modifies_protected`, show those paths in the plan
