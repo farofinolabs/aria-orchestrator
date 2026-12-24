@@ -40,8 +40,8 @@ function start(root, runId, taskId) {
 }
 
 // An approved, selected run with the given tasks running.
-async function following(t, { tasks = ["T1"], ...options } = {}) {
-	const root = workspace(t, options);
+async function following(t, { tasks = ["T1"], taskList, ...options } = {}) {
+	const root = workspace(t, { ...options, tasks: taskList });
 	const runId = await approvedRun(root);
 	const selected = run(root, ["select", runId]);
 	assert.equal(selected.code, 0, selected.stdout + selected.stderr);
@@ -424,46 +424,67 @@ for (const value of [4, 1441, "30", 7.5]) {
 
 // --- run fail --category stalled ----------------------------------------------
 
-const lockFiles = (root) => {
+// The keys of the locks held, as each lock file records them.
+function lockKeys(root) {
 	const locks = join(registryDir(resolveCommonDir(root)), "locks");
-	return existsSync(locks) ? readdirSync(locks).sort() : [];
-};
+	if (!existsSync(locks)) return [];
+	return readdirSync(locks)
+		.map((file) => readJson(join(locks, file)).key)
+		.sort();
+}
+
+// T3 of the parallel fixture declares `exclusive_resources: port:3000`.
+const RESOURCE_LOCK = "resource:port:3000";
+
+// The `resource:` lock is the task's. The `worktree:` lock is the run's and
+// stays until `close` or `cancel`, for every category.
+function assertLocks(root, { resourceHeld }, label) {
+	const keys = lockKeys(root);
+	assert.equal(
+		keys.includes(RESOURCE_LOCK),
+		resourceHeld,
+		`${label}: expected ${RESOURCE_LOCK} ${resourceHeld ? "held" : "released"}, got locks ${show(keys)}`,
+	);
+	const worktreeLocks = keys.filter((key) => key.startsWith("worktree:"));
+	assert.equal(worktreeLocks.length, 1, `${label}: expected the run's worktree: lock, got locks ${show(keys)}`);
+}
 
 function failStalled(root, runId) {
-	const result = run(root, ["fail", runId, "T1", "--category", "stalled", "--repro", "no write for 31 minutes"]);
+	const result = run(root, ["fail", runId, "T3", "--category", "stalled", "--repro", "no write for 31 minutes"]);
 	assert.equal(result.code, 0, `fail --category stalled: ${result.stdout}${result.stderr}`);
 	return result.json();
 }
 
 test("R2.3: fail --category stalled marks the task failed and releases its locks", async (t) => {
-	const { root, runId } = await following(t);
+	const { root, runId } = await following(t, { tasks: ["T3"], taskList: PARALLEL_TASKS });
 	observe(root);
-	age(root, runId, "T1", 31);
+	age(root, runId, "T3", 31);
 	assert.equal(observe(root).action, "stop");
-	assert.ok(lockFiles(root).length > 0, "the running task holds a lock");
+	assertLocks(root, { resourceHeld: true }, "while T3 is running");
 
 	const { routing } = failStalled(root, runId);
 	assert.equal(routing.category, "stalled");
 	assert.equal(routing.decision, "route_to_owner");
-	assert.equal(readJson(taskPath(root, runId, "T1")).state, "failed");
-	assert.deepEqual(lockFiles(root), [], "locks left after the failure");
+	assert.equal(readJson(taskPath(root, runId, "T3")).state, "failed");
+	assertLocks(root, { resourceHeld: false }, "after the failure");
 	const after = observe(root);
 	assert.deepEqual([after.action, after.stalled], ["work", []], `after the failure: ${after.reason}`);
 
 	// A new attempt starts clean: the old clock does not stall it.
-	start(root, runId, "T1");
+	start(root, runId, "T3");
 	assertNotStalled(observe(root), "the retry");
 });
 
 test("R2.4: stalled failures up to the attempt limit block the run", async (t) => {
-	const { root, runId } = await following(t, { tasks: [] });
+	const { root, runId } = await following(t, { tasks: [], taskList: PARALLEL_TASKS });
 	const decisions = [];
 	for (let attempt = 1; attempt <= 3; attempt += 1) {
-		start(root, runId, "T1");
+		start(root, runId, "T3");
+		assertLocks(root, { resourceHeld: true }, `attempt ${attempt} running`);
 		// A new change each time, so the limit is the count and not "no progress".
-		writeFile(root, `src/lib/attempt-${attempt}.txt`, `${attempt}\n`);
+		writeFile(root, `src/components/attempt-${attempt}.txt`, `${attempt}\n`);
 		decisions.push(failStalled(root, runId).routing.decision);
-		assert.deepEqual(lockFiles(root), [], `attempt ${attempt}: locks left`);
+		assertLocks(root, { resourceHeld: false }, `attempt ${attempt} failed`);
 	}
 	assert.deepEqual(decisions, ["route_to_owner", "route_to_owner", "blocked"]);
 	const stopped = observe(root);
