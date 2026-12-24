@@ -1,0 +1,84 @@
+# Spec 0023: keep the repository's traffic history on the orphan branch
+# `traffic`. GitHub keeps only 14 days of clones and views; this job reads
+# them once a day and merges them into traffic.json.
+#
+# The App secrets live in the Environment `traffic`, which only main may
+# use (SEC-0023-P3). Every action is pinned to the commit of its tag, and
+# each credential reaches only the step that needs it.
+name: traffic
+
+on:
+  schedule:
+    - cron: "17 6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: traffic
+  cancel-in-progress: false
+
+jobs:
+  traffic:
+    if: github.repository == 'farofinolabs/aria-orchestrator' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: traffic
+    timeout-minutes: 10
+    steps:
+      - name: Check out the scripts
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+
+      - name: Look for the traffic branch
+        id: branch
+        run: |
+          if git ls-remote --exit-code --heads origin traffic > /dev/null; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Check out the traffic branch
+        if: steps.branch.outputs.exists == 'true'
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          ref: traffic
+          path: traffic-data
+          persist-credentials: false
+
+      - name: Start the traffic branch
+        if: steps.branch.outputs.exists == 'false'
+        run: |
+          git init -q traffic-data
+          cd traffic-data
+          git checkout -q --orphan traffic
+          git remote add origin "https://github.com/$GITHUB_REPOSITORY.git"
+
+      - name: Mint the App token
+        id: token
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          app-id: ${{ secrets.TRAFFIC_APP_ID }}
+          private-key: ${{ secrets.TRAFFIC_APP_PRIVATE_KEY }}
+          owner: farofinolabs
+          repositories: aria-orchestrator
+          permission-administration: read
+
+      - name: Update the history
+        env:
+          TRAFFIC_TOKEN: ${{ steps.token.outputs.token }}
+        run: node .github/scripts/traffic.mjs --repo "$GITHUB_REPOSITORY" --file traffic-data/traffic.json
+
+      - name: Commit and push when it changed
+        working-directory: traffic-data
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git add traffic.json && git diff --cached --quiet && exit 0
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -q -m "Update traffic history"
+          gh auth setup-git
+          git push origin HEAD:refs/heads/traffic
