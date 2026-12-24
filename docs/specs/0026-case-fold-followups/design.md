@@ -116,7 +116,12 @@ from `lib/run-state.mjs` stays.
   validates the three fields, refuses unless the run is
   `awaiting_approval`, and writes the file atomically with
   `writeJsonAtomic`. A second call replaces the record (a re-review of a
-  changed plan).
+  changed plan), except that a non-blocking record never replaces a
+  blocking one of the same digest (R5.16). A non-blocking record with a
+  `Critical` or `High` finding is refused (R5.15). Each write appends a
+  `pre_review_recorded` event (R5.14). Refusals name the field, not the
+  content (R5.17). `--file` is added to the guard's
+  `ARIA_VALUE_OPTIONS` (parity with the CLI's options, spec 0014).
 - `recordApprovalCommand` checks, before it looks for the approval event:
   if any node of `runContract(root, manifest)` has owner `lead`, read
   `pre-review.json`; missing or unreadable → R5.5; digest other than
@@ -161,8 +166,12 @@ controller ignores the file.
   it; a table would). Rejected for now: the sigma is the only
   position-dependent mapping in `toLowerCase`, and a table is a new
   dependency to maintain.
-- **Accepted risk:** a Lead or controller can record a review that did not
-  happen. The approval click remains the owner's.
+- **Accepted risk (S0026-P3, reduced):** a Lead or controller can record
+  a review that did not happen, or misreport a non-blocking one. R5.14
+  leaves a trace of every record, R5.15 refuses a non-blocking record
+  with a Critical or High finding, and R5.16 stops a blocking record
+  from being overwritten for the same plan. The approval click remains
+  the owner's.
 
 ## 9. Verification map
 
@@ -173,7 +182,7 @@ controller ignores the file.
 | R3.1 to R3.5 | `test/case-fold-followups.test.mjs`, through the guard as `test/tool-guard.test.mjs` does |
 | R4.1, R4.2 | `test/case-fold-followups.test.mjs`, `approvalStatus` and a run whose task lists `.claude/settings.json` |
 | R4.3, R4.4 | `test/case-fold-followups.test.mjs`, `aria validate config` and `aria validate graph` |
-| R5.1 to R5.9, R5.13 | `test/pre-review.test.mjs`, through the CLI |
+| R5.1 to R5.9, R5.13 to R5.17 | `test/pre-review.test.mjs`, through the CLI |
 | R5.10 | `test/pre-review.test.mjs`, through the guard |
 | R5.11 | `test/pre-review.test.mjs`, on the workflow source |
 | R5.12 | `test/pre-review-skill.test.mjs` |

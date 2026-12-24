@@ -160,6 +160,19 @@ owner is `lead`.
   review it ran itself.
 - **R5.13** The plan digest of an existing run SHALL be the same before
   and after this spec (`pre-review.json` is not part of the contract).
+- **R5.14** WHEN `record-review` writes `pre-review.json`, the controller
+  SHALL append a `pre_review_recorded` event to the run's `events.jsonl`
+  with the `plan_digest`, `blocks_dispatch` and the number of findings.
+- **R5.15** IF the file has `blocks_dispatch: false` and any finding has
+  `severity` `Critical` or `High` (in any case), THEN `record-review`
+  SHALL exit 1 and SHALL NOT write `pre-review.json`.
+- **R5.16** IF the run already holds a `pre-review.json` with
+  `blocks_dispatch: true` for the current `plan_digest`, THEN a
+  `record-review` with `blocks_dispatch: false` SHALL exit 1 and leave
+  the record unchanged. A valid record SHALL replace a record of another
+  digest.
+- **R5.17** IF `record-review` refuses a file, THEN its error SHALL name
+  the field at fault and SHALL NOT echo the file's content.
 
 ## 5. Constraints and assumptions
 

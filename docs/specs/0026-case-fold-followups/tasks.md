@@ -10,7 +10,7 @@
 
 ## Tasks
 
-- [ ] **T1** Write the failing tests for the fold, the impact rules, run state, control files and the recorded pre-review (`test`) → R1.1, R1.2, R1.3, R1.4, R2.1, R2.2, R2.3, R3.1, R3.2, R3.3, R3.4, R3.5, R4.1, R4.2, R4.3, R4.4, R5.1, R5.2, R5.3, R5.4, R5.5, R5.6, R5.7, R5.8, R5.9, R5.10, R5.11, R5.12, R5.13
+- [ ] **T1** Write the failing tests for the fold, the impact rules, run state, control files and the recorded pre-review (`test`) → R1.1, R1.2, R1.3, R1.4, R2.1, R2.2, R2.3, R3.1, R3.2, R3.3, R3.4, R3.5, R4.1, R4.2, R4.3, R4.4, R5.1, R5.2, R5.3, R5.4, R5.5, R5.6, R5.7, R5.8, R5.9, R5.10, R5.11, R5.12, R5.13, R5.14, R5.15, R5.16, R5.17
 
   Create `test/case-fold-followups.test.mjs`:
   - **R1.1 to R1.4:** the exact `foldCase` and `fileMatchesRule` cases of
@@ -26,7 +26,20 @@
     cases: Write and Bash (`echo x > <path>`) to each R3.1 path with no
     task running are denied as run state; a Write with a task running is
     denied with the sensitive-set reason; `.aria/handoffs/x.json` decides
-    as before; `.ARIA/RUNS/x` and `.aria/Runs/x` are denied.
+    as before; `.ARIA/RUNS/x` and `.aria/Runs/x` are denied. Pin all
+    five run-state sites of design.md §4: add a NotebookEdit and a
+    directory write (`mkdir`) on `.aria/runs/x` and on `.aria/HANDOFFS/x`,
+    each denied.
+  - **R3 supersedes two 0017 cases (S0026-P1).** In
+    `test/tool-guard.test.mjs`, the 0017 test "a subagent never writes run
+    state in any case, with no task running" holds two cases
+    that R3.1 reverses: "a handoff, upper case: the exception folds too"
+    (`.ARIA/HANDOFFS/T1-backend.json`) and "a handoff by Bash, upper case"
+    (`.ARIA/Handoffs/T1-backend.json`). Delete exactly those two lines;
+    their R3.1 denials live in `test/case-fold-followups.test.mjs`. Do
+    not invert them in place (that would turn T1's own verification red
+    before T2). These are the only lines removed from any existing test
+    file.
   - **R4.1:** `approvalStatus` with `plannedControlEdits:
     [".Claude/Settings.json"]` after `.claude/settings.json` changed:
     no `changed after the approval` reason.
@@ -58,13 +71,28 @@
   - **R5.8:** a plan without `lead` approves with no `pre-review.json`.
   - **R5.9:** a lead plan with a valid record approves.
   - **R5.10:** the guard denies `aria run record-review` to a subagent
-    whose `agent_type` is not the controller, and allows it to the
-    controller.
+    whose `agent_type` is not the controller, in the plain form and in
+    the SEC-0014-F1 forms (`aria run 'record-review' <id> --file x`,
+    `aria --root . run record-review <id>`,
+    `env aria run "record-review" <id>`,
+    `node /plugin/bin/aria.mjs run record-review <id>`), and allows the
+    plain form to the controller.
   - **R5.11:** the source of `workflows/aria-plan.js` names
     `record-review` and `.aria/handoffs/` in the step after the security
     review.
   - **R5.13:** the plan digest of a fixture run is the same before and
     after a `record-review`.
+  - **R5.14:** after a `record-review`, `events.jsonl` ends with a
+    `pre_review_recorded` event holding `plan_digest`, `blocks_dispatch`
+    and the findings count.
+  - **R5.15:** `blocks_dispatch: false` with a finding of severity
+    `High`, and one with `critical`: each exits 1, no file written.
+  - **R5.16:** a blocking record, then a non-blocking one for the same
+    digest: exit 1 and the file still says `blocks_dispatch: true`. After
+    the plan changes (and is presented again), a non-blocking record for
+    the new digest replaces it.
+  - **R5.17:** a refused file whose `agent` is a unique marker string:
+    the error names `agent` and does not contain the marker.
 
   Existing tests approve lead plans with no pre-review, and R5.5 would
   refuse them once T3 lands: `approvedRun` in `test/helpers/run-cli.mjs`
@@ -133,10 +161,13 @@
     - node --test test/run-state.test.mjs
   ```
 
-- [ ] **T3** Record the security pre-review and refuse a lead plan's approval without it (`engine`) → R5.1, R5.2, R5.3, R5.4, R5.5, R5.6, R5.7, R5.8, R5.9, R5.10, R5.11, R5.13
+- [ ] **T3** Record the security pre-review and refuse a lead plan's approval without it (`engine`) → R5.1, R5.2, R5.3, R5.4, R5.5, R5.6, R5.7, R5.8, R5.9, R5.10, R5.11, R5.13, R5.14, R5.15, R5.16, R5.17
 
   As in design.md §6. `record-review` joins the command table and the
-  help text of `bin/aria.mjs`.
+  help text of `bin/aria.mjs`. `--file` becomes a value-taking option, so
+  add `file` to `ARIA_VALUE_OPTIONS` in `hooks/tool-guard.mjs` too (the
+  0014 option-parity test checks it, S0026-P5). Refusals name the field,
+  never the file's content (R5.17).
 
   ```yaml task-meta
   id: T3
@@ -217,6 +248,12 @@
   denied, that `record-approval`'s new check runs before the approval
   event is claimed, and that `record-review` is refused to every
   subagent but the controller.
+- T1 accept condition, checked by the Lead before `aria run accept`
+  (S0026-P2): in `git diff -U0 <T1 start> -- test/tool-guard.test.mjs
+  test/run-cli.test.mjs test/helpers/run-cli.mjs`, the only removed
+  lines (`^-[^-]`) are the two 0017 handoff cases named in T1. Any other
+  removal or changed assertion refuses T1 (`aria run fail`, category
+  `verification_failed`, routed to `test`).
 - T3 depends on T2 because both edit `lib/run-controller.mjs`,
   `lib/run-state.mjs` and `hooks/tool-guard.mjs`; each is committed
   before the next is dispatched.
