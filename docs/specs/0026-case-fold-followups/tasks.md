@@ -182,7 +182,15 @@
   `aria.config.json`, has `security` review that diff, and commits it on
   this branch **before** `aria run plan`. The config is the run's
   governance: a change after the plan voids the approval. T1's R2 tests
-  guard it from then on.
+  guard it from then on. Reviewed by `security`: OK to commit; across
+  every tracked file only `.nvmrc` (none → required) and `assets/brand/*`
+  (none → recommended) changed classification.
+- Known risk S0026-C1 (Medium, pre-existing, not fixed here):
+  `site/src/data.mjs` `loadTokens` does not validate token values and
+  `site/src/render.jsx` writes them unescaped into the `<style>` element,
+  as it does `styles.css` (#108 L1). `assets/brand/**` stays recommended
+  for consistency with `styles.css`; the fix (validate colour tokens or
+  escape `<` at build time) is a later site change.
 - `security` (plan and final diff): the `plugin-guard-code` impact rule
   covers every path of T2 and T3 and `skills/orchestrate/SKILL.md`. The
   final review checks that `isRunState` denies at least what `RUN_STATE`
