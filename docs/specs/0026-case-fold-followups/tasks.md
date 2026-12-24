@@ -66,6 +66,21 @@
   - **R5.13:** the plan digest of a fixture run is the same before and
     after a `record-review`.
 
+  Existing tests approve lead plans with no pre-review, and R5.5 would
+  refuse them once T3 lands: `approvedRun` in `test/helpers/run-cli.mjs`
+  (used by `startedLeadTask`, `leadDocsTasks` and `p21LeadStarted` in
+  `test/run-cli.test.mjs`, and `startedApprovedTask(t, "lead", …)` in
+  `test/tool-guard.test.mjs`). Export from the helper
+  `recordPreReviewIfRequired(root, runId)`: it runs `run plan --json`
+  and, only when the output has `security_pre_review_required: true`,
+  writes `{ agent: "security", blocks_dispatch: false, findings: [] }`
+  to a file and runs `run record-review <run-id> --file <it>`, asserting
+  exit 0. `approvedRun` calls it before `presentAndClick`. Before T3 the
+  field is absent, so the helper does nothing and every existing test
+  stays green. If a test in `test/run-cli.test.mjs` or
+  `test/tool-guard.test.mjs` runs `record-approval` directly on a lead
+  plan, call the helper there too. Change no existing assertion.
+
   Create `test/pre-review-skill.test.mjs` (R5.12): step 4 of
   `skills/orchestrate/SKILL.md` names `aria run record-review`, says
   `record-approval` refuses a lead plan without it, and says the record
@@ -80,6 +95,9 @@
     - test/case-fold-followups.test.mjs
     - test/pre-review.test.mjs
     - test/pre-review-skill.test.mjs
+    - test/helpers/run-cli.mjs
+    - test/run-cli.test.mjs
+    - test/tool-guard.test.mjs
   expect_red:
     - node --test test/case-fold-followups.test.mjs
     - node --test test/pre-review.test.mjs
@@ -88,6 +106,8 @@
     - node --check test/case-fold-followups.test.mjs
     - node --check test/pre-review.test.mjs
     - node --check test/pre-review-skill.test.mjs
+    - node --test test/run-cli.test.mjs
+    - node --test test/tool-guard.test.mjs
   ```
 
 - [ ] **T2** Fold the sigma, make only the exact handoffs prefix leave run state, and give control files one spelling (`engine`) → R1.1, R1.2, R1.3, R1.4, R3.1, R3.2, R3.3, R3.4, R3.5, R4.1, R4.2, R4.3, R4.4

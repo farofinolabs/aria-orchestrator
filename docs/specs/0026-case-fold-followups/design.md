@@ -31,6 +31,7 @@ all of them.
 | `test/case-fold-followups.test.mjs` | `test` | R1 to R4 |
 | `test/pre-review.test.mjs` | `test` | R5.1 to R5.11, R5.13 |
 | `test/pre-review-skill.test.mjs` | `test` | R5.12, README and CHANGELOG text |
+| `test/helpers/run-cli.mjs` (and direct lead-plan approvals in `test/run-cli.test.mjs`, `test/tool-guard.test.mjs`) | `test` | `recordPreReviewIfRequired`, so existing lead-plan tests record a pre-review once R5.5 lands |
 | `lib/execution-graph.mjs` | `engine` | `foldCase` (R1); the R4.4 report in graph validation |
 | `lib/config.mjs` | `engine` | R4.3 |
 | `lib/run-state.mjs` | `engine` | `approvalStatus` folded (R4.1); a `CONTROL_FILES` fold helper |
@@ -58,9 +59,14 @@ the result independent of the next character. No ASCII string contains
 ## 4. Run state (R3)
 
 `RUN_STATE` is a regular expression tested on the folded path, with a
-`(?!handoffs(/|$))` look-ahead that is folded too. It becomes a function
-used at the three call sites (the sensitive set, the subagent Write
-check, the subagent Bash write targets):
+`(?!handoffs(/|$))` look-ahead that is folded too. It is a member of
+`SENSITIVE_WRITE`, read at three sites (`writeVerdict`, the NotebookEdit
+check and the directory-write check), and is also tested alone by the
+subagent Write check and the subagent Bash write targets. It becomes a
+function, and every one of those five sites goes through it: the three
+`SENSITIVE_WRITE` sites through one `isSensitiveWrite(path)` helper
+(`isRunState(path) || SENSITIVE_WRITE.some(...)`), so none of them stops
+treating run state as sensitive:
 
 ```js
 function isRunState(path) {
@@ -70,8 +76,7 @@ function isRunState(path) {
 }
 ```
 
-`SENSITIVE_WRITE` keeps its other patterns; the sensitive check becomes
-`isRunState(path) || SENSITIVE_WRITE.some(...)`. Exact `.aria/handoffs/`
+`SENSITIVE_WRITE` keeps its other patterns. Exact `.aria/handoffs/`
 paths decide as before (R3.4). The whole `.aria/handoffs` prefix must be
 exact, so `.ARIA/handoffs/x` is run state too: on a case-insensitive disk
 it is the real directory, but nothing legitimate spells it that way.
