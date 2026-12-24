@@ -40,6 +40,13 @@ task is running. For each running task it lists the tree with
 `sha256` of the kept `mode type id path` lines, sorted. A task with no
 `allowed_paths` gets no digest (R1.9).
 
+Every instant read from state goes through one parser: a value that is
+not a string, not a valid ISO instant, or later than now reads as absent
+(R1.10, R1.11). Reading `loop.json` is wrapped in a `try`; a parse
+error reads as no record. Today `observeCommand` parses it with no
+`try`, so that changes too. `Math.max` never sees `NaN`: when both
+instants are absent, last progress is now.
+
 `loop.json` gains `progress`, keyed by task id. A record is kept only for
 tasks in `running` this tick: a task that left `running` loses its
 record, so a later attempt starts clean (R1.3). The rest of `loop.json`
@@ -60,7 +67,8 @@ stalled if now - last > stallMinutes * 60_000
 task, takes `progress_at` from `progress.<task>` (source `loop`) or falls
 back to `attempt_started_at` (source `attempt_start`). It computes
 `minutes` and `stalled` against `run.stallMinutes`. It never calls
-`snapshotTree` and never writes (R4.3). An unreadable `loop.json` reads
+`snapshotTree` and never writes, and the progress code is kept apart from
+`allTaskStates`'s existing carried-task snapshot (R4.3). An unreadable `loop.json` reads
 as no record.
 
 `observeCommand` calls `summaryCommand` before it updates `loop.json`, so

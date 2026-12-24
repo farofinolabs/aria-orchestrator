@@ -9,7 +9,7 @@
 
 ## Tasks
 
-- [ ] **T1** Write the failing tests for stall detection, the config key, the category, the status fields and the skill text (`test`) → R1.1, R1.2, R1.3, R1.4, R1.5, R1.6, R1.7, R1.8, R1.9, R2.1, R2.2, R2.3, R2.4, R3.1, R3.2, R3.3, R3.4, R3.5, R4.1, R4.2, R4.3, R4.4
+- [ ] **T1** Write the failing tests for stall detection, the config key, the category, the status fields and the skill text (`test`) → R1.1, R1.2, R1.3, R1.4, R1.5, R1.6, R1.7, R1.8, R1.9, R1.10, R1.11, R2.1, R2.2, R2.3, R2.4, R3.1, R3.2, R3.3, R3.4, R3.5, R4.1, R4.2, R4.3, R4.4
 
   Create `test/stalled-tasks.test.mjs`, built on `test/helpers/run-cli.mjs`
   and `test/helpers/workspace.mjs` as `test/loop.test.mjs` is. Approve a
@@ -22,19 +22,26 @@
     back, then `observe` twice without changes. Both ticks answer `stop`
     (not `idle`), with `stalled[0]` holding `task`, `owner`,
     `last_progress_at` and `minutes >= 31`, and a `reason` that names the
-    task and `--category stalled`.
+    task and `--category stalled --repro`.
   - **R1.6:** with recent progress, the action and reason are the same as
     in the existing `loop.test.mjs` cases, and `stalled` is `[]`.
   - **R1.7:** after a stall stop, the task state is still `running`, the
     defects file is unchanged and the lock file is still there.
   - **R1.8:** two running tasks with disjoint territories. Write only in
     T-a's territory and move both clocks back: only T-b is stalled.
+  - **R1.10:** a `loop.json` that is not JSON, and one whose `progress_at`
+    is `"garbage"` or one hour in the future: `observe` exits 0 and
+    treats the record as absent (no stall on that tick, `progress_at`
+    rewritten to now).
+  - **R1.11:** `attempt_started_at` set to `"garbage"`, with a recorded
+    `progress_at` 31 minutes back: the task is stalled; with no record,
+    it is not.
   - **R1.9:** a task with `allowed_paths: []` and `attempt_started_at`
     31 minutes back is stalled even after a write elsewhere.
   - **R2.1, R2.2:** `run.stallMinutes: 10` changes the threshold (an
     11-minute gap stalls). `4`, `1441` and `"30"` are reported by
     `aria validate config` with the key and the value.
-  - **R2.3, R2.4:** `fail --category stalled` marks the task `failed` and
+  - **R2.3, R2.4:** `fail --category stalled --repro "<case>"` marks the task `failed` and
     removes its lock. Repeated up to the attempt limit, it blocks the run.
   - **R4.1:** `aria status --json` on a running task with a `loop.json`
     record gives `progress_source: "loop"` and that `last_progress_at`.
@@ -42,8 +49,9 @@
   - **R4.2:** with both instants 31 minutes back, the entry has
     `stalled: true` and the text output labels the task stalled with its
     minutes.
-  - **R4.3:** the bytes of `loop.json` are equal before and after
-    `aria status`, and a run with no `loop.json` still has none after it.
+  - **R4.3:** on a run without carried tasks, the bytes of `loop.json`
+    and the count of loose objects in `.git/objects` are equal before
+    and after `aria status`, and a run with no `loop.json` still has none after it.
   - **R4.4:** a run with no running task has none of the fields.
 
   Create `test/follow-run-skill.test.mjs` (R3): `skills/follow-run/SKILL.md`
@@ -52,7 +60,8 @@
   brings the decision to the owner without running `aria run fail`. For a
   stall from an interrupted session, it names `aria run resume`.
   `README.md` names `run.stallMinutes`, and `CHANGELOG.md` has an entry
-  under `## Unreleased`.
+  (R3.5: it names `run.stallMinutes`, without requiring the
+  `## Unreleased` heading).
 
   ```yaml task-meta
   id: T1
@@ -68,7 +77,7 @@
     - node --check test/follow-run-skill.test.mjs
   ```
 
-- [ ] **T2** Detect stalled tasks in `observe` and show progress in `status`, add the config key and the category (`engine`) → R1.1, R1.2, R1.3, R1.4, R1.5, R1.6, R1.7, R1.8, R1.9, R2.1, R2.2, R2.3, R2.4, R4.1, R4.2, R4.3, R4.4
+- [ ] **T2** Detect stalled tasks in `observe` and show progress in `status`, add the config key and the category (`engine`) → R1.1, R1.2, R1.3, R1.4, R1.5, R1.6, R1.7, R1.8, R1.9, R1.10, R1.11, R2.1, R2.2, R2.3, R2.4, R4.1, R4.2, R4.3, R4.4
 
   As in design.md §3 to §5. The idle key is unchanged. `stalled` is
   computed only after the stop-state and approval checks.
@@ -93,14 +102,15 @@
   In `skills/follow-run/SKILL.md`, step 2 `stop`: one push notification
   when the session offers a notification tool (run id and `reason` only).
   For a non-empty `stalled`, give the owner the decisions and run
-  nothing: `aria run fail … --category stalled`, keep waiting, or
+  nothing: `aria run fail <run> <task> --category stalled --repro "<case>"`,
+  keep waiting, or
   `aria run resume` when the session was interrupted. In `README.md`, document `run.stallMinutes` beside the other
   `run.*` keys. Add the `CHANGELOG.md` entry under `## Unreleased`. Add to
   the existing text; do not rewrite it.
 
   ```yaml task-meta
   id: T3
-  depends_on: [T1]
+  depends_on: [T1, T2]
   allowed_paths:
     - skills/follow-run/SKILL.md
     - README.md
@@ -129,7 +139,18 @@
 ## Manual/external verification
 
 - `security` (plan and final diff): the `plugin-guard-code` impact rule
-  covers `lib/run-controller.mjs` and `lib/run-state.mjs`.
+  covers every path of T2 and `skills/follow-run/SKILL.md`. The final
+  review checks that the only change in `lib/run-state.mjs` is
+  `"stalled"` in `DEFECT_CATEGORIES` (lock code untouched), that
+  `observeCommand` writes no task state, defect or lock on a stall
+  (R1.7), and that the stalled branch of the skill gives the Lead no
+  command to run (S0025-P5, S0025-P3). It also covers the close-out
+  version bump in `package.json`.
+- Accepted risk (S0025-P3): no guard stops the main session from running
+  `aria run fail` or `aria run resume` on a stall. R3.3 rests on the
+  skill's wording, and the owner accepts it with this plan.
+- T3 depends on T2 (S0025-P4), so `validate contracts` in T3 never runs
+  on a half-written `lib/`.
 - The owner, once: a real `/loop /aria-orchestrator:follow-run` with an
   agent interrupted mid-task stops with a stall and sends one
   notification.

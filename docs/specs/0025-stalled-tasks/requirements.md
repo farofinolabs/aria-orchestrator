@@ -70,7 +70,7 @@ them. "Last progress" of a running task is the later of its
   `run.stallMinutes`, THEN `observe` SHALL return `action: "stop"` with
   a `stalled` list holding, per task, `task`, `owner`, `last_progress_at`
   and `minutes`, and a `reason` that names each task, its minutes and
-  `aria run fail <run> <task> --category stalled`.
+  `aria run fail <run> <task> --category stalled --repro "<case>"` (`--repro` is required by the CLI).
 - **R1.5** The R1.4 stop SHALL take precedence over `idle`.
 - **R1.6** WHILE no running task is stalled, `observe` SHALL return the
   same `action` and `reason` as before this spec, with `stalled: []`.
@@ -81,6 +81,14 @@ them. "Last progress" of a running task is the later of its
   hide a dead one.
 - **R1.9** WHERE a task has no `allowed_paths`, its last progress SHALL
   be its `attempt_started_at`.
+- **R1.10** IF `loop.json` cannot be parsed, or a recorded `progress_at`
+  is not a valid ISO instant or is later than the current instant, THEN
+  the controller SHALL treat the record as absent (R1.3) and SHALL NOT
+  throw.
+- **R1.11** IF a running task's `attempt_started_at` is missing, not a
+  valid ISO instant, or later than the current instant, THEN its last
+  progress SHALL be its recorded `progress_at` alone, and a stall SHALL
+  never be computed from a value that is not a number.
 
 ### R2. As the owner, I want to record a stall as a failure, so that the run moves on through the paths that already exist
 
@@ -114,7 +122,9 @@ them. "Last progress" of a running task is the later of its
   instead of `aria run fail`. `resume` marks the running task `unknown`
   for a new start without using an attempt.
 - **R3.5** The README SHALL describe `run.stallMinutes` and what a stall
-  stop means. `CHANGELOG.md` SHALL list the change under `## Unreleased`.
+  stop means. `CHANGELOG.md` SHALL name `run.stallMinutes`, in
+  `## Unreleased` or in a released section, so the check stays green
+  after the release close-out moves the entry.
 
 ### R4. As the owner, I want `aria status` to show how long each running task has gone without progress, so that a stall notification can be checked where I look first
 
@@ -125,8 +135,11 @@ them. "Last progress" of a running task is the later of its
 - **R4.2** IF a running task's `minutes` exceed `run.stallMinutes`, THEN
   its summary entry SHALL carry `stalled: true`, and the rendered status
   SHALL label the task as stalled, with its minutes.
-- **R4.3** `aria status` SHALL NOT write `loop.json` or compute a tree
-  snapshot. The file's bytes are the same before and after the command.
+- **R4.3** Computing the R4.1 fields SHALL NOT write `loop.json` or call
+  `snapshotTree`. The file's bytes, and the count of loose objects in
+  `.git/objects`, are the same before and after `aria status` on a run
+  without carried tasks. (A run with carried tasks already snapshots in
+  `allTaskStates`; that predates this spec and is not changed here.)
 - **R4.4** WHILE no task is `running`, the summary entries SHALL carry
   none of the R4.1 fields.
 
