@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Stalled tasks (spec 0025): when a running task's territory has not changed for `run.stallMinutes` (an integer from 5 to 1440, default 30), `aria run observe` stops the loop and names it, without failing or unlocking anything. `aria run fail` accepts the `stalled` category, `aria status` shows each running task's last progress, and the `follow-run` skill sends one push notification on a stop and leaves the decision to the owner.
+
 ## 0.2.18 — 2026-12-23
 
 Ships spec 0023.

@@ -104,6 +104,15 @@ commands over it as `slow` and still accepts the task; move such a suite to
 `run.closeChecks`. A task can also declare `differential`, which compares
 its result with the code of an earlier task.
 
+`run.stallMinutes` (an integer from 5 to 1440, default 30, spec 0025) is how
+long a running task may go without a change in its territory. Past it, the
+task is stalled and `aria run observe` stops the loop, naming the task and the
+minutes. A task with no `allowed_paths` is measured from the start of its
+attempt. Nothing is failed or unlocked on its own: the owner decides whether to
+record the failure (`aria run fail` with `--category stalled`), keep waiting
+or, after an interrupted session, resume the run. `aria status` shows how long
+each running task has gone without progress.
+
 ## Command line
 
 `node bin/aria.mjs --help` lists every command. All of them take `--root`
