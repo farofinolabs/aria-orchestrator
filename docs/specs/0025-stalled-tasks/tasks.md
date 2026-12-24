@@ -1,0 +1,129 @@
+# Tasks: stalled tasks
+
+**Spec ID:** 0025
+**Status:** Draft
+
+<!-- The version bump, the CHANGELOG section and the Status: lines are the
+     Lead's close-out after `aria run close`, not a task. No task here owns
+     this spec's directory. -->
+
+## Tasks
+
+- [ ] **T1** Write the failing tests for stall detection, the config key, the category and the skill text (`test`) → R1.1, R1.2, R1.3, R1.4, R1.5, R1.6, R1.7, R1.8, R1.9, R2.1, R2.2, R2.3, R2.4, R3.1, R3.2, R3.3, R3.4
+
+  Create `test/stalled-tasks.test.mjs`, built on `test/helpers/run-cli.mjs`
+  and `test/helpers/workspace.mjs` as `test/loop.test.mjs` is. Approve a
+  run, `select` it, and `start` a task. Cases:
+  - **R1.1, R1.3:** the first `observe` writes `progress.<task>` with a
+    digest and `progress_at`, and reports `stalled: []`.
+  - **R1.2:** write a file inside the territory, then `observe`:
+    `progress_at` moves forward.
+  - **R1.4, R1.5:** move `attempt_started_at` and `progress_at` 31 minutes
+    back, then `observe` twice without changes. Both ticks answer `stop`
+    (not `idle`), with `stalled[0]` holding `task`, `owner`,
+    `last_progress_at` and `minutes >= 31`, and a `reason` that names the
+    task and `--category stalled`.
+  - **R1.6:** with recent progress, the action and reason are the same as
+    in the existing `loop.test.mjs` cases, and `stalled` is `[]`.
+  - **R1.7:** after a stall stop, the task state is still `running`, the
+    defects file is unchanged and the lock file is still there.
+  - **R1.8:** two running tasks with disjoint territories. Write only in
+    T-a's territory and move both clocks back: only T-b is stalled.
+  - **R1.9:** a task with `allowed_paths: []` and `attempt_started_at`
+    31 minutes back is stalled even after a write elsewhere.
+  - **R2.1, R2.2:** `run.stallMinutes: 10` changes the threshold (an
+    11-minute gap stalls). `4`, `1441` and `"30"` are reported by
+    `aria validate config` with the key and the value.
+  - **R2.3, R2.4:** `fail --category stalled` marks the task `failed` and
+    removes its lock. Repeated up to the attempt limit, it blocks the run.
+
+  Create `test/follow-run-skill.test.mjs` (R3): `skills/follow-run/SKILL.md`
+  tells the Lead to notify on `stop` with the run id and the `reason`,
+  limits the notification to the controller's output, and for `stalled`
+  brings the decision to the owner without running `aria run fail`.
+  `README.md` names `run.stallMinutes`, and `CHANGELOG.md` has an entry
+  under `## Unreleased`.
+
+  ```yaml task-meta
+  id: T1
+  depends_on: []
+  allowed_paths:
+    - test/stalled-tasks.test.mjs
+    - test/follow-run-skill.test.mjs
+  expect_red:
+    - node --test test/stalled-tasks.test.mjs
+    - node --test test/follow-run-skill.test.mjs
+  verification:
+    - node --check test/stalled-tasks.test.mjs
+    - node --check test/follow-run-skill.test.mjs
+  ```
+
+- [ ] **T2** Detect stalled tasks in `observe`, add the config key and the category (`engine`) → R1.1, R1.2, R1.3, R1.4, R1.5, R1.6, R1.7, R1.8, R1.9, R2.1, R2.2, R2.3, R2.4
+
+  As in design.md §3 and §4. The idle key is unchanged. `stalled` is
+  computed only after the stop-state and approval checks.
+
+  ```yaml task-meta
+  id: T2
+  depends_on: [T1]
+  allowed_paths:
+    - lib/run-controller.mjs
+    - lib/run-state.mjs
+    - lib/config.mjs
+    - schema/aria.config.schema.json
+  verification:
+    - node --test test/stalled-tasks.test.mjs
+    - node --test test/loop.test.mjs
+  ```
+
+- [ ] **T3** Notify on stop and document the threshold (`content`) → R3.1, R3.2, R3.3, R3.4
+
+  In `skills/follow-run/SKILL.md`, step 2 `stop`: one push notification
+  when the session offers a notification tool (run id and `reason` only).
+  For a non-empty `stalled`, give the owner the two decisions and run
+  nothing. In `README.md`, document `run.stallMinutes` beside the other
+  `run.*` keys. Add the `CHANGELOG.md` entry under `## Unreleased`. Add to
+  the existing text; do not rewrite it.
+
+  ```yaml task-meta
+  id: T3
+  depends_on: [T1]
+  allowed_paths:
+    - skills/follow-run/SKILL.md
+    - README.md
+    - CHANGELOG.md
+  verification:
+    - node --test test/follow-run-skill.test.mjs
+    - node bin/aria.mjs validate contracts
+  ```
+
+- [ ] **T4** Run the full suite on the integrated change (`test`) → R1.4, R1.7, R2.3, R3.1
+
+  Reruns every test together once T2 and T3 are accepted; writes
+  nothing. After `aria run close`, the Lead writes the close-out commit
+  (version, CHANGELOG section, `Status:`) and marks the pull request
+  ready.
+
+  ```yaml task-meta
+  id: T4
+  depends_on: [T2, T3]
+  allowed_paths: []
+  verification:
+    - npm test
+    - node bin/aria.mjs validate contracts
+  ```
+
+## Manual/external verification
+
+- `security` (plan and final diff): the `plugin-guard-code` impact rule
+  covers `lib/run-controller.mjs` and `lib/run-state.mjs`.
+- The owner, once: a real `/loop /aria-orchestrator:follow-run` with an
+  agent interrupted mid-task stops with a stall and sends one
+  notification.
+
+## Done criteria
+
+- [ ] Every R#.# verified, or listed as unverified with the reason.
+- [ ] `Status:` updated in requirements.md, design.md and tasks.md at
+      close-out, by the Lead.
+- [ ] The pull request marked ready for review.
