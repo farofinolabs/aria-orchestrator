@@ -540,7 +540,7 @@ const CONTROLLER_TYPE = "aria-orchestrator:controller";
 // "string"): their value is not a subcommand (`aria --root . run plan`).
 // test/tool-guard.test.mjs keeps this list equal to the CLI's.
 export const ARIA_VALUE_OPTIONS = new Set([
-	"base", "carry", "category", "checks", "event", "files", "from", "head",
+	"base", "carry", "category", "checks", "event", "file", "files", "from", "head",
 	"manual", "pr", "reason", "repro", "requirement", "root", "sessions-dir",
 ]);
 
@@ -708,8 +708,8 @@ function subagentRunStateProblem(root, cwd, tool, input, path, agentType) {
 			return "run record-approval, resume, recover-lock, cancel and select belong to the main session";
 		}
 		if (words[0] === "usage") return "aria usage belongs to the main session";
-		if (words[0] === "run" && (words[1] === "create" || words[1] === "plan") && agentType !== CONTROLLER_TYPE) {
-			return "run create and run plan belong to the main session (and the plugin's controller agent)";
+		if (words[0] === "run" && ["create", "plan", "record-review"].includes(words[1]) && agentType !== CONTROLLER_TYPE) {
+			return "run create, run plan and run record-review belong to the main session (and the plugin's controller agent)";
 		}
 	}
 	for (const target of bashWriteTargets(command)) {
