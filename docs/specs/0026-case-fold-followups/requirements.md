@@ -1,7 +1,7 @@
 # Requirements: case-fold follow-ups and the recorded lead pre-review
 
 **Spec ID:** 0026
-**Status:** Draft
+**Status:** Implemented (run 20261224T170420Z-e0b6b7, commits 45ff5f6, 20de076, 89d15a0, d90be19; release 0.2.20); every R#.# verified by npm test (1462/1462). Known issues (final security review, Low): S0026-F1, a non-controller subagent can still run `record-review` through `eval`, `$(command -v aria)` or a variable (the same residual as `run create`/`plan`, design 0014 §4); S0026-F2, the review file carries no digest of the plan actually reviewed, so a pre-review recorded after tasks.md changed is bound to the new plan; S0026-F3, the plan workflow does not compare the stored record with the security result it relayed. The owner's approval click still gates each. Known risk S0026-C1 (site tokens unescaped) stays open.
 
 ## 1. Summary
 

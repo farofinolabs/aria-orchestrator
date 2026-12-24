@@ -1,7 +1,7 @@
 # Tasks: case-fold follow-ups and the recorded lead pre-review
 
 **Spec ID:** 0026
-**Status:** Draft
+**Status:** Implemented (run 20261224T170420Z-e0b6b7, commits 45ff5f6, 20de076, 89d15a0, d90be19; release 0.2.20); every R#.# verified by npm test (1462/1462). Known issues (final security review, Low): S0026-F1, a non-controller subagent can still run `record-review` through `eval`, `$(command -v aria)` or a variable (the same residual as `run create`/`plan`, design 0014 §4); S0026-F2, the review file carries no digest of the plan actually reviewed, so a pre-review recorded after tasks.md changed is bound to the new plan; S0026-F3, the plan workflow does not compare the stored record with the security result it relayed. The owner's approval click still gates each. Known risk S0026-C1 (site tokens unescaped) stays open.
 
 <!-- The version bump, the CHANGELOG section and the Status: lines are the
      Lead's close-out after `aria run close`, not a task. No task here owns
@@ -10,7 +10,7 @@
 
 ## Tasks
 
-- [ ] **T1** Write the failing tests for the fold, the impact rules, run state, control files and the recorded pre-review (`test`) → R1.1, R1.2, R1.3, R1.4, R2.1, R2.2, R2.3, R3.1, R3.2, R3.3, R3.4, R3.5, R4.1, R4.2, R4.3, R4.4, R5.1, R5.2, R5.3, R5.4, R5.5, R5.6, R5.7, R5.8, R5.9, R5.10, R5.11, R5.12, R5.13, R5.14, R5.15, R5.16, R5.17
+- [x] **T1** Write the failing tests for the fold, the impact rules, run state, control files and the recorded pre-review (`test`) → R1.1, R1.2, R1.3, R1.4, R2.1, R2.2, R2.3, R3.1, R3.2, R3.3, R3.4, R3.5, R4.1, R4.2, R4.3, R4.4, R5.1, R5.2, R5.3, R5.4, R5.5, R5.6, R5.7, R5.8, R5.9, R5.10, R5.11, R5.12, R5.13, R5.14, R5.15, R5.16, R5.17 — landed: three new test files, the approvedRun helper, two superseded 0017 cases removed (45ff5f6)
 
   Create `test/case-fold-followups.test.mjs`:
   - **R1.1 to R1.4:** the exact `foldCase` and `fileMatchesRule` cases of
@@ -138,7 +138,7 @@
     - node --test test/tool-guard.test.mjs
   ```
 
-- [ ] **T2** Fold the sigma, make only the exact handoffs prefix leave run state, and give control files one spelling (`engine`) → R1.1, R1.2, R1.3, R1.4, R3.1, R3.2, R3.3, R3.4, R3.5, R4.1, R4.2, R4.3, R4.4
+- [x] **T2** Fold the sigma, make only the exact handoffs prefix leave run state, and give control files one spelling (`engine`) → R1.1, R1.2, R1.3, R1.4, R3.1, R3.2, R3.3, R3.4, R3.5, R4.1, R4.2, R4.3, R4.4 — landed: lib/, hooks/ (20de076); re-verified read-only as attempt 2 after T3 edited its files
 
   As in design.md §3 to §5. No change to `SENSITIVE_WRITE`'s other
   patterns, nor to how exclusions are compared.
@@ -161,7 +161,7 @@
     - node --test test/run-state.test.mjs
   ```
 
-- [ ] **T3** Record the security pre-review and refuse a lead plan's approval without it (`engine`) → R5.1, R5.2, R5.3, R5.4, R5.5, R5.6, R5.7, R5.8, R5.9, R5.10, R5.11, R5.13, R5.14, R5.15, R5.16, R5.17
+- [x] **T3** Record the security pre-review and refuse a lead plan's approval without it (`engine`) → R5.1, R5.2, R5.3, R5.4, R5.5, R5.6, R5.7, R5.8, R5.9, R5.10, R5.11, R5.13, R5.14, R5.15, R5.16, R5.17 — landed: lib/, hooks/, bin/, workflows/ (89d15a0)
 
   As in design.md §6. `record-review` joins the command table and the
   help text of `bin/aria.mjs`. `--file` becomes a value-taking option, so
@@ -186,7 +186,7 @@
     - node --test test/workflows.test.mjs
   ```
 
-- [ ] **T4** Document the recorded pre-review (`content`) → R5.12
+- [x] **T4** Document the recorded pre-review (`content`) → R5.12 — landed: skills/orchestrate/SKILL.md, README.md, CHANGELOG.md (d90be19)
 
   In step 4 of `skills/orchestrate/SKILL.md`, next to the existing text
   on lead plans: `record-approval` refuses a lead plan until a `security`
@@ -211,7 +211,7 @@
     - node bin/aria.mjs validate contracts
   ```
 
-- [ ] **T5** Run the full suite on the integrated change (`test`) → R1.1, R3.1, R4.3, R5.5, R5.13
+- [x] **T5** Run the full suite on the integrated change (`test`) → R1.1, R3.1, R4.3, R5.5, R5.13 — landed: npm test 1462/1462, validate contracts 0 findings (accepted, no files)
 
   Reruns every test together once T2 to T4 are accepted; writes nothing.
   After `aria run close`, the Lead writes the close-out commit (version,
@@ -260,9 +260,17 @@
 - This plan has no `lead` task, so the run is not itself subject to R5
   (and it runs on the installed plugin, which predates R5).
 
+## Owner decisions during the run
+
+- T2's evidence was invalidated when T3 edited the same three files.
+  `aria run resume` marked T2 `unknown`; it was re-dispatched read-only
+  (attempt 2, no edits) and accepted on the integrated tree.
+- Final security review (S0026-F1 to F3, Low; F4, F5 Info): recorded as
+  known issues in `Status:` for a later spec, not fixed in this run.
+
 ## Done criteria
 
-- [ ] Every R#.# verified, or listed as unverified with the reason.
-- [ ] `Status:` updated in requirements.md, design.md and tasks.md at
+- [x] Every R#.# verified, or listed as unverified with the reason.
+- [x] `Status:` updated in requirements.md, design.md and tasks.md at
       close-out, by the Lead.
 - [ ] The pull request marked ready for review.

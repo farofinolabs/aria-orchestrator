@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.2.20 — 2026-12-24
+
+Ships spec 0026.
+
 - Upgrade note (spec 0026): a run awaiting approval whose plan has a `lead` task needs a recorded pre-review (`record-review`, below) before its approval is accepted.
 - Impact rules (spec 0026, #108): in this repository's `aria.config.json`, a change to `.nvmrc` now requires a `security` review, and one to `assets/brand/**` recommends it.
 - Sigma fold (spec 0026, #109): `Σ`, `σ` and `ς` fold to one letter, so an impact rule with Greek text next to `*` no longer drops a required review.
