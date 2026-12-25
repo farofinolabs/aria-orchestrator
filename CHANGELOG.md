@@ -2,6 +2,29 @@
 
 ## Unreleased
 
+## 0.2.20 — 2026-12-24
+
+Ships spec 0026.
+
+- Upgrade note (spec 0026): a run awaiting approval whose plan has a `lead` task needs a recorded pre-review (`record-review`, below) before its approval is accepted.
+- Impact rules (spec 0026, #108): in this repository's `aria.config.json`, a change to `.nvmrc` now requires a `security` review, and one to `assets/brand/**` recommends it.
+- Sigma fold (spec 0026, #109): `Σ`, `σ` and `ς` fold to one letter, so an impact rule with Greek text next to `*` no longer drops a required review.
+- Run state and control files (spec 0026, #110): only the exact spelling `.aria/handoffs/` is outside the run state the tool guard protects. A case variant of `.claude/settings.json` in an agent's `allowedPaths` or a task's `allowed_paths` is reported by `aria validate config` and `aria validate graph`, and the approval check compares planned control-file edits folded.
+- Recorded pre-review (spec 0026, #111): `aria run record-review <run-id> --file <path>` records the `security` pre-review of a plan, and a plan with a `lead` task is not approved until a pre-review of that exact plan is recorded and does not block dispatch. The plan workflow records it through the controller.
+
+## 0.2.19 — 2026-12-24
+
+Ships spec 0025.
+
+- Stalled tasks (spec 0025): when a running task's territory has not changed for `run.stallMinutes` (an integer from 5 to 1440, default 30), `aria run observe` stops the loop and names it, without failing or unlocking anything. `aria run fail` accepts the `stalled` category, `aria status` shows each running task's last progress, and the `follow-run` skill sends one push notification on a stop and leaves the decision to the owner.
+
+## 0.2.18 — 2026-12-23
+
+Ships spec 0023.
+
+- Traffic history (spec 0023): a daily workflow, `.github/workflows/traffic.yml`, keeps the repository's clone and view counts past GitHub's 14-day window in `traffic.json` on the orphan `traffic` branch, through `.github/scripts/traffic.mjs`. It pushes only when the file changed, runs only in `farofinolabs/aria-orchestrator`, and takes its App token from the `traffic` Environment.
+- The Node 24 check (spec 0012) accepts `actions/create-github-app-token`, which runs on node24 since v3.
+
 ## 0.2.17 — 2026-12-23
 
 Ships spec 0022.

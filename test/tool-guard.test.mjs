@@ -844,8 +844,6 @@ test("R1.5 (0017): a subagent never writes run state in any case, with no task r
 		["upper case, Bash", bash("echo x > .ARIA/runs/x/events.jsonl", backend), true],
 		["upper case, tee", bash("echo x | tee .ARIA/runs/x/manifest.json", backend), true],
 		["a handoff, lower case", write(".aria/handoffs/T1-backend.json", backend), false],
-		["a handoff, upper case: the exception folds too", write(".ARIA/HANDOFFS/T1-backend.json", backend), false],
-		["a handoff by Bash, upper case", bash("echo x > .ARIA/Handoffs/T1-backend.json", backend), false],
 	]);
 });
 

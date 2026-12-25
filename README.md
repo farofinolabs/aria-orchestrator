@@ -104,6 +104,15 @@ commands over it as `slow` and still accepts the task; move such a suite to
 `run.closeChecks`. A task can also declare `differential`, which compares
 its result with the code of an earlier task.
 
+`run.stallMinutes` (an integer from 5 to 1440, default 30, spec 0025) is how
+long a running task may go without a change in its territory. Past it, the
+task is stalled and `aria run observe` stops the loop, naming the task and the
+minutes. A task with no `allowed_paths` is measured from the start of its
+attempt. Nothing is failed or unlocked on its own: the owner decides whether to
+record the failure (`aria run fail` with `--category stalled`), keep waiting
+or, after an interrupted session, resume the run. `aria status` shows how long
+each running task has gone without progress.
+
 ## Command line
 
 `node bin/aria.mjs --help` lists every command. All of them take `--root`
@@ -160,6 +169,7 @@ dir, so every worktree sees them.
 | `run create <spec>` | Creates a run from the spec's plan; an invalid graph refuses it |
 | `run plan <run-id>` | Presents the plan and gives the prefix the owner approves |
 | `run status <run-id>` | State, plan digests and whether the approval still holds |
+| `run record-review <run-id> --file <path>` | Records the plan's `security` pre-review, which a plan with a `lead` task needs before approval |
 | `run record-approval <run-id> [--event <id>]` | Records the owner's click on the plan |
 | `run start <run-id> <task>` | Dispatches a task whose dependencies are accepted |
 | `run verify <run-id> <task>` | Runs the task's checks on a snapshot of the current tree |
@@ -272,6 +282,16 @@ cd site && npm install && npm test   # builds dist/ and tests it
 
 The page's install command is pinned to the latest GitHub release, read at
 build time; publishing a release rebuilds the site.
+
+### Traffic history
+
+GitHub keeps only the last 14 days of the repository's clone and view
+counts. A daily workflow (`.github/workflows/traffic.yml`) merges them into
+`traffic.json` on the orphan `traffic` branch, which holds no other file:
+one entry per day and the latest 14-day window, committed only when
+something changed. The `traffic` branch is public, like the rest of the
+repository, so anyone can read these counts. Clones are not installs: they
+include CI, bots and mirrors.
 
 ### Pull requests
 

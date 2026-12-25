@@ -56,8 +56,20 @@ export async function presentAndClick(root, runId, { hookDigest = HOOK_DIGEST } 
 	});
 }
 
+// A plan with a `lead` task is approved only after its security pre-review is
+// recorded (spec 0026, R5.5). Does nothing for any other plan.
+export function recordPreReviewIfRequired(root, runId) {
+	const plan = run(root, ["plan", runId]);
+	assert.equal(plan.code, 0, plan.stdout + plan.stderr);
+	if (plan.json().security_pre_review_required !== true) return;
+	const path = handoff(root, `pre-review-${runId}.json`, { agent: "security", blocks_dispatch: false, findings: [] });
+	const recorded = run(root, ["record-review", runId, "--file", path]);
+	assert.equal(recorded.code, 0, recorded.stdout + recorded.stderr);
+}
+
 export async function approvedRun(root) {
 	const runId = create(root);
+	recordPreReviewIfRequired(root, runId);
 	await presentAndClick(root, runId);
 	const recorded = run(root, ["record-approval", runId]);
 	assert.equal(recorded.code, 0, recorded.stdout + recorded.stderr);
