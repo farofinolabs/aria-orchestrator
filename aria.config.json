@@ -82,6 +82,7 @@
       "rule": "site-build",
       "match": [
         "site/**",
+        ".nvmrc",
         "!site/content/*.md",
         "!site/content/*.json",
         "!site/public/*.png",
@@ -96,7 +97,8 @@
       "requirement": "recommended",
       "rule": "site",
       "match": [
-        "site/**"
+        "site/**",
+        "assets/brand/**"
       ]
     }
   ],

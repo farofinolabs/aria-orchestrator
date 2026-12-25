@@ -33,6 +33,7 @@ import {
 	planCommand,
 	readyCommand,
 	recordApprovalCommand,
+	recordReviewCommand,
 	recoverLockCommand,
 	resumeCommand,
 	latestRunId,
@@ -124,6 +125,8 @@ Run commands (one orchestration run of a spec):
                                         run of the spec accepted and committed
   run plan <run-id>                     Present the plan for the owner's approval
   run status <run-id>                   State, plan digests and approval
+  run record-review <run-id> --file <path>
+                                        Record the plan's security pre-review
   run record-approval <run-id>          Record the owner's click on the plan
            [--event <event-id>]         ...naming the approval event
   run start <run-id> <task>             Dispatch a ready task
@@ -474,6 +477,14 @@ function runRecordApproval(ctx, [runId]) {
 		},
 		(result) => [`Run ${runId}: ${result.state} (event ${result.approval.event_id}).`],
 	);
+}
+
+function runRecordReview(ctx, [runId]) {
+	const file = resolve(ctx.cwd, ctx.options.file);
+	return runCommand(ctx, () => recordReviewCommand(ctx.root, { runId, file }), (result) => [
+		`Run ${runId}: security pre-review recorded for plan ${result.plan_digest.slice(0, 12)}` +
+			`${result.blocks_dispatch ? "; it blocks dispatch" : ""}.`,
+	]);
 }
 
 function runStart(ctx, [runId, taskId]) {
@@ -960,6 +971,7 @@ const COMMANDS = {
 	"run create": { run: runCreate, args: ["spec"], options: ["carry"] },
 	"run plan": { run: runPlan, args: ["run-id"] },
 	"run status": { run: runStatus, args: ["run-id"] },
+	"run record-review": { run: runRecordReview, args: ["run-id"], options: ["file"], requires: ["file"] },
 	"run record-approval": { run: runRecordApproval, args: ["run-id"], options: ["event"] },
 	"run start": { run: runStart, args: ["run-id", "task"] },
 	"run verify": { run: runVerify, args: ["run-id", "task"] },
@@ -985,6 +997,7 @@ const OPTIONS = {
 	help: { type: "boolean", short: "h", default: false },
 	base: { type: "string" },
 	head: { type: "string" },
+	file: { type: "string" },
 	files: { type: "string" },
 	manual: { type: "string" },
 	event: { type: "string" },

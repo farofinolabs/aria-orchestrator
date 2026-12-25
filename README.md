@@ -169,6 +169,7 @@ dir, so every worktree sees them.
 | `run create <spec>` | Creates a run from the spec's plan; an invalid graph refuses it |
 | `run plan <run-id>` | Presents the plan and gives the prefix the owner approves |
 | `run status <run-id>` | State, plan digests and whether the approval still holds |
+| `run record-review <run-id> --file <path>` | Records the plan's `security` pre-review, which a plan with a `lead` task needs before approval |
 | `run record-approval <run-id> [--event <id>]` | Records the owner's click on the plan |
 | `run start <run-id> <task>` | Dispatches a task whose dependencies are accepted |
 | `run verify <run-id> <task>` | Runs the task's checks on a snapshot of the current tree |
