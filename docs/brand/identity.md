@@ -68,6 +68,41 @@ Unicode or colour.
 
 Colour is never the only signal: the symbol or the word carries the state.
 
+## Icon sets
+
+There are three sets: Unicode symbols (the default), Nerd Font glyphs (the
+Font Awesome code points of Nerd Fonts v3) and ASCII. `display.icons` in
+`aria.config.json` or the `ARIA_ICONS` environment variable chooses one, and a
+terminal without Unicode always gets ASCII. The first nine rows are the
+states, the `icon.` rows the section icons.
+
+| Key | Unicode | Nerd Font | ASCII |
+|---|---|---|---|
+| `success` | ✓ | U+F00C | `[ok]` |
+| `warning` | ! | U+F071 | `[!]` |
+| `error` | ✗ | U+F00D | `[x]` |
+| `info` | i | U+F05A | `[i]` |
+| `pending` | ○ | U+F10C | `[ ]` |
+| `running` | → | U+F04B | `[>]` |
+| `awaiting_approval` | ◆ | U+F023 | `[?]` |
+| `skipped` | – | U+F068 | `[-]` |
+| `blocked` | ■ | U+F05E | `[#]` |
+| `icon.aria` | ◆ | U+F0E7 | (none) |
+| `icon.step` | ◆ | U+F0AE | `>>` |
+| `icon.progress` | (none) | U+F080 | (none) |
+| `icon.agents` | (none) | U+F0C0 | (none) |
+| `icon.skills` | (none) | U+F0AD | (none) |
+| `icon.decision` | ◆ | U+F059 | `[?]` |
+
+Rules:
+
+- The Nerd Font set is opt-in, never the default: without such a font its
+  glyphs show as empty boxes.
+- It is for semantic icons only, a state or a section, never decoration.
+- ARIA ships no font and no glyph: it prints code points, and the owner's
+  terminal font draws them.
+- Emojis stay excluded, in every set.
+
 ## Typography
 
 | Family | Use | Fallback |

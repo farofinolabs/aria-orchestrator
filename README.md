@@ -113,6 +113,17 @@ record the failure (`aria run fail` with `--category stalled`), keep waiting
 or, after an interrupted session, resume the run. `aria status` shows how long
 each running task has gone without progress.
 
+`display.icons` (`unicode`, the default, `nerd` or `ascii`, spec 0027) chooses
+the icons of `aria status` and `aria statusline`:
+
+```json
+{ "display": { "icons": "nerd" } }
+```
+
+`nerd` needs a [Nerd Font](https://www.nerdfonts.com/) in your terminal; ARIA
+ships none. The `ARIA_ICONS` environment variable overrides the setting, and a
+terminal without Unicode always gets `ascii`.
+
 ## Command line
 
 `node bin/aria.mjs --help` lists every command. All of them take `--root`
@@ -141,15 +152,26 @@ the config.
 
 ### Runs
 
-`aria status [<run-id>]` shows a run at a glance: its state, the approval,
-the tasks that need attention, the last failure and the next command to
+`aria status [<run-id>]` shows a run at a glance: its step of the twelve, a
+progress bar, the tasks not yet accepted with their agents, the skills the
+running agents declare, the approval, the last failure and the next command to
 run. Without a run id it shows the most recent run. `--verbose` lists every
-task and `--debug` adds the plan digest and paths. A pending or voided
+task and `--debug` adds the plan digest and paths. `--markdown` prints the
+title, progress, agents and skills as Markdown with no escape code, for the
+conversation; it leaves out the approval, the last failure and the next
+command, and cannot be combined with `--json`. A pending or voided
 approval and failures show at every level. Colour and symbols come from the
 brand tokens; colour follows `NO_COLOR`, `FORCE_COLOR` and whether the
 output is a terminal, symbols fall back to ASCII where Unicode is not safe,
 and `--json` output never carries an escape code.
 
+`aria statusline` prints one line for Claude Code's status line, from the JSON
+Claude Code sends it: the spec, the step, the running tasks and a pending
+approval. `/aria-orchestrator:setup` offers to add it to your
+`.claude/settings.local.json`; delete the `statusLine` key to remove it, and
+run that step again after a plugin upgrade. It shows a run only when Claude
+Code's current directory is the folder that holds `aria.config.json`. It only
+reads, and follows `NO_COLOR`.
 
 `aria retro <run-id> [--json]` lists what a closed run got wrong: every
 defect with its attempts and findings, tasks accepted after a retry and
@@ -261,9 +283,9 @@ controls, not a sandbox: `aria run accept` still compares the real change.
 
 Everything the plugin shows is in English: commands, skills, agents and the
 approval question. Another language is used only when the project asks for
-it: `"locale": "pt-BR"` in `aria.config.json` switches the approval question
-to Brazilian Portuguese. `aria run plan` gives the question as
-`approval_question`.
+it: `"locale": "pt-BR"` in `aria.config.json` switches the approval question,
+and the titles and words of `aria status` and `aria statusline`, to Brazilian
+Portuguese. `aria run plan` gives the question as `approval_question`.
 
 ## Development
 

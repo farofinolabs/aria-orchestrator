@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Prompt experience (spec 0027): `aria status` shows the run's step of the twelve, a progress bar, the agents and their declared skills; `aria status --markdown` prints that view without colour for the conversation; and `aria statusline` renders one coloured line for Claude Code's status line, which `/aria-orchestrator:setup` can add to `.claude/settings.local.json`.
+- Icons and language (spec 0027): `display.icons` (`unicode`, `nerd` or `ascii`, overridden by `ARIA_ICONS`) chooses the icon set, `nerd` needing a Nerd Font you already have; the new surfaces follow `locale` (`en`, `pt-BR`), and `aria validate contracts` reports a locale key that is missing. The brand identity records the icon rules.
+- The `orchestrate` skill opens each step with a title line, shows the run view, puts a "Decision needed" block before every question and reports each dispatch and handoff in one line. The approval question is unchanged.
+- The text output of `aria status` changed: the new title, progress and agent lines replace the old run state, task and accepted-count lines. `--json` output is unchanged.
+
 ## 0.2.20 — 2026-12-24
 
 Ships spec 0026.

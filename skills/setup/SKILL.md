@@ -4,8 +4,8 @@ description: >
   Proposes and writes `aria.config.json` for a repository, with the project's
   agents, paths and verification command, after the owner approves what will
   be written. Use when the repository has no `aria.config.json` yet, when it
-  has an `agents.config.json` to adopt, or when the owner types
-  `/aria-orchestrator:setup`.
+  has an `agents.config.json` to adopt, when the owner wants to add or refresh
+  ARIA's status line, or when the owner types `/aria-orchestrator:setup`.
 effort: low
 ---
 
@@ -13,7 +13,11 @@ effort: low
 
 `aria init` reads the repository and proposes a config. This skill shows that
 proposal and writes it only when the owner says so.
-Nothing is written before the owner picks Write or Replace.
+Nothing of the config is written before the owner picks Write or Replace.
+
+When the owner asks only to add or refresh the status line and
+`aria.config.json` already exists, go straight to
+[section 5](#5-status-line) and run none of sections 1 to 4.
 
 ## 1. Propose
 
@@ -76,7 +80,8 @@ outside the repository (`mktemp`), never inside the working tree. Show
 `aria init --from <file> --dry-run --json` in the same way as step 1 (with
 `--replace` too when the action is `replace`), then ask again as in step 2.
 
-**Cancel.** Write nothing and stop.
+**Cancel.** Write nothing to the config and stop working on it. Still make the
+status line offer of section 5: it is a separate choice.
 
 ## 4. Offer cleanup
 
@@ -91,6 +96,61 @@ single-choice question with two options:
 
 Say that `/aria-orchestrator:cleanup` does the same at any time. If no
 candidate is unblocked, say nothing about cleanup.
+
+## 5. Status line
+
+ARIA can show the run in Claude Code's status line: the spec, the step, the
+running tasks and a pending approval. Offer it after section 3 or 4, and on
+its own at any time, to add it or to refresh it, when `aria.config.json`
+already exists. This step never runs `aria init`, with or without `--replace`,
+and needs neither Write nor Replace. Do not do it while a run's task is
+running.
+
+First ask with `AskUserQuestion` whether to add (or refresh) the status line,
+with the options Yes and No. On No, write nothing. On Yes, in this order:
+
+1. **Find the plugin's `bin/aria.mjs`.** Claude Code names this skill's base
+   directory when it loads it; the file is `../../bin/aria.mjs` from there. If
+   you do not have that directory, take the `aria.mjs` next to the file that
+   `command -v aria` prints. Write it as an absolute path, with no `..`, and
+   check it with `test -f`. If the file does not exist, say so and write
+   nothing.
+2. **Check that the settings file is ignored:**
+   `git check-ignore .claude/settings.local.json`. If it is not ignored (the
+   command exits non-zero), write nothing until the owner agrees to ignore it;
+   then add that path to `.gitignore` and check again.
+3. **Look at what is there.** Read the file if it exists. If it is not valid
+   JSON, say so and write nothing. If a `statusLine` already exists, show it
+   and ask before replacing it.
+4. **Merge that one key** into the file and keep every other key:
+
+   ```json
+   {
+     "statusLine": {
+       "type": "command",
+       "command": "node \"<absolute path of the installed plugin's bin/aria.mjs>\" statusline"
+     }
+   }
+   ```
+
+Write it only to `<project>/.claude/settings.local.json`, which is the owner's
+own file. Never write the status line to `<project>/.claude/settings.json`: it
+is committed, and every collaborator would get it. Never write it to
+`~/.claude/settings.json` either. A local entry takes precedence over a status
+line set elsewhere, in this project only.
+
+Then tell the owner:
+
+- To remove it, delete the `statusLine` key from
+  `<project>/.claude/settings.local.json`.
+- The path holds the plugin's version, so run this step again after a plugin
+  upgrade.
+- The line shows a run only when Claude Code's current directory is the folder
+  that holds `aria.config.json`; in a subfolder it is empty.
+- With a Nerd Font, `"display": { "icons": "nerd" }` in `aria.config.json`
+  (`display.icons`) shows its icons. The `ARIA_ICONS` environment variable
+  (`unicode`, `nerd` or `ascii`) overrides it, and a terminal without Unicode
+  always gets ascii.
 
 ## Next step
 
