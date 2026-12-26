@@ -15,7 +15,7 @@
     - npm test
   ```
 
-- [ ] **T2** Write the failing tests for R1 to R5 (`test`) → R1.1, R1.2, R1.3, R1.4, R1.5, R1.6, R2.1, R2.2, R2.3, R2.4, R2.5, R2.6, R2.7, R2.8, R2.9, R2.10, R3.1, R3.2, R3.3, R3.4, R3.5, R3.6, R3.7, R3.8, R3.9, R4.1, R4.2, R5.1, R5.2, R5.3, R5.4
+- [ ] **T2** Write the failing tests for R1 to R5 (`test`) → R1.1, R1.2, R1.3, R1.4, R1.5, R1.6, R2.1, R2.2, R2.3, R2.4, R2.5, R2.6, R2.7, R2.8, R2.9, R2.10, R2.11, R2.12, R3.1, R3.2, R3.3, R3.4, R3.5, R3.6, R3.7, R3.8, R3.9, R4.1, R4.2, R5.1, R5.2, R5.3, R5.4
 
   One test per criterion in `test/release-gate.test.mjs`, running the hooks
   as processes against temporary repositories with a bare `origin`. R1.2
@@ -37,6 +37,11 @@
   over lines. R2.10 and R3.9 define an alias in a test config directory,
   in both git syntaxes and as a chain. R3.5 adds a second remote, with and
   without `origin` as gh's default.
+  R2.6 also sets a `branch.<name>.merge` that is a tag. R2.11 uses a
+  second clone with its own `origin`, with and without a registry, and a
+  `pushurl`. R2.12 repeats one refusal and one allowed command of each
+  hook through Monitor, and a Monitor call without a `command`. The `gh`
+  stub fails unless it gets the environment of R3.9.
   R3.1 to R3.8 cover every example and allowed option of the criteria,
   every method, field and endpoint spelling of R3.3, and an `origin` that
   cannot be reached. R4.1 covers `git -C <dir> push` and a split line.
@@ -53,7 +58,9 @@
   In `test/push-gate.test.mjs`, move `git push --tags` out of the allowed
   commands and assert its refusal (R2.3), and set `GIT_CONFIG_GLOBAL` and
   `GIT_CONFIG_NOSYSTEM` at the top so that R2.6 does not read the
-  developer's config (SEC-0002-P19); change no other test.
+  developer's config (SEC-0002-P19); change no other test. In
+  `test/hooks-wiring.test.mjs`, only change the two matchers that R2.12
+  extends.
 
   ```yaml task-meta
   id: T2
@@ -62,24 +69,28 @@
     - test/release-gate.test.mjs
     - test/hooks-disclosure.test.mjs
     - test/push-gate.test.mjs
+    - test/hooks-wiring.test.mjs
   expect_red:
     - node --test test/release-gate.test.mjs
     - node --test test/hooks-disclosure.test.mjs
     - node --test test/push-gate.test.mjs
+    - node --test test/hooks-wiring.test.mjs
   verification:
     - node --check test/release-gate.test.mjs
     - node --check test/hooks-disclosure.test.mjs
     - node --check test/push-gate.test.mjs
+    - node --check test/hooks-wiring.test.mjs
   ```
 
-- [ ] **T3** Implement the release approval, the tag gate and the `gh` checks (`engine`) → R1.1, R1.2, R1.3, R1.4, R1.6, R2.1, R2.2, R2.3, R2.4, R2.5, R2.6, R2.7, R2.8, R2.9, R2.10, R3.1, R3.2, R3.3, R3.4, R3.5, R3.6, R3.7, R3.8, R3.9, R4.1, R4.2
+- [ ] **T3** Implement the release approval, the tag gate and the `gh` checks (`engine`) → R1.1, R1.2, R1.3, R1.4, R1.6, R2.1, R2.2, R2.3, R2.4, R2.5, R2.6, R2.7, R2.8, R2.9, R2.10, R2.11, R2.12, R3.1, R3.2, R3.3, R3.4, R3.5, R3.6, R3.7, R3.8, R3.9, R4.1, R4.2, R5.3
 
   As in design.md §1. Runs after T4 because its check is the whole suite,
-  which holds T2's test of the README.
+  which holds T2's test of the README. `hooks/prompt-hook.mjs` changes only
+  by the `GIT_NO_LAZY_FETCH` line.
 
   ```yaml task-meta
   id: T3
-  depends_on: [T2, T4]
+  depends_on: [T2, T4, T5]
   allowed_paths:
     - lib/approval-template.mjs
     - lib/approval-registry.mjs
@@ -87,6 +98,7 @@
     - lib/release.mjs
     - hooks/question-hook.mjs
     - hooks/push-gate.mjs
+    - hooks/prompt-hook.mjs
     - hooks/tool-guard.mjs
     - bin/aria.mjs
   verification:
@@ -100,13 +112,27 @@
 
   ```yaml task-meta
   id: T4
-  depends_on: [T2]
+  depends_on: [T2, T5]
   allowed_paths:
     - README.md
     - CHANGELOG.md
   verification:
     - node --test test/hooks-disclosure.test.mjs
     - node bin/aria.mjs validate contracts
+  ```
+
+- [ ] **T5** Add `Monitor` to the matchers of the push gate and the tool guard in `hooks/hooks.json` (`engine`) → R2.12
+
+  Only the two matchers change. Runs before T4, whose check compares the
+  README's table with this file; T3 makes the hooks read a Monitor command.
+
+  ```yaml task-meta
+  id: T5
+  depends_on: [T2]
+  allowed_paths:
+    - hooks/hooks.json
+  verification:
+    - node --test test/hooks-wiring.test.mjs
   ```
 
 ## Done criteria

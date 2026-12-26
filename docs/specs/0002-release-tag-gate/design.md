@@ -46,6 +46,16 @@
   refused. What R2.3 and R3 do not list is refused with the accepted form.
   The rule on what precedes a branch push (R2.7) lives in `gate`, not in
   `readCommand`, whose tests read `true & git push origin HEAD`.
+- **Where it runs.** `checkTagPush` and the `gh release` checks go through
+  the worktree confinement that `prepare` already does for a branch push,
+  and take the registry from `CLAUDE_PROJECT_DIR`, where the question hook
+  records (R2.11). The URLs come from `git remote get-url --all origin`,
+  with and without `--push`.
+- **Monitor.** Each hook reads a Monitor `command` as a Bash command at its
+  entry point, once, so that no later rule has to name the tool. The
+  matchers in `hooks/hooks.json` gain `Monitor` (R2.12).
+- **No hidden network.** Each hook sets `GIT_NO_LAZY_FETCH=1` in its own
+  `process.env` before anything else; `hardenedGit` passes it on (R5.3).
 - **Aliases.** A git or `gh` subcommand that is not built in is looked up
   in the config or with `gh alias list`, both local (R2.10, R3.9). The git
   commands installed here come from `git --list-cmds=main,others`.
@@ -85,11 +95,12 @@
 - `locales/*.json`: `content`.
 - `lib/approval-template.mjs`, `lib/approval-registry.mjs`,
   `lib/push-gate.mjs`, `lib/release.mjs`, `hooks/question-hook.mjs`,
-  `hooks/push-gate.mjs`,
-  `hooks/tool-guard.mjs`, `bin/aria.mjs`: `engine`.
-- `test/release-gate.test.mjs`, `test/hooks-disclosure.test.mjs`, and
+  `hooks/push-gate.mjs`, `hooks/prompt-hook.mjs`, `hooks/tool-guard.mjs`,
+  `hooks/hooks.json`, `bin/aria.mjs`: `engine`.
+- `test/release-gate.test.mjs`, `test/hooks-disclosure.test.mjs`,
   `test/push-gate.test.mjs` (its allowed list holds `git push --tags`,
-  which R2.3 refuses): `test`.
+  which R2.3 refuses) and `test/hooks-wiring.test.mjs` (it pins the
+  matchers that R2.12 changes): `test`.
 
 ## 3. Migrations and rollout
 
