@@ -1,0 +1,202 @@
+# Design: prompt experience (progress, agents, skills, icons and colour)
+
+**Spec ID:** 0027
+**Status:** Draft
+
+## 1. Approach
+
+Presentation only, on top of plan 0002 B2 (`lib/experience/`): no run state
+changes, no new state file, no AI call. Every value on screen comes from the
+same summary `aria status` already reads (`summaryCommand` in
+`lib/run-controller.mjs`), plus two read-only lookups: the agent definition
+files (model and declared skills, R3.5, R3.6) and `.aria/loop-target.json`
+(R2.2).
+
+Four surfaces, one renderer:
+
+```text
+                       ┌──────────────────────────────┐
+ summaryCommand ──────▶│ lib/experience/run-view.mjs   │  data only: step, progress,
+ agent .md frontmatter▶│ buildRunView(summary, ctx)    │  agents, skills, approval
+                       └──────────────┬───────────────┘
+              ┌───────────────────────┼────────────────────────┐
+              ▼                       ▼                        ▼
+   renderRunStatus (ANSI)   renderRunMarkdown (no ESC)   renderStatusLine (ANSI, 1 line)
+   aria status  (R3)        aria status --markdown (R4)  aria statusline  (R2)
+                                      │
+                                      ▼
+                     the Lead pastes it in the conversation (R5)
+```
+
+- **Icon set (R1).** `createTheme` gains an `icons` argument resolved by a
+  new `resolveIconSet({ config, env, terminal })`: `ARIA_ICONS` when valid,
+  else `display.icons`, else `unicode`; then `ascii` whenever
+  `terminal.unicode` is false (R1.5). `theme.symbol(name)` reads `symbol`,
+  `nerd` or `ascii` from the token; a new `theme.icon(key)` reads the
+  `icon` object (R1.1, R1.6). The existing `unicode` flag keeps its meaning,
+  so callers that do not pass `icons` behave as today.
+- **Run view (R2.4, R3).** `buildRunView` returns
+  `{ step, stepName, spec, runId, progress: { accepted, total, filled },
+  agents: [...], skills: [...], approvalPending }`. The step table of R2.4
+  is one constant, `RUN_STATE_STEP`, shared by all three renderers.
+  `filled = Math.round(accepted / total * 24)` (R3.3).
+- **Agent lookup (R3.5–R3.7).** `agentTypeFor` already resolves a project
+  `.claude/agents/<owner>.md` or a plugin `agents/<owner>.md`. A new
+  `readAgentFrontmatter(path)` parses only the YAML front matter keys
+  `model` and `skills` (a scalar and a list; the agent files use no other
+  YAML shape), returns `{}` on any error, and never throws (R3.7).
+- **Status line (R2).** `aria statusline` is a new command in
+  `bin/aria.mjs`. It reads stdin with a 200 ms cap, parses it in a
+  `try`, resolves the root, loads the config with the same loader as every
+  command, picks the active run (R2.2: loop target, else newest unfinished by
+  run id, which starts with the UTC instant), builds the view and prints one
+  line. The whole body sits in one `try`; the `catch` prints the R2.5 line
+  (or `""` when even the config is unreadable) and exits 0 (R2.7). Colour
+  is decided by `NO_COLOR` alone, not by `detectTerminal`'s TTY test,
+  because stdout is a pipe there (R2.6). The Unicode decision still comes
+  from `detectTerminal` (R1.5).
+- **Markdown (R4).** `renderRunMarkdown` builds strings from the view with
+  the theme created with `color: false`, so no path can emit ESC (R4.2).
+- **Locale (R6).** `lib/experience/strings.mjs` loads
+  `locales/<locale>.json` `experience`, falls back key by key to `en`
+  (R6.3). `aria validate contracts` gains one check comparing every key path
+  of `en.experience` with each other locale.
+- **Skills and identity (R5, R7).** Text only: the orchestrate skill gains a
+  short "Presentation" section; the setup skill gains the status-line offer
+  (R2.9); `docs/brand/identity.md` gains the icon table and the opt-in rule.
+
+## 2. Interfaces and data
+
+| File | Change | Owner |
+|---|---|---|
+| `assets/brand/brand-tokens.json` | `status.*.nerd`; new `icon` object (R1.1) | `lead` |
+| `schema/aria.config.schema.json` | optional `display.icons` enum (R1.2) | `engine` |
+| `lib/config.mjs` | `display` in the root keys; validation message (R1.3) | `engine` |
+| `lib/experience/terminal.mjs` | `resolveIconSet`, `theme.icon`, `icons` arg (R1) | `engine` |
+| `lib/experience/run-view.mjs` | new: `buildRunView`, `RUN_STATE_STEP`, `readAgentFrontmatter` | `engine` |
+| `lib/experience/run-status.mjs` | sections and title (R3) | `engine` |
+| `lib/experience/run-markdown.mjs` | new (R4) | `engine` |
+| `lib/experience/status-line.mjs` | new (R2) | `engine` |
+| `lib/experience/strings.mjs` | new (R6) | `engine` |
+| `lib/contracts.mjs` | locale key check (R6.3) | `engine` |
+| `bin/aria.mjs` | `statusline` command; `status --markdown` (R2, R4.4) | `engine` |
+| `locales/en.json`, `locales/pt-BR.json` | `experience` object (R6.1) | `content` |
+| `skills/orchestrate/SKILL.md` | Presentation section (R5) | `content` |
+| `skills/setup/SKILL.md` | status-line offer (R2.9) | `content` |
+| `docs/brand/identity.md`, `README.md`, `CHANGELOG.md` | icon table, commands, Unreleased entry (R7) | `content` |
+
+### Tokens added (R1.1)
+
+Nerd glyphs are the Font Awesome code points of Nerd Fonts v3, the ones in
+the approved mock:
+
+| Key | Unicode | Nerd (FA name, code point) | ASCII |
+|---|---|---|---|
+| status.success | ✓ | check, U+F00C | `[ok]` |
+| status.warning | ! | warning, U+F071 | `[!]` |
+| status.error | ✗ | times, U+F00D | `[x]` |
+| status.info | i | info-circle, U+F05A | `[i]` |
+| status.pending | ○ | circle-o, U+F10C | `[ ]` |
+| status.running | → | play, U+F04B | `[>]` |
+| status.awaiting_approval | ◆ | lock, U+F023 | `[?]` |
+| status.skipped | – | minus, U+F068 | `[-]` |
+| status.blocked | ■ | ban, U+F05E | `[#]` |
+| icon.aria | ◆ | bolt, U+F0E7 | `ARIA` prefix only |
+| icon.step | ◆ | tasks, U+F0AE | `>>` |
+| icon.progress | (none) | bar-chart, U+F080 | (none) |
+| icon.agents | (none) | users, U+F0C0 | (none) |
+| icon.skills | (none) | wrench, U+F0AD | (none) |
+| icon.decision | ◆ | question-circle, U+F059 | `[?]` |
+
+"(none)" is the empty string: the Unicode set keeps headings bare, as in the
+mock's option A. Existing `symbol` and `ascii` values do not change.
+
+### Configuration (R1.2)
+
+```json
+{ "display": { "icons": "nerd" } }
+```
+
+### Status-line setting written by setup (R2.9)
+
+```json
+{ "statusLine": { "type": "command", "command": "aria statusline" } }
+```
+
+`.claude/settings.json` is a control file (`CONTROL_FILES`): the setup skill
+writes it only outside a running task, after the owner's yes, as it already
+does for its other settings edits.
+
+### Example outputs (unicode set, colour stripped)
+
+```text
+◆ ARIA · Step 4 of 12 — Plan and approval
+  spec 0027-prompt-experience · run 20261225T1402Z-a1b2c3
+  Progress  ██████░░░░░░░░░░░░░░░░░░  1/4
+  Agents
+  → test        T2  haiku · 1 min
+  ○ engine      T4  waits for T2, T3
+  Skills (declared)
+  test
+◆ approval needed · prefix 3f9a1c2b7d4e
+Next: …
+```
+
+```text
+◆ ARIA │ 0027 │ ◆ 4/12 │ → test T2 │ ◆ approval pending
+```
+
+## 3. Migrations and rollout
+
+No stored data changes. The new config key is optional, so every existing
+`aria.config.json` stays valid. The status line is opt-in per project;
+removing the `statusLine` key undoes it. `--json` outputs are unchanged
+(R3.9), so scripts reading them are unaffected.
+
+## 4. Risks and alternatives considered
+
+- **Font Awesome as the default (rejected).** Without a Nerd Font every icon
+  is an empty box, and the brand already has symbols with an ASCII fallback.
+  Opt-in keeps the default safe (R1.2).
+- **Font Awesome AI agent tools (rejected for the terminal).** They target
+  web projects (Kits, SVG, CSS); the terminal can only show code points
+  through a Nerd Font. Left to a site spec.
+- **Colour in the Lead's messages (impossible).** Markdown has no colour;
+  ANSI in model text shows as raw bytes. Colour lives in the status line and
+  the `aria` commands.
+- **The step tracked in run state (rejected).** A new field would mean a
+  schema change and a writer for each step. The R2.4 table derives a coarse
+  step from the state that exists; the Lead's title line (R5.1) carries the
+  exact step in the conversation.
+- **Skills actually invoked (rejected).** There is no record of a
+  subagent's skill calls; the section shows the declared skills and says so
+  ("Skills (declared)").
+- **A status line that writes the owner's global settings (rejected).**
+  Plan 0002 B3 requires project-level, opt-in, reversible.
+- **Statusline cost.** Claude Code reruns the command often. It reads at
+  most the loop target, the run directory listing and one run's files, and
+  writes nothing (R2.8).
+- **Token shape test.** `test/brand.test.mjs` checks every status has
+  `symbol` and `ascii`; the new `nerd` field and `icon` object must not
+  break it. T2 extends it rather than T1 changing it.
+- **Locales read by the approval template.** `lib/approval-template.mjs`
+  reads only the `approval` key; adding `experience` leaves the question
+  bytes unchanged. T2 pins that with the existing approval-template tests.
+
+## 5. Verification
+
+| Requirement | Proof |
+|---|---|
+| R1.1 | `test/brand.test.mjs`: every status has a one-character PUA `nerd`; `icon` has the six keys with three fields |
+| R1.2–R1.5 | `test/display-settings.test.mjs`: `resolveIconSet` over the R1 table rows; `aria validate config` with `display.icons: "big"` |
+| R1.6, R1.7 | `test/run-view.test.mjs` and `test/status-line.test.mjs`: rendered `aria status` and `aria statusline` per set; `NO_COLOR=1` output has glyphs and no ESC |
+| R2.1–R2.7 | `test/status-line.test.mjs`: `aria statusline` spawned with fixture runs and stdin variants; exit code 0 and empty stderr on bad input |
+| R2.8 | 50 fixture runs; elapsed under 500 ms; directory tree digest unchanged |
+| R2.9 | text check of `skills/setup/SKILL.md` (project path only, removal instructions) |
+| R3.1–R3.8 | `test/run-view.test.mjs` and the existing `test/status*.test.mjs` |
+| R3.3 | the five rows of the R3.3 table |
+| R3.9 | T5's `differential` against T2: `node test/helpers/status-json-sample.mjs` prints the same bytes |
+| R4.1–R4.4 | `aria status --markdown` with `FORCE_COLOR=1`: no 0x1B; `--markdown --json` exits non-zero |
+| R5.1–R5.5 | text checks of `skills/orchestrate/SKILL.md`; `aria validate contracts` |
+| R6.1–R6.3 | key parity test; a `pt-BR` config renders `Etapa 4 de 12 — Plano e aprovação`; a missing key falls back and is reported |
+| R7.1, R7.2 | text check: every code point in identity.md equals the token |
