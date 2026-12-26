@@ -8,9 +8,11 @@
 Presentation only, on top of plan 0002 B2 (`lib/experience/`): no run state
 changes, no new state file, no AI call. Every value on screen comes from the
 same summary `aria status` already reads (`summaryCommand` in
-`lib/run-controller.mjs`), plus two read-only lookups: the agent definition
-files (model and declared skills, R3.5, R3.6) and `.aria/loop-target.json`
-(R2.2).
+`lib/run-controller.mjs`), plus three read-only lookups: the run's plan
+contract (`runContract`, for each task's `depends_on`, R3.5), the agent
+definition files (model and declared skills, R3.5, R3.6) and
+`.aria/loop-target.json` (R2.2). `summaryCommand` itself does not change, so
+`--json` keeps its bytes (R3.9).
 
 Four surfaces, one renderer:
 
@@ -123,9 +125,9 @@ mock's option A. Existing `symbol` and `ascii` values do not change.
 { "statusLine": { "type": "command", "command": "aria statusline" } }
 ```
 
-`.claude/settings.json` is a control file (`CONTROL_FILES`): the setup skill
-writes it only outside a running task, after the owner's yes, as it already
-does for its other settings edits.
+`.claude/settings.json` is a control file (`CONTROL_FILES`). The setup skill
+does not edit it today; T7 adds that step: only outside a running task,
+only after the owner's yes, merging the one key and keeping every other.
 
 ### Example outputs (unicode set, colour stripped)
 
