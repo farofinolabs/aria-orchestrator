@@ -39,13 +39,15 @@ the workflow.
 
 ### R1. As the owner, I want one check before a release, so that I never release a tree that is not ready
 
-- **R1.1** WHEN `aria release check` runs and every condition of R1.2 to R1.6 holds, the command SHALL exit 0 and print the current version, the proposed bump and the proposed version.
+- **R1.1** WHEN `aria release check` runs and every condition of R1.2 to R1.6, R1.8 and R1.9 holds, the command SHALL exit 0 and print the current version, the proposed bump and the proposed version.
 - **R1.2** IF the tracked tree has uncommitted changes, THEN `check` SHALL report a finding.
 - **R1.3** IF `HEAD` is not the commit of the remote's default branch, THEN `check` SHALL report a finding naming both commits.
 - **R1.4** IF the version files listed in `release.versionFiles` do not all hold the same version, THEN `check` SHALL report a finding naming each file and its version.
 - **R1.5** IF the CHANGELOG has no `## Unreleased` section, or the section has no entry, THEN `check` SHALL report a finding.
 - **R1.6** IF a tag named `release.tagPrefix` plus the proposed version exists locally or on the remote, THEN `check` SHALL report a finding.
 - **R1.7** IF `check` reports any finding, THEN it SHALL exit 1 and list every finding, not only the first.
+- **R1.8** IF `git ls-remote --tags origin` fails, or the remote's default branch cannot be read, THEN `check` SHALL report a finding naming the lookup that failed, without git's error output (it can hold the remote's URL), and SHALL NOT treat the R1.3 or R1.6 condition as holding (SEC-0001-D2).
+- **R1.9** IF a tracked file is marked `skip-worktree` or `assume-unchanged`, THEN `check` SHALL report a finding naming it, as `push-gate` does, so that a hidden edit is not a clean tree (SEC-0001-D3).
 
 ### R2. As the owner, I want the bump proposed from what changed, so that the number keeps its promise
 
@@ -79,7 +81,7 @@ the workflow.
 - **R6.2** IF the real path of a file named by `release.versionFiles` or `release.changelog` (symlinks resolved) is outside the real path of the repository's root, THEN `aria validate config` SHALL report it with its location, and `check`, `prepare` and `notes` SHALL refuse without reading or writing it (SEC-0001-P2).
 - **R6.3** IF `release.tagPrefix` is not empty and does not match `^[A-Za-z0-9][A-Za-z0-9._/-]*$`, THEN `aria validate config` SHALL report it, and loading the config SHALL fail as for any other invalid config. Examples: `v`, `release/` and `""` are accepted; `-v`, `--sort=x`, `v*` and `v?` are reported (SEC-0001-P5).
 - **R6.4** WHEN `check` looks for the R1.6 tag, it SHALL match the exact ref `refs/tags/<tagPrefix><version>`, locally and in `git ls-remote --tags origin`. Example: with the proposed version `0.3.0`, an existing tag `v0.3.0-rc.1` or `v0.3.01` is not a finding; `v0.3.0` is (SEC-0001-P5).
-- **R6.5** WHEN a `release` command prints text read from a file (a version value, a CHANGELOG entry or section), it SHALL escape control characters other than newline and tab in text output, and write JSON output through the project's JSON escaping, as `lib/terminal-text.mjs` does for other text the project did not write (SEC-0001-P6).
+- **R6.5** WHEN a `release` command prints text read from a file (a version value, a CHANGELOG entry or section, `notes` included), it SHALL escape control characters other than newline and tab in text output, keeping line breaks, and write JSON output through `jsonText` from `lib/terminal-text.mjs` (SEC-0001-P6, D1).
 
 ## 5. Constraints and assumptions
 

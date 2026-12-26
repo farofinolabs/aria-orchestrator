@@ -34,8 +34,14 @@ layer that reads git and files:
   remote, each line of `git ls-remote --tags origin` compared for equality
   with `refs/tags/<name>` (and its `^{}` peel). `tagPrefix` is validated
   in `lib/config.mjs` and the schema before it reaches git (R6.3).
-- Output (R6.5): text through `escapeControl`, JSON through `jsonText`,
-  both from `lib/terminal-text.mjs`.
+- Output (R6.5): JSON through `jsonText` from `lib/terminal-text.mjs`.
+  `escapeControl` there escapes newline and tab too, so `lib/release.mjs`
+  has its own text escaping that keeps them and escapes every other
+  control character as `escapeControl` does.
+- Failed lookups (R1.8): a non-zero `ls-remote` or a null `defaultBase` is
+  a finding with a fixed message; git's stderr is not relayed.
+- Hidden edits (R1.9): the same `git ls-files -v` reading `push-gate`
+  uses before it reads the status.
 - No new value-taking CLI option (requirements §5, SEC-0001-P4).
 
 `bin/aria.mjs` gains `release check`, `release prepare <version>` and
@@ -50,8 +56,9 @@ object (R5.1, R5.2), with the same containment checks as `specs.dir`.
   `schema/aria.config.schema.json`: `engine`. `lib/push-gate.mjs` exports
   its existing `defaultBase`, unchanged, so `check` reads the default
   branch the same way (R1.3).
-- `test/release.test.mjs` (R1 to R5.3), with fixtures under
-  `test/fixtures/release/`, and `test/release-docs.test.mjs` (R5.4):
+- `test/release.test.mjs` (R1 to R5.3, R6), every fixture and symlink
+  built at test time in a temporary directory (none committed,
+  SEC-0001-D5), and `test/release-docs.test.mjs` (R5.4):
   `test`. Two files, so the engine task's check does not hold the
   documentation's tests.
 - The CLI section of `README.md` and the CHANGELOG entry: `content`.
@@ -71,7 +78,8 @@ pull request.
   before-done review checks that the `lib/push-gate.mjs` diff is only the
   `export`, the `lib/config.mjs` and schema diffs only add `release`, and
   the `bin/aria.mjs` diff only adds the `release` dispatch and its help.
-  P7: the owner reviews the close-out's `aria.config.json` diff, which is
+  D1 to D5 of the second pre-review are R1.8, R1.9, R6.5 and the tests
+  and verification of T1 and T2. P7: the owner reviews the close-out's `aria.config.json` diff, which is
   exactly the `release.versionFiles` line.
 
 - Version in `package.json` read from the tag at build time, as Addy's
