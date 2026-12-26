@@ -104,11 +104,5 @@
   ],
   "specs": {
     "dir": "docs/specs"
-  },
-  "release": {
-    "versionFiles": [
-      "package.json",
-      ".claude-plugin/plugin.json"
-    ]
   }
 }
