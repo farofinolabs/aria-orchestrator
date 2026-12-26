@@ -3,25 +3,49 @@
 **Spec ID:** 0001
 **Status:** Draft
 
-- [ ] **T1** Write the failing tests for R1 to R5 (`test`) → R1.1, R1.2, R1.3, R1.4, R1.5, R1.6, R1.7, R2.1, R2.2, R2.3, R3.1, R3.2, R3.3, R3.4, R3.5, R4.1, R4.2, R5.1, R5.2, R5.3
+<!-- The version bump, the CHANGELOG version section, the `release` object in
+     this repository's aria.config.json and the Status: lines are the Lead's
+     close-out after `aria run close` (CLAUDE.md, spec 0012), not a task. -->
 
-  One test per criterion in `test/release.test.mjs`, against temporary git
-  repositories with a bare `origin`. R3.5 makes a version file read-only
-  after the first rename would succeed and asserts every file is unchanged.
-  Record the red run of `npm test` in the handoff. The task's own check
-  only proves the file parses.
+## Tasks
+
+- [ ] **T1** Write the failing tests for R1 to R5 (`test`) → R1.1, R1.2, R1.3, R1.4, R1.5, R1.6, R1.7, R2.1, R2.2, R2.3, R3.1, R3.2, R3.3, R3.4, R3.5, R4.1, R4.2, R5.1, R5.2, R5.3, R5.4
+
+  Create `test/release.test.mjs`, one test per criterion of R1 to R5.3,
+  against temporary git repositories with a bare `origin`, built on
+  `test/helpers/workspace.mjs` and `test/helpers/run-cli.mjs` as the run
+  controller's tests are. R3.5 calls `prepareRelease` with an `fs` whose
+  second `renameSync` throws, and asserts every version file and the
+  CHANGELOG are byte for byte as before and no temporary file is left
+  (design §1). R3.1 asserts that a version file with unusual key order and
+  indentation changes only its top-level `"version"` value, and that a
+  nested `"version"` key stays.
+
+  Create `test/release-docs.test.mjs` (R5.4): `README.md` names the three
+  commands, `release.versionFiles`, `release.changelog` and
+  `release.tagPrefix` with their defaults; `CHANGELOG.md` has an entry
+  naming `aria release` (without requiring the `## Unreleased` heading,
+  which close-out renames).
 
   ```yaml task-meta
   id: T1
   depends_on: []
   allowed_paths:
     - test/release.test.mjs
+    - test/release-docs.test.mjs
     - test/fixtures/release/**
+  expect_red:
+    - node --test test/release.test.mjs
+    - node --test test/release-docs.test.mjs
   verification:
     - node --check test/release.test.mjs
+    - node --check test/release-docs.test.mjs
   ```
 
 - [ ] **T2** Add `lib/release.mjs`, the `release` commands and the config's `release` object (`engine`) → R1.1, R1.2, R1.3, R1.4, R1.5, R1.6, R1.7, R2.1, R2.2, R2.3, R3.1, R3.2, R3.3, R3.4, R3.5, R4.1, R4.2, R5.1, R5.2, R5.3
+
+  As in design.md §1 and §2. Export `defaultBase` from `lib/push-gate.mjs`
+  without changing what it does; `check` uses it for R1.3.
 
   ```yaml task-meta
   id: T2
@@ -29,20 +53,42 @@
   allowed_paths:
     - lib/release.mjs
     - lib/config.mjs
+    - lib/push-gate.mjs
     - bin/aria.mjs
     - schema/aria.config.schema.json
   verification:
-    - npm test
+    - node --test test/release.test.mjs
+    - node --test test/push-gate.test.mjs
+    - node --test test/config.test.mjs
   ```
 
-- [ ] **T3** Document the commands and the config in `README.md`, and add the CHANGELOG entry (`content`) → R5.1
+- [ ] **T3** Document the commands and the config in `README.md`, and add the CHANGELOG entry (`content`) → R5.4
+
+  In the CLI section of `README.md`, document `aria release check`,
+  `prepare <version>` and `notes <version>`, `--json`, and the `release`
+  object with its defaults. Add the `CHANGELOG.md` entry under
+  `## Unreleased`. Add to the existing text; do not rewrite it.
 
   ```yaml task-meta
   id: T3
-  depends_on: [T2]
+  depends_on: [T1, T2]
   allowed_paths:
     - README.md
     - CHANGELOG.md
+  verification:
+    - node --test test/release-docs.test.mjs
+    - node bin/aria.mjs validate contracts
+  ```
+
+- [ ] **T4** Run the full suite on the integrated change (`test`) → R1.1, R3.1, R5.1, R5.4
+
+  Reruns every test together once T2 and T3 are accepted; writes
+  nothing.
+
+  ```yaml task-meta
+  id: T4
+  depends_on: [T2, T3]
+  allowed_paths: []
   verification:
     - npm test
     - node bin/aria.mjs validate contracts
@@ -51,5 +97,8 @@
 ## Done criteria
 
 - [ ] Every R#.# verified by `npm test`, with every earlier test still green.
-- [ ] `aria release check` run on this repository, its output in the pull request.
+- [ ] After `aria run close`, `release.versionFiles` lists `package.json`
+      and `.claude-plugin/plugin.json` in `aria.config.json`, and
+      `aria release check` run on this repository's branch, its output in
+      the pull request (R1.3 is expected to report on a branch).
 - [ ] `Status:` updated in the three files.

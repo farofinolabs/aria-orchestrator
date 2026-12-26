@@ -31,6 +31,9 @@ the workflow.
   change; these commands only move them.
 - Lock files and any version that is not the top-level `"version"` of a
   JSON file.
+- Making `.github/scripts/release-version.mjs` (spec 0012) call
+  `aria release`. Spec 0012's design leaves that for after this spec; it
+  touches the release pipeline and is a follow-up.
 
 ## 4. User stories and acceptance criteria
 
@@ -68,12 +71,22 @@ the workflow.
 - **R5.1** The config SHALL accept an optional `release` object with `versionFiles` (paths of JSON files, default `["package.json"]`), `changelog` (default `"CHANGELOG.md"`) and `tagPrefix` (default `"v"`).
 - **R5.2** IF a path in `release` is absolute, leaves the repository or names a missing file, THEN `aria validate config` SHALL report it with its location.
 - **R5.3** Every `release` command SHALL take `--json`, printing the same content as JSON.
+- **R5.4** `README.md` SHALL document `aria release check`, `aria release prepare <version>`, `aria release notes <version>` and the `release` object with its three keys and defaults, and `CHANGELOG.md` SHALL have an entry naming `aria release`.
 
 ## 5. Constraints and assumptions
 
 - Node 24, ES modules, no dependencies.
 - The remote is `origin`; its default branch is read as `push-gate` reads
-  it today.
+  it today (`defaultBase` in `lib/push-gate.mjs`, exported for this).
+- This repository keeps its version in `package.json` and
+  `.claude-plugin/plugin.json`. The Lead lists both in `release.versionFiles`
+  of `aria.config.json` in the close-out commit, after `aria run close`:
+  the config does not accept `release` before T2, and changing
+  `aria.config.json` during the run voids the approved plan (spec 0021
+  R3.12).
+- Spec 0012 moves `## Unreleased` into a version section in every pull
+  request, so on `main` R1.5 always reports. `check` is meant for a branch
+  whose `## Unreleased` holds the change's entries.
 - R3.4 allows R1.3 because `prepare` runs on a release branch, not on the
   default branch.
 

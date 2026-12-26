@@ -17,10 +17,13 @@ layer that reads git and files:
 - `setVersion(text, version)`: replaces the value of the top-level
   `"version"` key only, found by parsing the JSON and locating that key
   at depth 1, so formatting and key order stay (R3.1).
-- `prepareRelease(root, config, version)`: computes every new file content
-  in memory first, writes each to a temporary file beside it and renames
-  them all; on any error it restores the files already renamed from their
-  originals kept in memory (R3.5).
+- `prepareRelease(root, config, version, fs = node:fs)`: computes every
+  new file content in memory first, writes each to a temporary file beside
+  it and renames them all; on any error it restores the files already
+  renamed from their originals kept in memory (R3.5). The optional `fs`
+  argument (`writeFileSync`, `renameSync`, `unlinkSync`) is the test's
+  failure seam: on POSIX a read-only target does not stop a rename over
+  it, so the test makes the second rename throw instead.
 
 `bin/aria.mjs` gains `release check`, `release prepare <version>` and
 `release notes <version>`, with `--json` (R5.3) and the usual exit codes.
@@ -31,14 +34,22 @@ object (R5.1, R5.2), with the same containment checks as `specs.dir`.
 ## 2. Interfaces and data
 
 - `lib/release.mjs`, `bin/aria.mjs`, `lib/config.mjs`,
-  `schema/aria.config.schema.json`: `engine`.
-- `test/release.test.mjs`, with fixtures under `test/fixtures/release/`:
-  `test`.
+  `schema/aria.config.schema.json`: `engine`. `lib/push-gate.mjs` exports
+  its existing `defaultBase`, unchanged, so `check` reads the default
+  branch the same way (R1.3).
+- `test/release.test.mjs` (R1 to R5.3), with fixtures under
+  `test/fixtures/release/`, and `test/release-docs.test.mjs` (R5.4):
+  `test`. Two files, so the engine task's check does not hold the
+  documentation's tests.
 - The CLI section of `README.md` and the CHANGELOG entry: `content`.
 
 ## 3. Migrations and rollout
 
-None. A config without `release` gets the defaults.
+None. A config without `release` gets the defaults. In the close-out
+commit, after `aria run close`, the Lead adds
+`release.versionFiles: ["package.json", ".claude-plugin/plugin.json"]` to
+this repository's `aria.config.json` and runs `aria release check` for the
+pull request.
 
 ## 4. Risks and alternatives considered
 
@@ -52,5 +63,7 @@ None. A config without `release` gets the defaults.
 
 ## 5. Verification
 
-`npm test`: `test/release.test.mjs` against temporary git repositories with
-a bare `origin`, as the run controller's tests do.
+`test/release.test.mjs` against temporary git repositories with a bare
+`origin`, as the run controller's tests do; `test/release-docs.test.mjs`
+over `README.md` and `CHANGELOG.md`; then `npm test` on the integrated
+change.
