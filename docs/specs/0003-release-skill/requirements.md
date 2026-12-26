@@ -12,13 +12,19 @@ out whole. This spec adds the `release` skill, the Lead's protocol from
 `git-workflow-and-versioning` and `shipping-and-launch`, and
 `aria release verify`. Last of three specs for ARIA's release.
 
+The skill serves projects that publish from the session. Revised on
+2026-12-26, after its reality check: this repository now publishes from CI
+on every merge (spec 0012), and spec 0002 accepts one exact form of tag push.
+
 ## 2. Goals
 
-- One protocol that takes a project from a ready `main` to a verified
-  release, with the owner deciding the version and clicking the approval.
+- One protocol that takes a project from a ready default branch to a
+  verified release, with the owner deciding the version and clicking the
+  approval.
 - A check after publishing that the tag, the version files, the CHANGELOG
   and the GitHub release agree.
-- One documented install path, pinned to a release.
+- One documented install path, pinned to a release, that does not go stale
+  when a new version ships.
 
 ## 3. Non-goals
 
@@ -27,25 +33,53 @@ out whole. This spec adds the `release` skill, the Lead's protocol from
 - An `aria-release` workflow. Every step is the Lead's (a commit, a click,
   a push) or a single command; see design.md, section 4.
 - Releasing from any branch but the remote's default branch.
+- Releasing this repository, or any project whose CI publishes: the skill
+  stops there (R2.8), and spec 0012's workflow does not change.
+- Verifying a release that was not approved on this machine: the approval
+  registry is local (R1.2).
 
 ## 4. User stories and acceptance criteria
 
+`<tag>` below is `<prefix><version>`, with `release.tagPrefix` as the prefix.
+
 ### R1. As the owner, I want to know a release came out whole, so that a half-published release is caught at once
 
-- **R1.1** WHEN `aria release verify <version>` runs and every condition of R1.2 to R1.4 holds, the command SHALL exit 0.
-- **R1.2** IF the tag `<prefix><version>` is not on the remote, or points at a commit other than the one recorded in the consumed release approval, THEN `verify` SHALL report a finding.
-- **R1.3** IF a version file at the tag's commit does not hold `<version>`, THEN `verify` SHALL report a finding naming the file.
-- **R1.4** IF the GitHub release for the tag does not exist, is a draft, or its body differs from `aria release notes <version>` beyond surrounding whitespace, THEN `verify` SHALL report a finding.
+- **R1.1** WHEN `aria release verify <version>` runs and no other criterion of R1 yields a finding or a refusal, the command SHALL exit 0.
+- **R1.2** IF this machine's registry has no consumed release approval for `<version>`, or `refs/tags/<tag>` is not on the remote, or it does not hold exactly the commit of the newest consumed approval of that version, THEN `verify` SHALL report a finding that names which of the three failed. An annotated tag is a finding: the push of spec 0002 (R2.1) creates a lightweight one.
+- **R1.3** IF a version file at the approved commit does not hold `<version>`, THEN `verify` SHALL report a finding naming the file.
+- **R1.4** IF the GitHub release for `<tag>` does not exist, is a draft, or has a body that differs from the CHANGELOG section of `<version>` at the approved commit beyond surrounding whitespace, THEN `verify` SHALL report a finding.
 - **R1.5** IF `verify` reports any finding, THEN it SHALL exit 1 and list every finding.
+- **R1.6** `verify` SHALL read `aria.config.json`, the version files and the CHANGELOG at the approved commit, not from the working tree, by the rules of spec 0002 (R1.6). IF one of them cannot be read there, THEN `verify` SHALL report a finding that names it.
+- **R1.7** IF the lookup of the tag or of the GitHub release fails for any reason but its absence (network, authentication, `gh` not installed), THEN `verify` SHALL report a finding that names the lookup, and SHALL NOT report the tag or the release as missing.
+- **R1.8** IF `<version>` is not `MAJOR.MINOR.PATCH`, THEN `verify` SHALL refuse it with exit 1 before any lookup.
+- **R1.9** IF `origin` is not the only remote and the git config does not mark `origin`, and no other remote, as `gh`'s default repository (spec 0002, R3.5), THEN `verify` SHALL report a finding that names `gh repo set-default`, and SHALL NOT read the release.
 
 ### R2. As the Lead, I want one protocol for a release, so that I never skip a step or take one the owner did not approve
 
 - **R2.1** The plugin SHALL ship a `release` skill that passes `aria validate contracts`.
-- **R2.2** The skill SHALL give these steps in this order: `aria release check`; the owner picks the version, the proposed one as the recommended option; `aria release prepare` on a branch `release/<version>`; commit and a pull request opened by the `pr` agent; after the owner merges, `aria release plan` and the approval question exactly as printed; an annotated tag on the approved commit and a push of that one tag; `gh release create --verify-tag` with the notes from `aria release notes`; `aria release verify`.
-- **R2.3** The skill SHALL state that a refusal from `check`, `plan`, the push gate or `verify` stops the release, and that the Lead reports it instead of working around it.
+- **R2.2** The skill SHALL give the steps of this table, in this order.
+
+  | Step | What the skill says |
+  |---|---|
+  | 1 | `aria release check` |
+  | 2 | The owner picks the version, with the proposed one as the recommended option |
+  | 3 | `aria release prepare <version>` on a branch `release/<version>` |
+  | 4 | The Lead commits the files `prepare` names and pushes the branch; the `pr` agent opens the pull request |
+  | 5 | The owner merges it; the Lead never does |
+  | 6 | `git fetch origin`, then `aria release plan <version>` |
+  | 7 | The Lead asks the approval question exactly as printed, after telling the owner to compare its 12 digits with the default branch on GitHub |
+  | 8 | `git push origin <full commit>:refs/tags/<tag>`, alone in its Bash call |
+  | 9 | With the approved commit checked out, `aria release notes <version>` written to a file outside the repository |
+  | 10 | `gh release create <tag> --verify-tag --title <tag> --notes-file <file>`, alone in its Bash call |
+  | 11 | `aria release verify <version>` |
+
+- **R2.3** The skill SHALL state that a refusal from `check`, `prepare`, `plan`, the push gate or `verify` stops the release, and that the Lead reports it instead of working around it.
 - **R2.4** The skill SHALL state the versioning rules: the bump matches what consumers can observe, a doubtful change counts as breaking, and a CHANGELOG entry is written with the change, not at release time.
 - **R2.5** The `orchestrate` skill's close-out SHALL remind the Lead that a change consumers can observe needs a CHANGELOG entry under `## Unreleased`.
 - **R2.6** `THIRD_PARTY_NOTICES.md` SHALL list the `release` skill with the two source files and what was adapted.
+- **R2.7** The skill SHALL state that a tag push that fails has already spent its approval, so the Lead goes back to step 6 for a new click.
+- **R2.8** The skill SHALL state, before step 1, that WHERE the project's CI creates its tags or releases, or its `CLAUDE.md` or `AGENTS.md` forbids creating them by hand, the Lead stops, says so and follows the project's own release process. Example: this repository (spec 0012).
+- **R2.9** The `help` skill SHALL list `/aria-orchestrator:release` in its `Start` group.
 
 ### R3. As someone adopting ARIA, I want one documented way to install it, so that I get a released version and know how to update
 
@@ -54,15 +88,28 @@ Anthropic Directory accepts command hooks, workflow scripts and `bin/` only
 from Verified organizations, and ARIA's rules are enforced by exactly those
 (submission attempt of 2026-11-30, recorded in `docs/validation/0002.md`).
 
-- **R3.1** The README's install section SHALL give the marketplace command pinned to the latest release tag (`leandroaps/aria-orchestrator#v<version>`), the install command, and how to move to a newer release.
+- **R3.1** The README's install section SHALL give the marketplace command pinned to a release, `/plugin marketplace add farofinolabs/aria-orchestrator#v<version>`, with `<version>` as a placeholder and a link to the latest release, then the install command, and how to move to a newer release.
 - **R3.2** The install section SHALL state that ARIA is not in the Anthropic Directory and why, in one or two sentences.
-- **R3.3** The `release` skill SHALL include updating the tag in the install section as part of `aria release prepare`'s pull request.
+- **R3.4** The install section SHALL NOT hold a literal version number, so that a release never leaves it out of date.
+
+R3.3 (update the tag in the install section in every release's pull request)
+was removed on 2026-12-26: R3.4 leaves nothing to update. Its number is not
+reused.
 
 ## 5. Constraints and assumptions
 
+- **Spec 0002 is merged before this spec is planned.** `aria release plan`,
+  the release approval, its consumption, the forms of `git push` and
+  `gh release create` and the reads at a commit are all 0002's. This text
+  follows 0002 as it stood on 2026-12-26 (commit `04c32b4`, pull request
+  #130); the reality check compares the two again before the plan.
 - `gh` is installed and authenticated where releases are published.
-- The release approval and its consumption are those of spec 0002.
+- `aria release notes` reads the working tree (spec 0001), which is why step
+  9 needs the approved commit checked out.
 
 ## 6. Open questions
 
-- None.
+- None. Owner decisions of 2026-12-26, after the reality check: the tag push
+  takes 0002's exact form; the skill stops where CI publishes; the proof is
+  an end-to-end test in a temporary repository instead of the release of
+  v0.2.0, long past; the README uses a placeholder instead of a version.
