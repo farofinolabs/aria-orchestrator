@@ -11,13 +11,15 @@
 //   registry (`<git-common-dir>/aria/`), any `.git`, or a worktree pointer,
 //   and nobody calls the approval hooks or the registry library through Bash;
 // - always, for a subagent: no write to run state (`.aria/`, except
-//   `.aria/handoffs/`), no lead-only run command, no opaque `node`;
+//   `.aria/handoffs/`), no lead-only run command, no opaque `node`, no
+//   `git push`, `gh release` (but `view` and `list`) or `aria release plan`;
 // - without a running task: nothing else is required;
 // - with a running task: writes only in the actor's territory (from the
 //   payload's `agent_type`; the main session is the `lead`), never in the
 //   sensitive set; `mcp__*` and `NotebookEdit` denied; read-only agents run
 //   only allow-listed read commands, with allowed flags per command; the
-//   `pr` agent only publishes and reads with `gh`.
+//   `pr` agent only publishes and reads with `gh`; no subagent runs
+//   `aria release prepare`.
 //
 // Usage: node hooks/tool-guard.mjs   (hook: the event's JSON on stdin)
 // Registered with `|| exit 2`, so a crash, including a module that fails to
@@ -29,6 +31,7 @@ import { pathToFileURL } from "node:url";
 import { REGISTRY_DIR, resolveCommonDir } from "../lib/approval-registry.mjs";
 import { STATE_DIR, loadConfig } from "../lib/config.mjs";
 import { foldCase, pathFitsTerritory } from "../lib/execution-graph.mjs";
+import { joinContinuations, prApiAllowed, subagentReleaseProblem } from "../lib/push-gate.mjs";
 import { approvedRunPlan } from "../lib/run-state.mjs";
 import { feedsInterpreterHeredoc, shellTokens, withoutHeredocBodies } from "../lib/shell-tokens.mjs";
 
@@ -520,12 +523,15 @@ export function auditorCommandProblem(command) {
 }
 
 // The `pr` agent publishes and reads with `gh`, one plain command, nothing
-// chained; anything else is held to the auditors' read rules.
-const GH_PUBLISH_OR_READ =
-	/^gh (pr (create|ready|edit|comment|view|list|diff|checks)|issue view|api (-X GET )?repos\/[\w./-]+)(\s|$)/;
+// chained; anything else is held to the auditors' read rules. Its `gh api` is
+// a GET of a repository, judged as the push gate judges it (spec 0002, R3.4).
+const GH_PUBLISH_OR_READ = /^gh (pr (create|ready|edit|comment|view|list|diff|checks)|issue view)(\s|$)/;
+const GH_API = /^gh api(\s|$)/;
 
 export function prCommandProblem(command) {
-	if (GH_PUBLISH_OR_READ.test(command) && !/[;&|`>]|\$\(/.test(command)) return null;
+	const chained = /[;&|`>]|\$\(/.test(command);
+	if (GH_PUBLISH_OR_READ.test(command) && !chained) return null;
+	if (GH_API.test(command) && !chained && prApiAllowed(command)) return null;
 	return auditorCommandProblem(command);
 }
 
@@ -693,6 +699,9 @@ function ariaSubcommands(fullCommand, depth = 0) {
 
 const LEAD_ONLY_RUN_WORDS = new Set(["record-approval", "resume", "recover-lock", "cancel", "select"]);
 
+const runsAriaRelease = (command, subcommand) =>
+	ariaSubcommands(command).some(([first, second]) => first === "release" && second === subcommand);
+
 function subagentRunStateProblem(root, cwd, tool, input, path, agentType) {
 	if (WRITE_TOOLS.includes(tool)) {
 		return path !== null && isRunState(path) ? `${path} is in the run's sensitive set: run state is not written by a subagent` : null;
@@ -724,6 +733,21 @@ function subagentRunStateProblem(root, cwd, tool, input, path, agentType) {
 // --- Decision ---------------------------------------------------------------
 
 export function decide(payload, { root }) {
+	// A Monitor command is a Bash command to every rule (spec 0002, R2.12).
+	const call =
+		payload.tool_name === "Monitor" && typeof payload.tool_input?.command === "string"
+			? { ...payload, tool_name: "Bash" }
+			: payload;
+	const verdict = decideCall(call, { root });
+	if (verdict || call.tool_name !== "Bash") return verdict;
+	// And it is read again with its continued lines joined, as the shell reads
+	// it (R2.9). The first reading stays, so joining never allows more.
+	const command = String(call.tool_input?.command ?? "");
+	const joined = joinContinuations(command);
+	return joined === command ? null : decideCall({ ...call, tool_input: { ...call.tool_input, command: joined } }, { root });
+}
+
+function decideCall(payload, { root }) {
 	const tool = payload.tool_name ?? "";
 	const input = payload.tool_input ?? {};
 	const cwd = payload.cwd || root;
@@ -753,12 +777,23 @@ export function decide(payload, { root }) {
 		}
 		const problem = subagentRunStateProblem(root, cwd, tool, input, path, payload.agent_type);
 		if (problem) return deny(problem);
+		// Pushes and releases are the main session's (spec 0002, R4.1).
+		if (tool === "Bash") {
+			const release = subagentReleaseProblem(command);
+			if (release) return deny(release);
+			if (runsAriaRelease(command, "plan")) return deny("aria release plan belongs to the main session");
+		}
 	}
 
 	const { tasks, unreadable } = activeTasks(root);
 	if (tasks.length === 0 && !unreadable) return null;
 	if (unreadable && (isWrite || tool === "Bash")) {
 		return deny("run state unreadable: writes are blocked until `aria run resume` revalidates it");
+	}
+
+	// Spec 0002, R4.2: no version is written under a running task.
+	if (payload.agent_id && tool === "Bash" && runsAriaRelease(command, "prepare")) {
+		return deny("aria release prepare is not run by a subagent while a task runs");
 	}
 
 	const config = loadConfig(root);
@@ -835,6 +870,8 @@ function deny(reason) {
 // --- Entry ----------------------------------------------------------------
 
 function runHook() {
+	// No hook fetches a missing object by itself (spec 0002, R5.3).
+	process.env.GIT_NO_LAZY_FETCH = "1";
 	let payload;
 	try {
 		payload = JSON.parse(readFileSync(0, "utf8"));
@@ -860,8 +897,10 @@ function runHook() {
 		} catch {
 			// Unreadable state counts as a run in progress.
 		}
+		// Nor does a failed check let a subagent publish (spec 0002, R4.1).
+		const publishes = payload.agent_id && /\b(git|gh|aria)\b/.test(String(payload.tool_input?.command ?? ""));
 		result =
-			running || WRITE_TOOLS.includes(payload.tool_name) ? deny(`internal error: ${error.message}`) : null;
+			running || publishes || WRITE_TOOLS.includes(payload.tool_name) ? deny(`internal error: ${error.message}`) : null;
 	}
 	if (result) process.stdout.write(JSON.stringify(result));
 }
