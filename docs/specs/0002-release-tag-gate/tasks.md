@@ -15,16 +15,45 @@
     - npm test
   ```
 
-- [ ] **T2** Write the failing tests for R1 to R5 (`test`) → R1.1, R1.2, R1.3, R1.4, R1.5, R2.1, R2.2, R2.3, R2.4, R2.5, R3.1, R3.2, R3.3, R3.4, R4.1, R5.4
+- [ ] **T2** Write the failing tests for R1 to R5 (`test`) → R1.1, R1.2, R1.3, R1.4, R1.5, R1.6, R2.1, R2.2, R2.3, R2.4, R2.5, R2.6, R2.7, R2.8, R2.9, R2.10, R3.1, R3.2, R3.3, R3.4, R3.5, R3.6, R3.7, R3.8, R3.9, R4.1, R4.2, R5.1, R5.2, R5.3, R5.4
 
   One test per criterion in `test/release-gate.test.mjs`, running the hooks
-  as processes. R1.4 covers pre-filled answers, a subagent payload and a
-  changed option. R2.4 pushes the same tag twice. R5.4 goes in
-  `test/hooks-disclosure.test.mjs`: it parses the README's "Hooks" table
-  and `hooks/hooks.json` and compares event, matcher and script both ways;
-  it fails today on the missing `SubagentStop` row. Record the red run of
-  `npm test` in the handoff. The task's own check only proves the files
-  parse.
+  as processes against temporary repositories with a bare `origin`. R1.2
+  covers each refusal, an empty `## Unreleased` that is accepted, and a
+  local tag at the approved commit that is accepted. R1.4 covers pre-filled
+  answers, a subagent payload and a changed option. R1.1 covers a stale
+  `refs/remotes/origin`; R1.3, a branch and a tag named as the 12 digits, and a
+  question for a commit outside the default branch.
+  R1.6 changes the config in the working tree after the commit, and adds a
+  replace ref. A missing object is refused without a fetch. R2.1 and R2.3 cover every example the criteria refuse, each
+  allowed option once, a tag that exists only on the bare origin
+  (`HEAD:v0.2.21`), a commit outside the default branch, and an approval
+  with another hook digest. R2.4 pushes the same version twice, and twice
+  at once, and once after two clicks. R2.6 sets each key in a global config made for the test, and
+  checks that a plain branch push without them is still allowed. R2.7
+  covers each separator, asserts the approval is still unconsumed (as does
+  R2.8), and checks that `git add … && git commit … && git push` is
+  allowed. R2.9 covers `git push`, `git` and `gh release create` split
+  over lines. R2.10 and R3.9 define an alias in a test config directory,
+  in both git syntaxes and as a chain. R3.5 adds a second remote, with and
+  without `origin` as gh's default.
+  R3.1 to R3.8 cover every example and allowed option of the criteria,
+  every method, field and endpoint spelling of R3.3, and an `origin` that
+  cannot be reached. R4.1 covers `git -C <dir> push` and a split line.
+  R4.2 covers `release check` and `release notes` staying allowed. No test
+  may reach the network or read the user's own git or `gh` config; `gh`
+  itself is a stub on `PATH`.
+
+  R5.1 to R5.4 go in `test/hooks-disclosure.test.mjs`: it parses the
+  README's "Hooks" table and `hooks/hooks.json` and compares event, matcher
+  and script both ways, requires the denies and writes cells to be filled,
+  requires the paths design.md §1 names in the rows of the question hook
+  and the push gate, and requires the network statement of R5.3.
+
+  In `test/push-gate.test.mjs`, move `git push --tags` out of the allowed
+  commands and assert its refusal (R2.3), and set `GIT_CONFIG_GLOBAL` and
+  `GIT_CONFIG_NOSYSTEM` at the top so that R2.6 does not read the
+  developer's config (SEC-0002-P19); change no other test.
 
   ```yaml task-meta
   id: T2
@@ -32,38 +61,52 @@
   allowed_paths:
     - test/release-gate.test.mjs
     - test/hooks-disclosure.test.mjs
+    - test/push-gate.test.mjs
+  expect_red:
+    - node --test test/release-gate.test.mjs
+    - node --test test/hooks-disclosure.test.mjs
+    - node --test test/push-gate.test.mjs
   verification:
     - node --check test/release-gate.test.mjs
     - node --check test/hooks-disclosure.test.mjs
+    - node --check test/push-gate.test.mjs
   ```
 
-- [ ] **T3** Implement the release approval, the tag gate and the `gh` checks (`engine`) → R1.1, R1.2, R1.3, R1.4, R2.1, R2.2, R2.3, R2.4, R2.5, R3.1, R3.2, R3.3, R3.4, R4.1
+- [ ] **T3** Implement the release approval, the tag gate and the `gh` checks (`engine`) → R1.1, R1.2, R1.3, R1.4, R1.6, R2.1, R2.2, R2.3, R2.4, R2.5, R2.6, R2.7, R2.8, R2.9, R2.10, R3.1, R3.2, R3.3, R3.4, R3.5, R3.6, R3.7, R3.8, R3.9, R4.1, R4.2
+
+  As in design.md §1. Runs after T4 because its check is the whole suite,
+  which holds T2's test of the README.
 
   ```yaml task-meta
   id: T3
-  depends_on: [T2]
+  depends_on: [T2, T4]
   allowed_paths:
     - lib/approval-template.mjs
     - lib/approval-registry.mjs
     - lib/push-gate.mjs
+    - lib/release.mjs
     - hooks/question-hook.mjs
     - hooks/push-gate.mjs
     - hooks/tool-guard.mjs
     - bin/aria.mjs
   verification:
+    - node --test test/release-gate.test.mjs
+    - node --test test/push-gate.test.mjs
     - npm test
+    - node bin/aria.mjs validate contracts
   ```
 
-- [ ] **T4** Rewrite the README's "Hooks" section, one row per `hooks.json` entry with what it denies and writes, including the gate; add the CHANGELOG entry (`content`) → R2.1, R3.1, R5.1, R5.2, R5.3, R5.4
+- [ ] **T4** Rewrite the README's "Hooks" section, one row per `hooks.json` entry with what it denies and writes, including the gate; state the accepted risks of design.md §4, the ruleset that covers hidden pushes and the comparison of the 12 digits; document `aria release plan` beside the other `release` commands; add the CHANGELOG entry under `## Unreleased` (`content`) → R5.1, R5.2, R5.3, R5.4
 
   ```yaml task-meta
   id: T4
-  depends_on: [T3]
+  depends_on: [T2]
   allowed_paths:
     - README.md
     - CHANGELOG.md
   verification:
-    - npm test
+    - node --test test/hooks-disclosure.test.mjs
+    - node bin/aria.mjs validate contracts
   ```
 
 ## Done criteria
