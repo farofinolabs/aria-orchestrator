@@ -9,7 +9,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, lstatSync, readFileSync, readdirSync, realpathSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { RUN_ID_PATTERN, scrubGitLocationEnv } from "../lib/approval-registry.mjs";
-import { CONFIG_FILE, ConfigError, loadConfig, normalizeConfig } from "../lib/config.mjs";
+import { CONFIG_FILE, ConfigError, loadConfig, normalizeConfig, releaseFileProblems } from "../lib/config.mjs";
 import { buildExecutionGraph, listSpecDirs, resolveSpec } from "../lib/execution-graph.mjs";
 import { CleanupError, cleanupCandidates, removeCandidates } from "../lib/cleanup.mjs";
 import { ScopeError, changedScope, classifyImpact } from "../lib/impact.mjs";
@@ -42,6 +42,7 @@ import { readStatusInput, statusLine } from "../lib/experience/status-line.mjs";
 import { buildRunView } from "../lib/experience/run-view.mjs";
 import { loadStrings } from "../lib/experience/strings.mjs";
 import { manualGate } from "../lib/push-gate.mjs";
+import { checkRelease, prepareRelease, releaseNotes, safeText } from "../lib/release.mjs";
 import { escapeControl, jsonText } from "../lib/terminal-text.mjs";
 import { REQUIRED_WORKFLOWS, workflowProblems } from "../lib/workflow-check.mjs";
 import { contractFindings } from "../lib/contracts.mjs";
@@ -106,6 +107,13 @@ Setup:
 Gate:
   gate                                  The checks a push must pass: config,
                                         changed specs and graphs, reviewers
+
+Release:
+  release check                         Whether the project can be released,
+                                        and the version the CHANGELOG implies
+  release prepare <version>             Write the version into the version files
+                                        and the CHANGELOG, or write nothing
+  release notes <version>               A version's CHANGELOG section
 
 Status:
   status [<run-id>]                     A run at a glance and its next step
@@ -218,6 +226,8 @@ function report(ctx, { subject, findings, info = [], extra = {} }) {
 
 function validateConfig(ctx) {
 	const config = ctx.config();
+	const releaseProblems = releaseFileProblems(ctx.root, config);
+	if (releaseProblems.length > 0) throw new ConfigError(releaseProblems);
 	const agents = Object.values(config.agents);
 	const writers = agents.filter((agent) => agent.mode === "write").length;
 	const summary = {
@@ -635,6 +645,58 @@ function gateCommand(ctx) {
 	return result.allow ? 0 : 1;
 }
 
+// --- Release -----------------------------------------------------------------------
+
+// Text from the repository's files is escaped on the way out, in both forms.
+function releaseCommand(ctx, execute, render) {
+	let result;
+	try {
+		result = execute(ctx.config());
+	} catch (error) {
+		if (!(error instanceof ConfigError)) throw error;
+		if (ctx.json) ctx.out.stdout(jsonText({ ok: false, file: CONFIG_FILE, problems: error.problems }));
+		else ctx.out.stderr(safeText(error.message));
+		return 1;
+	}
+	if (ctx.json) ctx.out.stdout(jsonText(result));
+	else for (const line of render(result)) ctx.out.stdout(safeText(line));
+	return result.ok ? 0 : 1;
+}
+
+const failLines = (findings) => findings.map((finding) => `  fail  ${finding}`);
+
+function releaseCheck(ctx) {
+	return releaseCommand(
+		ctx,
+		(config) => checkRelease(ctx.root, config),
+		(result) => [
+			...(result.current === null ? [] : [`current version: ${result.current}`]),
+			...(result.proposed === null ? [] : [`proposed bump: ${result.bump}`, `proposed version: ${result.proposed}`]),
+			...failLines(result.findings),
+			`release check: ${plural(result.findings.length, "finding")}.`,
+		],
+	);
+}
+
+function releasePrepare(ctx, [version]) {
+	return releaseCommand(
+		ctx,
+		(config) => prepareRelease(ctx.root, config, version),
+		(result) =>
+			result.ok
+				? [`Prepared ${result.version} (${result.date}): wrote ${list(result.files)}.`]
+				: [...failLines(result.findings), "release prepare: refused."],
+	);
+}
+
+function releaseNotesCommand(ctx, [version]) {
+	return releaseCommand(
+		ctx,
+		(config) => releaseNotes(ctx.root, config, version),
+		(result) => (result.ok ? [result.notes] : failLines(result.findings)),
+	);
+}
+
 // --- Init --------------------------------------------------------------------------
 
 // A --from config's agent names stay named in its problems (R3.4), so a
@@ -995,6 +1057,9 @@ const COMMANDS = {
 	scope: { run: scope, args: [], options: ["base", "head"], requires: ["base", "head"] },
 	classify: { run: classify, args: [], options: ["base", "head", "files", "manual"] },
 	gate: { run: gateCommand, args: [] },
+	"release check": { run: releaseCheck, args: [] },
+	"release prepare": { run: releasePrepare, args: ["version"] },
+	"release notes": { run: releaseNotesCommand, args: ["version"] },
 	init: { run: init, args: [], options: ["dry-run", "from", "replace"] },
 	cleanup: { run: cleanup, args: ["id*"], options: ["dry-run", "remove"] },
 	status: { run: status, args: ["run-id?"], options: ["verbose", "debug", "markdown"] },
