@@ -122,6 +122,17 @@
         }
       }
     },
+    "display": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "icons": {
+          "description": "Icon set of the terminal output: the brand's Unicode symbols, Font Awesome glyphs of a Nerd Font, or ASCII. The ARIA_ICONS environment variable overrides it, and a terminal without Unicode always gets ascii.",
+          "enum": ["unicode", "nerd", "ascii"],
+          "default": "unicode"
+        }
+      }
+    },
     "locale": {
       "description": "Language of the approval label and the questions ARIA asks.",
       "enum": ["en", "pt-BR"],
