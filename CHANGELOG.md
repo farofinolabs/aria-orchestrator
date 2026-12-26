@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added
+
+- Release commands (spec 0001): `aria release check` says whether the project can be released and which version the CHANGELOG implies, `aria release prepare <version>` writes that version into every version file and the CHANGELOG or writes nothing, and `aria release notes <version>` prints a released section. All take `--json`, and `aria.config.json` accepts an optional `release` object (`versionFiles`, `changelog`, `tagPrefix`).
+
 ## 0.2.20 — 2026-12-24
 
 Ships spec 0026.

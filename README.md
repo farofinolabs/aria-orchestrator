@@ -188,6 +188,32 @@ plugin's question hook records it, and `record-approval` accepts only events
 written by that hook. `record-approval` and `cancel` refuse a `--root` other
 than the repository of the current directory.
 
+### Release
+
+Three commands release a project from its CHANGELOG. None of them commits,
+tags or publishes. Each takes `--json`.
+
+| Command | Does |
+|---|---|
+| `aria release check` | Says whether the project can be released now: the current version, the proposed bump and version, or every finding |
+| `aria release prepare <version>` | Writes `<version>` into every version file and the CHANGELOG |
+| `aria release notes <version>` | Prints that version's CHANGELOG section, without its heading |
+
+`check` reports, among other things, uncommitted or hidden changes, a `HEAD`
+that is not the remote's default branch, version files that differ, an empty
+`## Unreleased` section and an existing tag. `prepare` allows only the `HEAD`
+finding, since it runs on a release branch, and writes all of the files or
+none.
+
+The optional `release` object of `aria.config.json` has three keys; its
+paths must stay inside the repository:
+
+| Key | Default | Meaning |
+|---|---|---|
+| `release.versionFiles` | `["package.json"]` | JSON files whose top-level `"version"` is the project's version |
+| `release.changelog` | `"CHANGELOG.md"` | The CHANGELOG |
+| `release.tagPrefix` | `"v"` | What precedes the version in a tag name |
+
 ## Skills, agents and workflows
 
 The plugin ships the process; the project keeps its stack. Skills hold the
