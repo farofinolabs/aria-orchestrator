@@ -127,11 +127,11 @@ test("plain, not a TTY: no escape code, the run, its state and the next step", a
 	assert.equal(code, 0);
 	assert.doesNotMatch(stdout, ESC);
 	const lines = stdout.split("\n");
-	assert.equal(lines[0], `ARIA · run ${runId} · ${SPEC}`);
-	assert.equal(lines[1], "○ planned");
+	assert.match(lines[0], /^◆ ARIA · Step 3 of 12 — \S/);
+	assert.match(lines[1], new RegExp(`${SPEC}.*${runId}`));
 	assert.match(stdout, /^◆ approval needed · prefix [0-9a-f]{12}$/m);
-	assert.match(stdout, /^ {2}■ T2 {2}backend {2}blocked: T1 not completed$/m);
-	assert.match(stdout, /^0 of 3 tasks accepted\.$/m);
+	assert.match(stdout, /^\s+○\s+backend\s+T2\b.*waits for T1$/m);
+	assert.match(stdout, /^\s*Progress\s+░{24}\s+0\/3$/m);
 	assert.equal(lines.at(-1), `Next: aria run plan ${runId}, then ask the owner to approve (only their click approves)`);
 });
 
@@ -151,7 +151,7 @@ test("ASCII symbols on the legacy Windows console", (t) => {
 	const runId = create(root);
 	const { stdout } = status(root, [runId], { terminal: { env: {}, isTTY: false, platform: "win32" } });
 	assert.match(stdout, /^\[\?\] approval needed/m);
-	assert.match(stdout, /^ {2}\[#\] T2/m);
+	assert.match(stdout, /^\s+\[ \]\s+backend\s+T2\b/m);
 	assert.doesNotMatch(stdout, /[◆■○✓]/);
 });
 
@@ -163,15 +163,15 @@ test("minimal hides accepted tasks; --verbose lists them all; --debug adds inter
 	run(root, ["accept", runId, "T1", handoff(root, "t1.json", HANDOFF_T1)]);
 
 	const minimal = status(root, [runId]).stdout;
-	assert.doesNotMatch(minimal, / T1 /);
-	assert.match(minimal, /^1 of 3 tasks accepted\.$/m);
+	assert.doesNotMatch(minimal, /\bbackend\s+T1\b/);
+	assert.match(minimal, /^\s*Progress\s+█{8}░{16}\s+1\/3$/m);
 
 	const standard = status(root, [runId, "--verbose"]).stdout;
-	assert.match(standard, /^ {2}✓ T1 {2}backend {2}completed$/m);
+	assert.match(standard, /^\s+✓\s+backend\s+T1\b/m);
 	assert.doesNotMatch(standard, /plan digest/);
 
 	const debug = status(root, [runId, "--debug"]).stdout;
-	assert.match(debug, /^ {2}✓ T1/m);
+	assert.match(debug, /^\s+✓\s+backend\s+T1\b/m);
 	assert.match(debug, /^plan digest [0-9a-f]{64}$/m);
 	assert.match(debug, new RegExp(`^run directory \\.aria/runs/${runId}$`, "m"));
 	assert.match(debug, /^terminal: colour off, Unicode on$/m);

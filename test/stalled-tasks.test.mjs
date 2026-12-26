@@ -542,7 +542,7 @@ test("R4.1: without a record, status measures from the attempt's start", async (
 test("R4.2: status marks and labels a task over the threshold, and not one under it", async (t) => {
 	const { root, runId } = await following(t);
 	observe(root);
-	const line = () => status(root, [runId]).stdout.split("\n").find((text) => /\bT1\b.*\bbackend\b/.test(text));
+	const line = () => status(root, [runId]).stdout.split("\n").find((text) => /\bT1\b/.test(text) && /\bbackend\b/.test(text));
 
 	age(root, runId, "T1", 31);
 	const stalled = entries(root, runId).T1;

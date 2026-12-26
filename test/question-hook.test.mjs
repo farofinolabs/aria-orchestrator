@@ -56,6 +56,29 @@ test("the template, in English and Brazilian Portuguese", () => {
 	assert.throws(() => approvalQuestion({ runId: RUN, spec: SPEC, prefix: PREFIX }, "fr"), /locale/);
 });
 
+// Spec 0027 (SEC-0027-P6): adding other strings to the locale files leaves the
+// approval text as it is.
+test("the approval object of both locale files, literally", () => {
+	const approvalOf = (locale) =>
+		JSON.parse(readFileSync(new URL(`../locales/${locale}.json`, import.meta.url), "utf8")).approval;
+	assert.deepEqual(approvalOf("en"), {
+		header: "Approval",
+		question: "Approve the plan of run {runId} (spec {spec}), digest {prefix}?",
+		yes: "Yes, approve {prefix}",
+		yesDescription: "Records the approval of this plan in the controller.",
+		no: "No",
+		noDescription: "The run stays in awaiting_approval.",
+	});
+	assert.deepEqual(approvalOf("pt-BR"), {
+		header: "Aprovação",
+		question: "Aprovar o plano do run {runId} (spec {spec}), digest {prefix}?",
+		yes: "Sim, aprovo {prefix}",
+		yesDescription: "Registra a aprovação deste plano no controlador.",
+		no: "Não",
+		noDescription: "O run continua em awaiting_approval.",
+	});
+});
+
 test("matching: the exact template of either locale, and nothing else", () => {
 	for (const locale of ["en", "pt-BR"]) {
 		assert.deepEqual(matchApprovalTemplate({ questions: [question(locale)] }), {
