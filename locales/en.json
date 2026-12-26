@@ -6,5 +6,34 @@
     "yesDescription": "Records the approval of this plan in the controller.",
     "no": "No",
     "noDescription": "The run stays in awaiting_approval."
+  },
+  "experience": {
+    "steps": {
+      "1": "Reality check",
+      "2": "Impact classification",
+      "3": "Graph validation",
+      "4": "Plan and approval",
+      "5": "Draft PR and dispatch",
+      "6": "Handoffs",
+      "7": "Task verification",
+      "8": "Failure routing",
+      "9": "Attempt limit",
+      "10": "Human decision",
+      "11": "Spec verification",
+      "12": "Close-out"
+    },
+    "words": {
+      "step": "Step",
+      "of": "of",
+      "progress": "Progress",
+      "agents": "Agents",
+      "skills": "Skills (declared)",
+      "waitsFor": "waits for",
+      "approvalPending": "approval pending",
+      "noActiveRun": "no active run",
+      "decisionNeeded": "Decision needed",
+      "failed": "failed",
+      "cancelled": "cancelled"
+    }
   }
 }

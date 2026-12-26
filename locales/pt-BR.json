@@ -6,5 +6,34 @@
     "yesDescription": "Registra a aprovação deste plano no controlador.",
     "no": "Não",
     "noDescription": "O run continua em awaiting_approval."
+  },
+  "experience": {
+    "steps": {
+      "1": "Checagem de realidade",
+      "2": "Classificação de impacto",
+      "3": "Validação do grafo",
+      "4": "Plano e aprovação",
+      "5": "PR em rascunho e despacho",
+      "6": "Handoffs",
+      "7": "Verificação da tarefa",
+      "8": "Encaminhamento de falhas",
+      "9": "Limite de tentativas",
+      "10": "Decisão humana",
+      "11": "Verificação da spec",
+      "12": "Encerramento"
+    },
+    "words": {
+      "step": "Etapa",
+      "of": "de",
+      "progress": "Progresso",
+      "agents": "Agentes",
+      "skills": "Skills (declaradas)",
+      "waitsFor": "aguarda",
+      "approvalPending": "aprovação pendente",
+      "noActiveRun": "nenhum run ativo",
+      "decisionNeeded": "Decisão necessária",
+      "failed": "falhou",
+      "cancelled": "cancelado"
+    }
   }
 }

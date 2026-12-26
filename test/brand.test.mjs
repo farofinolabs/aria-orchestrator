@@ -46,6 +46,34 @@ test("every status has a symbol and an ASCII fallback", () => {
 	}
 });
 
+// Spec 0027, R1.1.
+const PRIVATE_USE = /^[\uE000-\uF8FF]$/;
+
+test("R1.1: every status has a one-character nerd glyph from the Private Use Area", () => {
+	for (const [name, entry] of Object.entries(tokens.status)) {
+		assert.match(
+			String(entry.nerd),
+			PRIVATE_USE,
+			`status ${name}: expected one character in U+E000-U+F8FF, got ${JSON.stringify(entry.nerd)}`,
+		);
+	}
+});
+
+test("R1.1: icon has the six section keys, each with symbol, nerd and ascii strings", () => {
+	assert.deepEqual(
+		Object.keys(tokens.icon ?? {}).sort(),
+		["agents", "aria", "decision", "progress", "skills", "step"],
+		"the keys of icon",
+	);
+	for (const [name, entry] of Object.entries(tokens.icon)) {
+		for (const field of ["symbol", "nerd", "ascii"]) {
+			assert.equal(typeof entry[field], "string", `icon ${name}.${field}: got ${JSON.stringify(entry[field])}`);
+		}
+		assert.match(entry.nerd, PRIVATE_USE, `icon ${name}.nerd: got ${JSON.stringify(entry.nerd)}`);
+		assert.match(entry.ascii, /^[\x20-\x7E]*$/, `icon ${name}.ascii must be ASCII`);
+	}
+});
+
 test("logo files referenced by the tokens exist", () => {
 	for (const file of [tokens.logo.source, tokens.logo.vector, tokens.logo.mark]) {
 		assert.ok(existsSync(path(file)), file);

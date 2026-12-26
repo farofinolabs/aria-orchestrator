@@ -8,21 +8,11 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, lstatSync, readFileSync, readdirSync, realpathSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { parseArgs } from "node:util";
 import { RUN_ID_PATTERN, scrubGitLocationEnv } from "../lib/approval-registry.mjs";
 import { CONFIG_FILE, ConfigError, loadConfig, normalizeConfig, releaseFileProblems } from "../lib/config.mjs";
 import { buildExecutionGraph, listSpecDirs, resolveSpec } from "../lib/execution-graph.mjs";
 import { CleanupError, cleanupCandidates, removeCandidates } from "../lib/cleanup.mjs";
 import { ScopeError, changedScope, classifyImpact } from "../lib/impact.mjs";
-import {
-	InitWriteError,
-	adoptConfig,
-	inferConfig,
-	initWriteProblem,
-	planInit,
-	redactProblems,
-	writeInit,
-} from "../lib/init.mjs";
 import {
 	TASK_ID_PATTERN,
 	acceptCommand,
@@ -46,13 +36,17 @@ import {
 } from "../lib/run-controller.mjs";
 import { retroJson, retroReport, retroText } from "../lib/retro.mjs";
 import { collectUsage, logFiles, renderNotes, renderTable, sessionsDir } from "../lib/token-usage.mjs";
+import { renderRunMarkdown } from "../lib/experience/run-markdown.mjs";
 import { renderRunStatus } from "../lib/experience/run-status.mjs";
+import { readStatusInput, statusLine } from "../lib/experience/status-line.mjs";
+import { buildRunView } from "../lib/experience/run-view.mjs";
+import { loadStrings } from "../lib/experience/strings.mjs";
 import { manualGate } from "../lib/push-gate.mjs";
 import { checkRelease, prepareRelease, releaseNotes, safeText } from "../lib/release.mjs";
 import { escapeControl, jsonText } from "../lib/terminal-text.mjs";
 import { REQUIRED_WORKFLOWS, workflowProblems } from "../lib/workflow-check.mjs";
 import { contractFindings } from "../lib/contracts.mjs";
-import { createTheme, detectTerminal } from "../lib/experience/terminal.mjs";
+import { createTheme, detectTerminal, resolveIconSet } from "../lib/experience/terminal.mjs";
 import { compareHandoffToDelta, hardenedGit, snapshotTree, treeDelta } from "../lib/run-evidence.mjs";
 import {
 	DEFECT_CATEGORIES,
@@ -60,6 +54,7 @@ import {
 	activeRuns,
 	deadlockProblems,
 	readManifest,
+	runContract,
 	runPath,
 	writeJsonAtomic,
 } from "../lib/run-state.mjs";
@@ -72,6 +67,14 @@ import {
 	specCategory,
 	specFindings,
 } from "../lib/validate.mjs";
+
+// A static import of `node:util`, here or in `lib/init.mjs`, makes Node read the
+// colour depth while linking, which warns on standard error when NO_COLOR and
+// FORCE_COLOR are both set. `aria statusline` must write nothing there (spec
+// 0027, R2.7), so neither is imported statically.
+const { parseArgs } = process.getBuiltinModule("node:util");
+const require = process.getBuiltinModule("node:module").createRequire(import.meta.url);
+const initLibrary = () => require("../lib/init.mjs");
 
 const USAGE = `Usage: aria <command> [options]
 
@@ -116,6 +119,10 @@ Status:
   status [<run-id>]                     A run at a glance and its next step
                                         (default: the most recent run)
            [--verbose | --debug]        ...every task, or also digests and paths
+           [--markdown]                 ...as Markdown without colour, for the
+                                        conversation (not with --json)
+  statusline                            One line for Claude Code's status line,
+                                        from its JSON on standard input
 
 Retro:
   retro <run-id>                        What a closed run recorded: defects,
@@ -705,7 +712,7 @@ function refuseInit(ctx, problems) {
 }
 
 function failInitWrite(ctx, error) {
-	const problems = [initWriteProblem(error)];
+	const problems = [initLibrary().initWriteProblem(error)];
 	if (ctx.json) {
 		ctx.out.stdout(JSON.stringify({ ok: false, problems, written: error.written }));
 		return 1;
@@ -735,6 +742,7 @@ function hasEntry(path) {
 }
 
 function init(ctx) {
+	const { InitWriteError, adoptConfig, inferConfig, planInit, redactProblems, writeInit } = initLibrary();
 	let top;
 	try {
 		top = execFileSync("git", ["rev-parse", "--show-toplevel"], {
@@ -943,14 +951,38 @@ function status(ctx, [given]) {
 		return 1;
 	}
 	const verbosity = ctx.options.debug ? "debug" : ctx.options.verbose ? "standard" : "minimal";
-	return runCommand(ctx, () => summaryCommand(ctx.root, { runId, pluginRoot: ctx.env.pluginRoot }), (summary) =>
-		renderRunStatus(summary, {
-			theme: createTheme(ctx.terminal),
+	const { pluginRoot } = ctx.env;
+	return runCommand(ctx, () => summaryCommand(ctx.root, { runId, pluginRoot }), (summary) => {
+		const config = ctx.config();
+		const view = buildRunView(summary, {
+			contract: runContract(ctx.root, readManifest(ctx.root, runId)),
+			strings: loadStrings(config.locale),
+			root: ctx.root,
+			pluginRoot,
+		});
+		const icons = resolveIconSet({ config, env: ctx.ownerEnv, terminal: ctx.terminal });
+		// Markdown goes into the conversation: never colour, whatever the terminal says.
+		const color = ctx.terminal.color && !ctx.options.markdown;
+		const theme = createTheme({ ...ctx.terminal, color, icons });
+		if (ctx.options.markdown) return renderRunMarkdown(view, { theme, icons, verbosity });
+		return renderRunStatus(view, {
+			summary,
+			theme,
+			icons,
 			verbosity,
 			terminal: ctx.terminal,
 			runDir: `.aria/runs/${runId}`,
-		}),
-	);
+		});
+	});
+}
+
+// Claude Code's status line (spec 0027, R2): one line and exit 0, whatever the
+// input, config or run state are. The only command that waits on stdin, so the
+// only one `main` returns a promise for.
+async function statusline(ctx) {
+	const input = await readStatusInput().catch(() => "");
+	ctx.out.stdout(statusLine(input, { cwd: ctx.cwd, terminal: ctx.ownerTerminal }));
+	return 0;
 }
 
 // Read-only: prints nothing to stdout when the run cannot be read.
@@ -1030,7 +1062,8 @@ const COMMANDS = {
 	"release notes": { run: releaseNotesCommand, args: ["version"] },
 	init: { run: init, args: [], options: ["dry-run", "from", "replace"] },
 	cleanup: { run: cleanup, args: ["id*"], options: ["dry-run", "remove"] },
-	status: { run: status, args: ["run-id?"], options: ["verbose", "debug"] },
+	status: { run: status, args: ["run-id?"], options: ["verbose", "debug", "markdown"] },
+	statusline: { run: statusline, args: [], ownRoot: true },
 	retro: { run: retro, args: ["run-id"] },
 	usage: { run: usage, args: ["run-id"], options: ["sessions-dir"] },
 	"run create": { run: runCreate, args: ["spec"], options: ["carry"] },
@@ -1073,6 +1106,7 @@ const OPTIONS = {
 	carry: { type: "string" },
 	verbose: { type: "boolean", short: "v" },
 	debug: { type: "boolean" },
+	markdown: { type: "boolean" },
 	pr: { type: "string" },
 	checks: { type: "string" },
 	from: { type: "string" },
@@ -1119,6 +1153,9 @@ function checkUsage(name, command, rest, values) {
 	for (const option of command.requires ?? []) {
 		if (!values[option]) throw new UsageError(`${name}: --${option} is required`);
 	}
+	if (values.markdown && values.json) {
+		throw new UsageError(`${name}: --markdown and --json cannot be used together`);
+	}
 	// Run commands and `status` act on what they name. `validate run` only
 	// inspects, and reports a malformed run id as a finding instead.
 	const actsOnIds = name.startsWith("run ") || name === "status";
@@ -1138,6 +1175,14 @@ function checkUsage(name, command, rest, values) {
 	}
 	if (name === "classify" && values.files && (values.base || values.head)) {
 		throw new UsageError("classify: --files replaces --base/--head; give one or the other");
+	}
+}
+
+function currentDirectory() {
+	try {
+		return process.cwd();
+	} catch {
+		return null;
 	}
 }
 
@@ -1164,7 +1209,7 @@ export function main(
 	argv,
 	out = { stdout: console.log, stderr: console.error },
 	{
-		cwd = process.cwd(),
+		cwd: givenCwd,
 		pluginRoot = PLUGIN_ROOT,
 		terminal = { env: process.env, isTTY: process.stdout.isTTY, platform: process.platform },
 	} = {},
@@ -1189,13 +1234,20 @@ export function main(
 		out.stderr(`${given}\n\n${USAGE}`);
 		return 2;
 	}
-	const root = values.root ? resolve(cwd, values.root) : gitTopLevel(cwd);
+	// `ownRoot`: the command takes its root from its input, and runs even when
+	// the current directory is gone.
+	const { ownRoot } = found.command;
+	const cwd = givenCwd ?? (ownRoot ? currentDirectory() : process.cwd());
+	const root = ownRoot ? null : values.root ? resolve(cwd, values.root) : gitTopLevel(cwd);
 	let config;
 	const ctx = {
 		root,
 		cwd,
 		command: found.name,
 		env: { pluginRoot },
+		// The environment `main` was given: `ARIA_ICONS` is read from it.
+		ownerEnv: terminal.env,
+		ownerTerminal: terminal,
 		// `--json` never carries colour, whatever the terminal says.
 		terminal: values.json ? { color: false, truecolor: false, unicode: true } : detectTerminal(terminal),
 		json: values.json,
@@ -1233,5 +1285,5 @@ export function main(
 }
 
 if (import.meta.main) {
-	process.exitCode = main(process.argv.slice(2));
+	process.exitCode = await main(process.argv.slice(2));
 }

@@ -122,6 +122,17 @@
         }
       }
     },
+    "display": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "icons": {
+          "description": "Icon set of the terminal output: the brand's Unicode symbols, Font Awesome glyphs of a Nerd Font, or ASCII. The ARIA_ICONS environment variable overrides it, and a terminal without Unicode always gets ascii.",
+          "enum": ["unicode", "nerd", "ascii"],
+          "default": "unicode"
+        }
+      }
+    },
     "release": {
       "description": "Settings of aria release check, prepare and notes. aria validate config also reports a path that does not exist or whose real path leaves the repository.",
       "type": "object",
