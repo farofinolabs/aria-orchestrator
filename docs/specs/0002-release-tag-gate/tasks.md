@@ -90,7 +90,7 @@
 
   ```yaml task-meta
   id: T3
-  depends_on: [T2, T4, T5]
+  depends_on: [T2, T4, T5, T6]
   allowed_paths:
     - lib/approval-template.mjs
     - lib/approval-registry.mjs
@@ -133,6 +133,24 @@
     - hooks/hooks.json
   verification:
     - node --test test/hooks-wiring.test.mjs
+  ```
+
+- [ ] **T6** Keep `aria cleanup` finding a project hook that duplicates a plugin hook, now that the plugin's matchers hold `Monitor` (`engine`) → R2.12
+
+  `lib/cleanup.mjs` compares the event and the exact matcher text, so T5
+  made a project's `Bash` hook stop counting as a duplicate of the push
+  gate (25 failures in `test/cleanup-cli.test.mjs`, found by T3 in run
+  20261226T190757Z-3ef06a). A project matcher equal to a plugin matcher
+  with or without its `Monitor` alternative is a duplicate; any other
+  difference still is not. The existing tests stay as they are.
+
+  ```yaml task-meta
+  id: T6
+  depends_on: [T5]
+  allowed_paths:
+    - lib/cleanup.mjs
+  verification:
+    - node --test test/cleanup-cli.test.mjs
   ```
 
 ## Done criteria
