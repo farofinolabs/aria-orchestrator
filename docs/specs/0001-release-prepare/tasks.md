@@ -9,17 +9,24 @@
 
 ## Tasks
 
-- [ ] **T1** Write the failing tests for R1 to R5 (`test`) → R1.1, R1.2, R1.3, R1.4, R1.5, R1.6, R1.7, R2.1, R2.2, R2.3, R3.1, R3.2, R3.3, R3.4, R3.5, R4.1, R4.2, R5.1, R5.2, R5.3, R5.4
+- [ ] **T1** Write the failing tests for R1 to R6 (`test`) → R1.1, R1.2, R1.3, R1.4, R1.5, R1.6, R1.7, R2.1, R2.2, R2.3, R3.1, R3.2, R3.3, R3.4, R3.5, R4.1, R4.2, R5.1, R5.2, R5.3, R5.4, R6.1, R6.2, R6.3, R6.4, R6.5
 
-  Create `test/release.test.mjs`, one test per criterion of R1 to R5.3,
-  against temporary git repositories with a bare `origin`, built on
+  Create `test/release.test.mjs`, one test per criterion of R1 to R5.3 and
+  R6, against temporary git repositories with a bare `origin`, built on
   `test/helpers/workspace.mjs` and `test/helpers/run-cli.mjs` as the run
   controller's tests are. R3.5 calls `prepareRelease` with an `fs` whose
   second `renameSync` throws, and asserts every version file and the
   CHANGELOG are byte for byte as before and no temporary file is left
   (design §1). R3.1 asserts that a version file with unusual key order and
   indentation changes only its top-level `"version"` value, and that a
-  nested `"version"` key stays.
+  nested `"version"` key stays. R6.1: a symlink already at a temporary
+  name (stub the random suffix through the JS API) makes `prepare` refuse
+  and leaves the symlink's target untouched. R6.2: a version file and a
+  CHANGELOG that are symlinks pointing outside the repository are
+  reported by `validate config` and refused by `check`, whose output does
+  not contain the target's content. R6.3 and R6.4: the examples of the
+  criteria. R6.5: a version value holding ESC and U+202E is printed
+  escaped.
 
   Create `test/release-docs.test.mjs` (R5.4): `README.md` names the three
   commands, `release.versionFiles`, `release.changelog` and
@@ -42,10 +49,13 @@
     - node --check test/release-docs.test.mjs
   ```
 
-- [ ] **T2** Add `lib/release.mjs`, the `release` commands and the config's `release` object (`engine`) → R1.1, R1.2, R1.3, R1.4, R1.5, R1.6, R1.7, R2.1, R2.2, R2.3, R3.1, R3.2, R3.3, R3.4, R3.5, R4.1, R4.2, R5.1, R5.2, R5.3
+- [ ] **T2** Add `lib/release.mjs`, the `release` commands and the config's `release` object (`engine`) → R1.1, R1.2, R1.3, R1.4, R1.5, R1.6, R1.7, R2.1, R2.2, R2.3, R3.1, R3.2, R3.3, R3.4, R3.5, R4.1, R4.2, R5.1, R5.2, R5.3, R6.1, R6.2, R6.3, R6.4, R6.5
 
   As in design.md §1 and §2. Export `defaultBase` from `lib/push-gate.mjs`
-  without changing what it does; `check` uses it for R1.3.
+  without changing what it does; `check` uses it for R1.3. Add no
+  value-taking option to `OPTIONS` in `bin/aria.mjs` (SEC-0001-P4): the
+  date and the temporary suffix are injected only through the JS API. In
+  `lib/config.mjs`, add the `release` section and nothing else.
 
   ```yaml task-meta
   id: T2
@@ -80,7 +90,7 @@
     - node bin/aria.mjs validate contracts
   ```
 
-- [ ] **T4** Run the full suite on the integrated change (`test`) → R1.1, R3.1, R5.1, R5.4
+- [ ] **T4** Run the full suite on the integrated change (`test`) → R1.1, R3.1, R5.1, R5.4, R6.2
 
   Reruns every test together once T2 and T3 are accepted; writes
   nothing.

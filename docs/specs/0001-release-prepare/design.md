@@ -23,7 +23,20 @@ layer that reads git and files:
   renamed from their originals kept in memory (R3.5). The optional `fs`
   argument (`writeFileSync`, `renameSync`, `unlinkSync`) is the test's
   failure seam: on POSIX a read-only target does not stop a rename over
-  it, so the test makes the second rename throw instead.
+  it, so the test makes the second rename throw instead. Each temporary
+  file is `<target>.<random hex>.tmp`, created with `flag: "wx"` (O_EXCL)
+  so an existing name, a symlink included, fails creation (R6.1).
+- `releasePaths(root, config)`: resolves every release path with
+  `realpathSync` and refuses one outside `realpathSync(root)` (R6.2), as
+  `canonicalPath` in `hooks/tool-guard.mjs` does. `lib/config.mjs` runs the
+  same check for `aria validate config`.
+- Tags (R6.4): local `git rev-parse --verify --quiet refs/tags/<name>`;
+  remote, each line of `git ls-remote --tags origin` compared for equality
+  with `refs/tags/<name>` (and its `^{}` peel). `tagPrefix` is validated
+  in `lib/config.mjs` and the schema before it reaches git (R6.3).
+- Output (R6.5): text through `escapeControl`, JSON through `jsonText`,
+  both from `lib/terminal-text.mjs`.
+- No new value-taking CLI option (requirements §5, SEC-0001-P4).
 
 `bin/aria.mjs` gains `release check`, `release prepare <version>` and
 `release notes <version>`, with `--json` (R5.3) and the usual exit codes.
@@ -52,6 +65,14 @@ this repository's `aria.config.json` and runs `aria release check` for the
 pull request.
 
 ## 4. Risks and alternatives considered
+
+- The security pre-review's findings (SEC-0001-P1 to P7): P2, P5 and P6
+  are R6; P4 is a constraint; P1 is a follow-up (requirements §7). P3: the
+  before-done review checks that the `lib/push-gate.mjs` diff is only the
+  `export`, the `lib/config.mjs` and schema diffs only add `release`, and
+  the `bin/aria.mjs` diff only adds the `release` dispatch and its help.
+  P7: the owner reviews the close-out's `aria.config.json` diff, which is
+  exactly the `release.versionFiles` line.
 
 - Version in `package.json` read from the tag at build time, as Addy's
   skill suggests: rejected, a Claude Code plugin's `plugin.json` must hold

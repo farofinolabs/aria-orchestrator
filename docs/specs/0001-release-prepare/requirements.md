@@ -73,6 +73,14 @@ the workflow.
 - **R5.3** Every `release` command SHALL take `--json`, printing the same content as JSON.
 - **R5.4** `README.md` SHALL document `aria release check`, `aria release prepare <version>`, `aria release notes <version>` and the `release` object with its three keys and defaults, and `CHANGELOG.md` SHALL have an entry naming `aria release`.
 
+### R6. As the owner, I want the release commands to stay inside the repository and to read their inputs exactly, so that a committed file or a config value cannot make them write elsewhere or answer wrong (security pre-review SEC-0001-P2, P5, P6)
+
+- **R6.1** WHEN `prepare` writes a temporary file, it SHALL create it under a name with a random suffix so that creation fails if any file, a symlink included, already has that name; IF creation fails, THEN `prepare` SHALL refuse and leave every file as it was before the command (SEC-0001-P2).
+- **R6.2** IF the real path of a file named by `release.versionFiles` or `release.changelog` (symlinks resolved) is outside the real path of the repository's root, THEN `aria validate config` SHALL report it with its location, and `check`, `prepare` and `notes` SHALL refuse without reading or writing it (SEC-0001-P2).
+- **R6.3** IF `release.tagPrefix` is not empty and does not match `^[A-Za-z0-9][A-Za-z0-9._/-]*$`, THEN `aria validate config` SHALL report it, and loading the config SHALL fail as for any other invalid config. Examples: `v`, `release/` and `""` are accepted; `-v`, `--sort=x`, `v*` and `v?` are reported (SEC-0001-P5).
+- **R6.4** WHEN `check` looks for the R1.6 tag, it SHALL match the exact ref `refs/tags/<tagPrefix><version>`, locally and in `git ls-remote --tags origin`. Example: with the proposed version `0.3.0`, an existing tag `v0.3.0-rc.1` or `v0.3.01` is not a finding; `v0.3.0` is (SEC-0001-P5).
+- **R6.5** WHEN a `release` command prints text read from a file (a version value, a CHANGELOG entry or section), it SHALL escape control characters other than newline and tab in text output, and write JSON output through the project's JSON escaping, as `lib/terminal-text.mjs` does for other text the project did not write (SEC-0001-P6).
+
 ## 5. Constraints and assumptions
 
 - Node 24, ES modules, no dependencies.
@@ -84,6 +92,11 @@ the workflow.
   the config does not accept `release` before T2, and changing
   `aria.config.json` during the run voids the approved plan (spec 0021
   R3.12).
+- No `release` command adds a value-taking option to the CLI's `OPTIONS`:
+  versions are positionals, and the date of R3.2 is injected only through
+  the JS API. The tool guard's `ARIA_VALUE_OPTIONS` must match the CLI's
+  string options, and no task of this spec owns `hooks/**`
+  (SEC-0001-P4).
 - Spec 0012 moves `## Unreleased` into a version section in every pull
   request, so on `main` R1.5 always reports. `check` is meant for a branch
   whose `## Unreleased` holds the change's entries.
@@ -93,3 +106,11 @@ the workflow.
 ## 6. Open questions
 
 - None.
+
+## 7. Follow-ups
+
+- SEC-0001-P1: the tool guard does not refuse `aria release prepare` to a
+  subagent while a task runs. It fails closed (R1.2 with R3.4 refuse a
+  dirty tree, and `accept` refuses a change outside `allowed_paths`), and
+  `hooks/**` is in no task of this spec. A later spec adds it to the
+  subcommands the guard refuses, with a tool-guard test.
