@@ -1,7 +1,7 @@
 # Design: prompt experience (progress, agents, skills, icons and colour)
 
 **Spec ID:** 0027
-**Status:** Draft
+**Status:** Implemented (run 20261226T022852Z-b92a70, commits f1e6105, 8c3723e, a7da26f, 1598bf4, d1005f6, b82745c, 485c3bf; release 3.0.0); every R#.# verified by npm test, R2.9, R5 and R7 as text only. Not verified: the status line seen inside Claude Code, the nerd icon set seen in a terminal with a Nerd Font, a live setup run of the status-line step, and R5 in a real run (see "Manual/external verification" in tasks.md). Known issues (final security review, Low): SEC-0027-F1, setup does not say to stop when `.claude/settings.local.json` is still not ignored after the second check, as when the file is already tracked; SEC-0027-F2, when the skill's base directory is unknown, setup falls back to the `aria.mjs` next to what `command -v aria` finds on PATH, without showing the path before it writes.
 
 ## 1. Approach
 

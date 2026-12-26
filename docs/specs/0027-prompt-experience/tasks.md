@@ -1,7 +1,7 @@
 # Tasks: prompt experience (progress, agents, skills, icons and colour)
 
 **Spec ID:** 0027
-**Status:** Draft
+**Status:** Implemented (run 20261226T022852Z-b92a70, commits f1e6105, 8c3723e, a7da26f, 1598bf4, d1005f6, b82745c, 485c3bf; release 3.0.0); every R#.# verified by npm test, R2.9, R5 and R7 as text only. Not verified: the status line seen inside Claude Code, the nerd icon set seen in a terminal with a Nerd Font, a live setup run of the status-line step, and R5 in a real run (see "Manual/external verification" in tasks.md). Known issues (final security review, Low): SEC-0027-F1, setup does not say to stop when `.claude/settings.local.json` is still not ignored after the second check, as when the file is already tracked; SEC-0027-F2, when the skill's base directory is unknown, setup falls back to the `aria.mjs` next to what `command -v aria` finds on PATH, without showing the path before it writes.
 
 <!-- The version bump, the CHANGELOG section and the Status: lines are the
      Lead's close-out after `aria run close`, not a task. No task here owns
@@ -9,7 +9,7 @@
 
 ## Tasks
 
-- [ ] **T1** Add the Nerd Font glyphs and the section icons to the brand tokens (`lead`) → R1.1
+- [x] **T1** Add the Nerd Font glyphs and the section icons to the brand tokens (`lead`) → R1.1 — landed: assets/brand/brand-tokens.json, test/brand.test.mjs (f1e6105); re-verified in this run with no file change
 
   In `assets/brand/brand-tokens.json`, add a `nerd` field to every entry of
   `status` and a top-level `icon` object, with exactly the values of the
@@ -26,7 +26,7 @@
     - node --test test/brand.test.mjs
   ```
 
-- [ ] **T2** Write the failing tests for the icon set, the status view, the Markdown view, the status line and the locale strings (`test`) → R1.1, R1.2, R1.3, R1.4, R1.5, R1.6, R1.7, R2.1, R2.2, R2.3, R2.4, R2.5, R2.6, R2.7, R2.8, R3.1, R3.2, R3.3, R3.4, R3.5, R3.6, R3.7, R3.8, R3.9, R3.10, R3.11, R4.1, R4.2, R4.3, R4.4, R4.5, R5.1, R5.2, R5.3, R5.4, R5.5, R6.1, R6.2, R6.3, R7.1, R7.2
+- [x] **T2** Write the failing tests for the icon set, the status view, the Markdown view, the status line and the locale strings (`test`) → R1.1, R1.2, R1.3, R1.4, R1.5, R1.6, R1.7, R2.1, R2.2, R2.3, R2.4, R2.5, R2.6, R2.7, R2.8, R3.1, R3.2, R3.3, R3.4, R3.5, R3.6, R3.7, R3.8, R3.9, R3.10, R3.11, R4.1, R4.2, R4.3, R4.4, R4.5, R5.1, R5.2, R5.3, R5.4, R5.5, R6.1, R6.2, R6.3, R7.1, R7.2 — landed: the failing tests (8c3723e), accepted on attempt 2; attempt 1 was stopped by the owner with no handoff
 
   - Extend `test/brand.test.mjs` (R1.1): every `status` entry has a `nerd`
     of one character in U+E000–U+F8FF; `icon` has `aria`, `step`,
@@ -153,7 +153,7 @@
     - node test/helpers/status-json-sample.mjs
   ```
 
-- [ ] **T3** Add the `experience` strings to both locales (`content`) → R6.1
+- [x] **T3** Add the `experience` strings to both locales (`content`) → R6.1 — landed: locales/ (a7da26f)
 
   Add an `experience` object to `locales/en.json` and
   `locales/pt-BR.json` with the same key paths: `steps` (an object
@@ -173,7 +173,7 @@
     - node bin/aria.mjs validate contracts
   ```
 
-- [ ] **T4** Resolve the icon set and accept `display.icons` (`engine`) → R1.2, R1.3, R1.4, R1.5, R1.6, R6.3
+- [x] **T4** Resolve the icon set and accept `display.icons` (`engine`) → R1.2, R1.3, R1.4, R1.5, R1.6, R6.3 — landed: lib/, schema/ (1598bf4)
 
   `resolveIconSet` and `theme.icon` in `lib/experience/terminal.mjs`
   (design.md §1); `display` in the root keys and its validation in
@@ -200,7 +200,7 @@
     - node bin/aria.mjs validate contracts
   ```
 
-- [ ] **T5** Build the run view, the new `aria status` sections and `--markdown` (`engine`) → R1.6, R1.7, R3.1, R3.2, R3.3, R3.4, R3.5, R3.6, R3.7, R3.8, R3.9, R3.10, R3.11, R4.1, R4.2, R4.3, R4.4, R4.5
+- [x] **T5** Build the run view, the new `aria status` sections and `--markdown` (`engine`) → R1.6, R1.7, R3.1, R3.2, R3.3, R3.4, R3.5, R3.6, R3.7, R3.8, R3.9, R3.10, R3.11, R4.1, R4.2, R4.3, R4.4, R4.5 — landed: lib/experience/, bin/aria.mjs (d1005f6); re-verified read-only as attempt 2 after T6 edited bin/aria.mjs
 
   `lib/experience/run-view.mjs` (`buildRunView`, `RUN_STATE_STEP`,
   `readAgentFrontmatter`), the sections in
@@ -229,7 +229,7 @@
     - node --test test/approval-flow.test.mjs
   ```
 
-- [ ] **T6** Add `aria statusline` (`engine`) → R2.1, R2.2, R2.3, R2.4, R2.5, R2.6, R2.7, R2.8, R3.10
+- [x] **T6** Add `aria statusline` (`engine`) → R2.1, R2.2, R2.3, R2.4, R2.5, R2.6, R2.7, R2.8, R3.10 — landed: lib/experience/status-line.mjs, bin/aria.mjs (b82745c)
 
   `lib/experience/status-line.mjs` and the `statusline` command in
   `bin/aria.mjs` (design.md §1), sharing `buildRunView` and
@@ -251,7 +251,7 @@
     - node --test test/approval-flow.test.mjs
   ```
 
-- [ ] **T7** Document the presentation in the orchestrate and setup skills, the brand identity, the README and the CHANGELOG (`content`) → R2.9, R5.1, R5.2, R5.3, R5.4, R5.5, R7.1, R7.2
+- [x] **T7** Document the presentation in the orchestrate and setup skills, the brand identity, the README and the CHANGELOG (`content`) → R2.9, R5.1, R5.2, R5.3, R5.4, R5.5, R7.1, R7.2 — landed: both skills, docs/brand/identity.md, README.md, CHANGELOG.md (485c3bf)
 
   - `skills/orchestrate/SKILL.md`: a "Presentation" section with the
     step title line, `aria status --markdown` at steps 4, 6, 11 and after
@@ -346,10 +346,26 @@
   passes before the pull request is marked ready; the release workflow
   tags `v3.0.0` at the merge commit. No tag is pushed by hand.
 
+## Close-out notes
+
+- T5's evidence was invalidated when T6 edited `bin/aria.mjs`. `aria run
+  resume` marked T5 `unknown`; it ran again read-only (attempt 2, no edits)
+  and was accepted.
+- Final security review at 485c3bf: no Critical, High or Medium finding.
+  SEC-0027-F1 and F2 (Low) are recorded in `Status:`, not fixed in this run.
+  F3 (Info): when the run's plan or approval registry cannot be read, the
+  status line says "no active run", which R2.7 permits.
+- After the run closed, `main` (0.2.21, spec 0001) was merged into the branch.
+  The conflicts in `lib/config.mjs`, the schema and the CHANGELOG were
+  additions on both sides; both were kept. That merge came after the security
+  review and is covered by `npm test` only.
+- Known limit (R2.1): the status line is empty when Claude Code's current
+  directory is a subfolder of the one that holds `aria.config.json`.
+
 ## Done criteria
 
-- [ ] Every R#.# verified, or listed as unverified with the reason.
-- [ ] `Status:` updated in requirements.md, design.md and tasks.md at
+- [x] Every R#.# verified, or listed as unverified with the reason.
+- [x] `Status:` updated in requirements.md, design.md and tasks.md at
       close-out, by the Lead.
-- [ ] Version `3.0.0` in both version files and in `CHANGELOG.md`.
+- [x] Version `3.0.0` in both version files and in `CHANGELOG.md`.
 - [ ] The pull request marked ready for review.
