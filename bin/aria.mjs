@@ -46,12 +46,15 @@ import {
 } from "../lib/run-controller.mjs";
 import { retroJson, retroReport, retroText } from "../lib/retro.mjs";
 import { collectUsage, logFiles, renderNotes, renderTable, sessionsDir } from "../lib/token-usage.mjs";
+import { renderRunMarkdown } from "../lib/experience/run-markdown.mjs";
 import { renderRunStatus } from "../lib/experience/run-status.mjs";
+import { buildRunView } from "../lib/experience/run-view.mjs";
+import { loadStrings } from "../lib/experience/strings.mjs";
 import { manualGate } from "../lib/push-gate.mjs";
 import { escapeControl, jsonText } from "../lib/terminal-text.mjs";
 import { REQUIRED_WORKFLOWS, workflowProblems } from "../lib/workflow-check.mjs";
 import { contractFindings } from "../lib/contracts.mjs";
-import { createTheme, detectTerminal } from "../lib/experience/terminal.mjs";
+import { createTheme, detectTerminal, resolveIconSet } from "../lib/experience/terminal.mjs";
 import { compareHandoffToDelta, hardenedGit, snapshotTree, treeDelta } from "../lib/run-evidence.mjs";
 import {
 	DEFECT_CATEGORIES,
@@ -59,6 +62,7 @@ import {
 	activeRuns,
 	deadlockProblems,
 	readManifest,
+	runContract,
 	runPath,
 	writeJsonAtomic,
 } from "../lib/run-state.mjs";
@@ -108,6 +112,8 @@ Status:
   status [<run-id>]                     A run at a glance and its next step
                                         (default: the most recent run)
            [--verbose | --debug]        ...every task, or also digests and paths
+           [--markdown]                 ...as Markdown without colour, for the
+                                        conversation (not with --json)
 
 Retro:
   retro <run-id>                        What a closed run recorded: defects,
@@ -881,14 +887,29 @@ function status(ctx, [given]) {
 		return 1;
 	}
 	const verbosity = ctx.options.debug ? "debug" : ctx.options.verbose ? "standard" : "minimal";
-	return runCommand(ctx, () => summaryCommand(ctx.root, { runId, pluginRoot: ctx.env.pluginRoot }), (summary) =>
-		renderRunStatus(summary, {
-			theme: createTheme(ctx.terminal),
+	const { pluginRoot } = ctx.env;
+	return runCommand(ctx, () => summaryCommand(ctx.root, { runId, pluginRoot }), (summary) => {
+		const config = ctx.config();
+		const view = buildRunView(summary, {
+			contract: runContract(ctx.root, readManifest(ctx.root, runId)),
+			strings: loadStrings(config.locale),
+			root: ctx.root,
+			pluginRoot,
+		});
+		const icons = resolveIconSet({ config, env: ctx.ownerEnv, terminal: ctx.terminal });
+		// Markdown goes into the conversation: never colour, whatever the terminal says.
+		const color = ctx.terminal.color && !ctx.options.markdown;
+		const theme = createTheme({ ...ctx.terminal, color, icons });
+		if (ctx.options.markdown) return renderRunMarkdown(view, { theme, icons, verbosity });
+		return renderRunStatus(view, {
+			summary,
+			theme,
+			icons,
 			verbosity,
 			terminal: ctx.terminal,
 			runDir: `.aria/runs/${runId}`,
-		}),
-	);
+		});
+	});
 }
 
 // Read-only: prints nothing to stdout when the run cannot be read.
@@ -965,7 +986,7 @@ const COMMANDS = {
 	gate: { run: gateCommand, args: [] },
 	init: { run: init, args: [], options: ["dry-run", "from", "replace"] },
 	cleanup: { run: cleanup, args: ["id*"], options: ["dry-run", "remove"] },
-	status: { run: status, args: ["run-id?"], options: ["verbose", "debug"] },
+	status: { run: status, args: ["run-id?"], options: ["verbose", "debug", "markdown"] },
 	retro: { run: retro, args: ["run-id"] },
 	usage: { run: usage, args: ["run-id"], options: ["sessions-dir"] },
 	"run create": { run: runCreate, args: ["spec"], options: ["carry"] },
@@ -1008,6 +1029,7 @@ const OPTIONS = {
 	carry: { type: "string" },
 	verbose: { type: "boolean", short: "v" },
 	debug: { type: "boolean" },
+	markdown: { type: "boolean" },
 	pr: { type: "string" },
 	checks: { type: "string" },
 	from: { type: "string" },
@@ -1053,6 +1075,9 @@ function checkUsage(name, command, rest, values) {
 	}
 	for (const option of command.requires ?? []) {
 		if (!values[option]) throw new UsageError(`${name}: --${option} is required`);
+	}
+	if (values.markdown && values.json) {
+		throw new UsageError(`${name}: --markdown and --json cannot be used together`);
 	}
 	// Run commands and `status` act on what they name. `validate run` only
 	// inspects, and reports a malformed run id as a finding instead.
@@ -1131,6 +1156,8 @@ export function main(
 		cwd,
 		command: found.name,
 		env: { pluginRoot },
+		// The environment `main` was given: `ARIA_ICONS` is read from it.
+		ownerEnv: terminal.env,
 		// `--json` never carries colour, whatever the terminal says.
 		terminal: values.json ? { color: false, truecolor: false, unicode: true } : detectTerminal(terminal),
 		json: values.json,
