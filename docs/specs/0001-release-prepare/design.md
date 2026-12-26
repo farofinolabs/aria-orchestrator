@@ -1,7 +1,7 @@
 # Design: release prepare
 
 **Spec ID:** 0001
-**Status:** Implemented (run 20261226T021251Z-3ddf68, commits 502c4ff, c1f7017, fb9c8e6; release 0.2.21); every R#.# verified by npm test (1497/1497) and the final security review (no blocking finding). Known issues: SEC-0001-F1 (release paths may name .git/.aria/.claude files), F2 (read errors surface as an uncaught exception), F3 (validate config prints problems unescaped, pre-existing), F4 (local tag check also resolves a branch named refs/tags/…, fails closed), F5 (ls-remote over ssh may still prompt; HTTPS remotes lose credential helpers), F6 (tagPrefix pattern allows names git refuses; spec 0002 should run check-ref-format); follow-up SEC-0001-P1 is #128.
+**Status:** Implemented (run 20261226T021251Z-3ddf68, commits 502c4ff, c1f7017, fb9c8e6; release 0.2.21); every R#.# verified by npm test (1497/1497) and the final security review (no blocking finding). Known issues: SEC-0001-F1 (release paths may name .git/.aria/.claude files), F2 (read errors surface as an uncaught exception), F3 (validate config prints problems unescaped, pre-existing), F4 (local tag check also resolves a branch named refs/tags/…, fails closed), F5 (ls-remote over ssh may still prompt; HTTPS remotes lose credential helpers), F6 (tagPrefix pattern allows names git refuses; spec 0002 should run check-ref-format); follow-up SEC-0001-P1 is #128. Deviation: `release.versionFiles` is not in this repository's `aria.config.json` yet. The installed plugin (0.2.19) rejects the unknown `release` key in its push gate and tool guard, so the key lands in a commit after 0.2.21 is installed; `aria release check` and `prepare 0.2.21` were run with it on this branch (commit adf7aa5, reverted in the next commit).
 
 ## 1. Approach
 
@@ -69,7 +69,9 @@ None. A config without `release` gets the defaults. In the close-out
 commit, after `aria run close`, the Lead adds
 `release.versionFiles: ["package.json", ".claude-plugin/plugin.json"]` to
 this repository's `aria.config.json` and runs `aria release check` for the
-pull request.
+pull request. Until the plugin that knows `release` is installed,
+an older plugin's push gate and tool guard reject the key, so the
+config line lands after the release that ships it.
 
 ## 4. Risks and alternatives considered
 
