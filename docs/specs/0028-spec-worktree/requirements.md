@@ -89,7 +89,7 @@ the hook runs in. "The run's spec" is the manifest's `spec`.
 ### R2. As the Lead, I want one command that creates the worktree for a new spec, so that the rule costs nothing to follow
 
 - **R2.1** WHEN `aria spec worktree <NNNN-slug>` runs with a valid,
-  unused name, the system SHALL run `git worktree add
+  unused name, the system SHALL run `git worktree add --no-track
   <parent>/<repo>-<NNNN> -b spec-<NNNN-slug> <base>`, where `<parent>` is
   the parent of the repository's top-level worktree, `<repo>` its directory
   name and `<base>` `origin/main`, and print the new worktree's path.
@@ -109,6 +109,10 @@ the hook runs in. "The run's spec" is the manifest's `spec`.
   `<path>/<specs.dir>/<NNNN-slug>`.
 - **R2.8** The command SHALL NOT create the spec directory nor any file in
   the new worktree; writing the spec is the `spec` skill's job.
+- **R2.9** The command SHALL leave the repository's shared `.git/config`
+  unchanged. A tracking branch would add a `[branch "…"]` block to it, and
+  `aria run accept` refuses an open run's task when that file changed
+  (issue #127).
 
 ### R3. As the Lead, I want the next spec number to account for every worktree and branch, so that two specs started in parallel never share a number
 
@@ -154,6 +158,9 @@ the hook runs in. "The run's spec" is the manifest's `spec`.
   session, and `aria run accept` stays the real check.
 - `git` is at least 2.17 (`worktree list --porcelain`), as `worktreeRoots`
   already assumes.
+- R2.9 covers the creation only. A later `git push -u` from the new
+  worktree still writes the shared `.git/config`. Until issue #127 is
+  fixed, push the new branch without `-u`, or while no task is running.
 
 ## 6. Open questions
 

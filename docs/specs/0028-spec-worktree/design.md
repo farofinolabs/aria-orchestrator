@@ -7,7 +7,7 @@
 
 ```text
 tool guard (lead)     unfinished run here → no HEAD change, no other spec dir    R1
-aria spec worktree    git worktree add ../<repo>-NNNN -b spec-NNNN-slug origin/main  R2
+aria spec worktree    git worktree add --no-track ../<repo>-NNNN -b spec-NNNN-slug origin/main  R2
 aria spec next        max(used in every worktree and spec-* branch) + 1          R3
 skills, CLAUDE.md     the rule, before the guard has to apply it                 R4
 ```
@@ -75,8 +75,10 @@ still apply on top, so it only narrows what the Lead could do.
 - `nextSpecNumber` pads `max + 1` to four digits.
 - `createSpecWorktree(root, name, { base })` validates the name (R2.4),
   checks R2.5 and R2.6, resolves the base with `git rev-parse --verify
-  --quiet` (R2.3), and runs `git worktree add` through `hardenedGit` with
-  argument arrays, never a shell string. It writes nothing else (R2.8).
+  --quiet` (R2.3), and runs `git worktree add --no-track` through
+  `hardenedGit` with argument arrays, never a shell string. `--no-track`
+  keeps the shared `.git/config` unchanged (R2.9). It writes nothing else
+  (R2.8).
 - No `git fetch`: the command uses what the remote-tracking refs hold. The
   skill tells the Lead to fetch first.
 
@@ -95,5 +97,8 @@ just lacks the guard. Existing worktrees are untouched.
   and a branch change break the open run.
 - **Base on the current branch.** Rejected as default (see requirements
   §6); available with `--base`.
+- **Let the new branch track `origin/main`** (git's default for a remote
+  base). Rejected: it writes the shared `.git/config`, which makes the open
+  run's accept refuse its task (issue #127).
 - **Risk:** a run left unfinished by mistake blocks the branch switch
   forever. The denial names the run id; `aria run cancel` ends it.

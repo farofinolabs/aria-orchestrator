@@ -25,7 +25,7 @@
     - node bin/aria.mjs validate contracts
   ```
 
-- [ ] **T2** Write the failing tests (`test`) → R1.1, R1.2, R1.3, R1.4, R1.5, R1.6, R1.7, R1.8, R2.1, R2.2, R2.3, R2.4, R2.5, R2.6, R2.7, R2.8, R3.1, R3.2, R3.3, R4.1, R4.2, R4.3, R4.4
+- [ ] **T2** Write the failing tests (`test`) → R1.1, R1.2, R1.3, R1.4, R1.5, R1.6, R1.7, R1.8, R2.1, R2.2, R2.3, R2.4, R2.5, R2.6, R2.7, R2.8, R2.9, R3.1, R3.2, R3.3, R4.1, R4.2, R4.3, R4.4
 
   Create three files on `test/helpers/workspace.mjs` and
   `test/helpers/run-cli.mjs`: `test/spec-worktree-guard.test.mjs` (R1),
@@ -41,7 +41,8 @@
     branch and base; `--base`; no `origin/main` → `main`; neither → exit 1;
     `0028-Bad_Name`, a used number, an existing directory → exit 1 with
     `git worktree list` unchanged; `--json` keys; no spec directory in the
-    new worktree.
+    new worktree; the shared `.git/config` byte-identical before and after,
+    from `origin/main` and with `--base origin/<branch>` (R2.9).
   - **R3:** every row of the R3 table.
   - **R4.1 to R4.4:** the skills, README and `CLAUDE.md` name
     `aria spec worktree` (and `CLAUDE.md` cites spec 0028), as
@@ -64,7 +65,7 @@
     - node --check test/spec-worktree-docs.test.mjs
   ```
 
-- [ ] **T3** `aria spec next` and `aria spec worktree` (`engine`) → R2.1, R2.2, R2.3, R2.4, R2.5, R2.6, R2.7, R2.8, R3.1, R3.2, R3.3
+- [ ] **T3** `aria spec next` and `aria spec worktree` (`engine`) → R2.1, R2.2, R2.3, R2.4, R2.5, R2.6, R2.7, R2.8, R2.9, R3.1, R3.2, R3.3
 
   As in design.md §5.
 
