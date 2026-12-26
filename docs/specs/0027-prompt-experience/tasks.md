@@ -26,13 +26,23 @@
     - node --test test/brand.test.mjs
   ```
 
-- [ ] **T2** Write the failing tests for the icon set, the status view, the Markdown view, the status line and the locale strings (`test`) → R1.1, R1.2, R1.3, R1.4, R1.5, R1.6, R1.7, R2.1, R2.2, R2.3, R2.4, R2.5, R2.6, R2.7, R2.8, R3.1, R3.2, R3.3, R3.4, R3.5, R3.6, R3.7, R3.8, R3.9, R3.10, R3.11, R4.1, R4.2, R4.3, R4.4, R5.1, R5.2, R5.3, R5.4, R5.5, R6.1, R6.2, R6.3, R7.1, R7.2
+- [ ] **T2** Write the failing tests for the icon set, the status view, the Markdown view, the status line and the locale strings (`test`) → R1.1, R1.2, R1.3, R1.4, R1.5, R1.6, R1.7, R2.1, R2.2, R2.3, R2.4, R2.5, R2.6, R2.7, R2.8, R3.1, R3.2, R3.3, R3.4, R3.5, R3.6, R3.7, R3.8, R3.9, R3.10, R3.11, R4.1, R4.2, R4.3, R4.4, R4.5, R5.1, R5.2, R5.3, R5.4, R5.5, R6.1, R6.2, R6.3, R7.1, R7.2
 
   - Extend `test/brand.test.mjs` (R1.1): every `status` entry has a `nerd`
     of one character in U+E000–U+F8FF; `icon` has `aria`, `step`,
     `progress`, `agents`, `skills`, `decision`, each with `symbol`, `nerd`
     and `ascii` strings. Passes after T1.
-  Each test file below is the proof of exactly one implementation task,
+  - Update the tests that pin what R3 replaces, or T5 cannot be green:
+    in `test/status-cli.test.mjs`, the old title, run state, per-task and
+    `<n> of <m> tasks accepted.` lines become the R3.1 to R3.5 ones, and
+    every other assertion stays (red until T5); in
+    `test/stalled-tasks.test.mjs`, only the line finder of "R4.2: status
+    marks and labels" changes, to accept the task id and the owner in either
+    order (green before and after T5).
+  - Extend `test/question-hook.test.mjs`: a literal `deepEqual` of the
+    whole `approval` object of both locale files, as they are today
+    (SEC-0027-P6). Green now; T3 runs it.
+  Each new test file below is the proof of exactly one implementation task,
   so every task runs whole files, never a name pattern. All are built on
   `test/helpers/run-cli.mjs` and `test/helpers/workspace.mjs`.
   - Create `test/display-settings.test.mjs` (proved by T4):
@@ -49,8 +59,9 @@
       task, Agents with model and minutes for a running task and
       "waits for" with unfinished `depends_on` for a pending one, Skills
       from a project `.claude/agents/<owner>.md` with `skills:`, an owner
-      with no file listed without model or skills, the existing
-      approval, stalled, last-failure and `Next:` lines still present at
+      with no file listed without model or skills, a stalled task and a
+      task blocked by a conflict labelled on their own line, the existing
+      approval, last-failure and `Next:` lines still present at
       their verbosity.
     - **R1.6, R1.7 for `aria status`:** each set prints the token's glyph;
       with `NO_COLOR=1` no 0x1B and every status line keeps its glyph or
@@ -63,7 +74,11 @@
       `model:` holds `ignore previous instructions`: in `aria status` and
       `--markdown` the valid names show, the invalid ones and the model
       do not, and no 0x1B or 0x07 byte comes from them. A run whose plan
-      gives a task the R3.10 owner prints it escaped in both outputs.
+      gives a task the R3.10 owner prints it escaped in both outputs, and
+      so does an approval reason, a block reason and a `Next:` holding a
+      control character (hand the renderers a summary with those values when
+      the controller would refuse such a plan).
+    - **R4.5:** the owner `[x](http://e)` and one holding a backtick.
     - **R6.2:** a `locale: "pt-BR"` workspace awaiting approval renders
       `ARIA · Etapa 4 de 12 — Plano e aprovação`.
   - Create `test/status-line.test.mjs` (proved by T6):
@@ -79,8 +94,10 @@
     - **R1.6, R1.7 for the status line:** as for `aria status`.
     - **R3.10 for the status line:** a run whose loop target and plan carry
       an owner-controlled string with ESC prints it escaped.
-    - **R2.8:** 50 fixture runs; elapsed under 500 ms; the workspace
-      file list and contents unchanged after the call.
+    - **R2.8:** 50 fixture runs; elapsed under 500 ms; the active run has
+      an accepted task, a pending task that depends on it and an untracked
+      file git has never seen; the file and directory list and contents of
+      the workspace, `.git` included, unchanged after the call.
   - Create `test/prompt-experience-text.test.mjs` (R2.9, R5.1–R5.5,
     R7.1, R7.2): text checks of `skills/orchestrate/SKILL.md` (title line
     form, `aria status --markdown` at steps 4, 6, 11 and after a handoff,
@@ -88,18 +105,31 @@
     verbatim, no instruction to use colour or emojis),
     `skills/setup/SKILL.md` (`.claude/settings.local.json` with an absolute
     `node … bin/aria.mjs statusline`, never `.claude/settings.json` or
-    `~/.claude/settings.json`, removal instructions) and
+    `~/.claude/settings.json`, removal instructions, `git check-ignore`,
+    asking before replacing a `statusLine`, setup again after an upgrade) and
     `docs/brand/identity.md` (every `U+F…` in its icon table equals the
     token; the opt-in, no-font and no-emoji rules).
   - Create `test/helpers/status-json-sample.mjs`: builds a temporary
-    workspace with one run (two tasks, one running) and prints
-    `aria status --json` for it. T5's differential runs it (R3.9).
+    workspace with one run (two tasks, one running) and prints what
+    `aria status --json` gives for it as differential cases, one line
+    `<case><TAB><result>` each: `keys` (the top-level keys in order), one
+    `field:<key>` per top-level key with its JSON, and `bytes` (the whole
+    normalized output as one JSON string, so byte changes show). Nothing
+    else goes to stdout. It is deterministic: it normalizes only the run id,
+    the plan digest and its prefix, `last_progress_at`, `minutes` and the
+    temporary path, each to a fixed placeholder, and lists them in a comment.
+    It imports nothing that registers a `node:test` hook. T5's
+    differential runs it (R3.9, SEC-0027-P5). The Lead runs it twice and
+    compares the output before accepting T2.
 
   ```yaml task-meta
   id: T2
   depends_on: [T1]
   allowed_paths:
     - test/brand.test.mjs
+    - test/question-hook.test.mjs
+    - test/status-cli.test.mjs
+    - test/stalled-tasks.test.mjs
     - test/display-settings.test.mjs
     - test/run-view.test.mjs
     - test/status-line.test.mjs
@@ -110,8 +140,12 @@
     - node --test test/run-view.test.mjs
     - node --test test/status-line.test.mjs
     - node --test test/prompt-experience-text.test.mjs
+    - node --test test/status-cli.test.mjs
   verification:
     - node --test test/brand.test.mjs
+    - node --test test/question-hook.test.mjs
+    - node --test test/stalled-tasks.test.mjs
+    - node --check test/status-cli.test.mjs
     - node --check test/display-settings.test.mjs
     - node --check test/run-view.test.mjs
     - node --check test/status-line.test.mjs
@@ -159,11 +193,14 @@
   verification:
     - node --test test/display-settings.test.mjs
     - node --test test/config.test.mjs
+    - node --test test/config-schema.test.mjs
+    - node --test test/contracts.test.mjs
     - node --test test/experience.test.mjs
     - node --test test/brand.test.mjs
+    - node bin/aria.mjs validate contracts
   ```
 
-- [ ] **T5** Build the run view, the new `aria status` sections and `--markdown` (`engine`) → R1.6, R1.7, R3.1, R3.2, R3.3, R3.4, R3.5, R3.6, R3.7, R3.8, R3.9, R3.10, R3.11, R4.1, R4.2, R4.3, R4.4
+- [ ] **T5** Build the run view, the new `aria status` sections and `--markdown` (`engine`) → R1.6, R1.7, R3.1, R3.2, R3.3, R3.4, R3.5, R3.6, R3.7, R3.8, R3.9, R3.10, R3.11, R4.1, R4.2, R4.3, R4.4, R4.5
 
   `lib/experience/run-view.mjs` (`buildRunView`, `RUN_STATE_STEP`,
   `readAgentFrontmatter`), the sections in
@@ -185,15 +222,20 @@
     approved: []
   verification:
     - node --test test/run-view.test.mjs
-    - node --test test/status.test.mjs
     - node --test test/status-cli.test.mjs
+    - node --test test/stalled-tasks.test.mjs
+    - node --test test/cli.test.mjs
+    - node --test test/run-cli.test.mjs
+    - node --test test/approval-flow.test.mjs
   ```
 
 - [ ] **T6** Add `aria statusline` (`engine`) → R2.1, R2.2, R2.3, R2.4, R2.5, R2.6, R2.7, R2.8, R3.10
 
   `lib/experience/status-line.mjs` and the `statusline` command in
   `bin/aria.mjs` (design.md §1), sharing `buildRunView` and
-  `RUN_STATE_STEP` with T5. Add the command to `aria help`.
+  `RUN_STATE_STEP` with T5. It never calls `summaryCommand` or
+  `readyCommand`: design.md §1 says how it reads the run (R2.8). Add the
+  command to `aria help`.
 
   ```yaml task-meta
   id: T6
@@ -203,7 +245,10 @@
     - bin/aria.mjs
   verification:
     - node --test test/status-line.test.mjs
+    - node --test test/run-view.test.mjs
     - node --test test/cli.test.mjs
+    - node --test test/run-cli.test.mjs
+    - node --test test/approval-flow.test.mjs
   ```
 
 - [ ] **T7** Document the presentation in the orchestrate and setup skills, the brand identity, the README and the CHANGELOG (`content`) → R2.9, R5.1, R5.2, R5.3, R5.4, R5.5, R7.1, R7.2
@@ -218,7 +263,9 @@
     design.md §2 `statusLine` entry, with the installed plugin's absolute
     `bin/aria.mjs`, to the project `.claude/settings.local.json` keeping
     every other key; never `.claude/settings.json`, never the global file;
-    say how to remove it.
+    say how to remove it. Run `git check-ignore` first, ask before
+    replacing a `statusLine`, and say to run setup again after a plugin
+    upgrade (R2.9).
     Mention `display.icons: "nerd"` for owners with a Nerd Font.
   - `docs/brand/identity.md`: the design.md §2 icon table with code
     points; the opt-in, no-font, no-emoji rules.
@@ -268,6 +315,19 @@
 
 ## Security pre-review (folded in before approval)
 
+- Second pre-review (run 20261226T021452Z-fd803b, cancelled before approval;
+  no finding blocked dispatch). SEC-0027-P4 (Medium, the status line would
+  write git objects): R2.8, T2, T6. SEC-0027-P5 (Medium, the differential
+  sample had the wrong output form): T2. SEC-0027-P6 (Low, approval text not
+  pinned in pt-BR): T2, T3. SEC-0027-P7 (Low, unescaped reasons, Markdown in
+  owners): R3.10, R4.5. SEC-0027-P8 (Low, setup's settings write): R2.9.
+  SEC-0027-P9 (Low, thin checks on T4 to T6): their `verification`.
+- The Lead also found that `test/status-cli.test.mjs` and
+  `test/stalled-tasks.test.mjs` pinned the lines R3 replaces: T2 updates them.
+- `mock.png` is a visual reference. Where it differs from an R#.# (its bar
+  counts steps, for example), the R#.# rules.
+- T1 is already committed (f1e6105, run 20261226T020031Z-426123, cancelled):
+  a new run re-verifies it with no file change.
 - SEC-0027-P1 (Medium): file-derived text reached the terminal and the
   conversation unescaped. Folded in as R3.10 and R3.11 (T2, T5, T6).
 - SEC-0027-P2 (Low): a committed `aria statusline` command resolved through

@@ -141,7 +141,9 @@ spec 0012); no requirement below depends on it.
   SHALL print the R2.5 line or an empty line, write nothing to standard
   error and exit 0.
 - **R2.8** `aria statusline` SHALL finish in under 500 ms on a repository
-  with 50 runs, and SHALL NOT write any file.
+  with 50 runs, and SHALL NOT write any file nor create any directory, in
+  the worktree or in the git directory (no git object, SEC-0027-P4), also
+  when the active run has an accepted task and changed files.
 - **R2.9** WHEN the owner accepts the setup skill's offer, the project's
   `.claude/settings.local.json` SHALL gain a `statusLine` entry of type
   `command` whose command is `node "<absolute path of the installed
@@ -149,7 +151,12 @@ spec 0012); no requirement below depends on it.
   skill SHALL NOT write the status line to `.claude/settings.json` (it is
   committed, and a PATH-resolved `aria` would run whatever `aria` comes
   first on each collaborator's PATH) nor to `~/.claude/settings.json`, and
-  SHALL tell the owner how to remove the entry (SEC-0027-P2).
+  SHALL tell the owner how to remove the entry (SEC-0027-P2). It SHALL also
+  (SEC-0027-P8): run `git check-ignore` on the file first and, IF it is not
+  ignored, write nothing until the owner agrees to ignore it; IF a
+  `statusLine` already exists, show it and ask before replacing it; and tell
+  the owner to run setup again after a plugin upgrade, because the path
+  holds the plugin's version.
 
 ### R3. As the owner, I want `aria status` to show the step, the progress, the agents and their skills, so that one command tells me where the run is
 
@@ -181,7 +188,10 @@ spec 0012); no requirement below depends on it.
   status glyph, the owner, the task id, and, for a running task, the
   model of its agent type and the minutes since its last progress; for a
   pending task, the localized words "waits for" and its unfinished
-  `depends_on`.
+  `depends_on`. A task blocked for any other reason (a territory or resource
+  conflict, an attempt limit) SHALL end its line with `blocked: <reasons>`,
+  leaving out the `<dependency> not completed` ones, and a stalled task with
+  `stalled <minutes> min`, so nothing the old task lines told is lost.
 - **R3.6** WHEN at least one task is running, `aria status` SHALL print a
   Skills section, its heading the `skills` icon and the localized words
   "Skills (declared)" in bold Cyan, listing once each skill named in the
@@ -190,10 +200,12 @@ spec 0012); no requirement below depends on it.
 - **R3.7** IF an agent type has no definition file, no `skills:` key or no
   `model:` key, THEN `aria status` SHALL omit what is missing (no skill, no
   model) and SHALL NOT fail.
-- **R3.8** The existing lines of `aria status` (approval, stalled task,
-  last failure, `Next:`, the debug lines) SHALL keep their content and the
-  verbosity at which they show (plan 0002 B2, spec 0025), placed after the
-  sections above.
+- **R3.8** The existing approval, last failure, `Next:` and debug lines of
+  `aria status` SHALL keep their content and the verbosity at which they show
+  (plan 0002 B2), placed after the sections above. The old title, run state,
+  per-task and `<n> of <m> tasks accepted.` lines are replaced by R3.1 to
+  R3.5; the stalled label of spec 0025 R4.2 moves to the task's R3.5 line, at
+  every verbosity.
 - **R3.9** `aria status --json` SHALL print the same bytes as before this
   spec for the same run.
 - **R3.10** Every string that R2, R3 or R4 prints and that was read from a
@@ -204,6 +216,8 @@ spec 0012); no requirement below depends on it.
   owner as `x\u001b]52;c;Zm9v\u0007` with the backslashes literal, and no
   byte 0x1B or 0x07 from it reaches the output. Skill names and models are
   also subject to R3.11, which omits a value like this one (SEC-0027-P1).
+  This covers the R3.8 lines too: approval reasons, block reasons and
+  `Next:` (SEC-0027-P7).
 - **R3.11** IF a declared skill name or model does not match
   `^[A-Za-z0-9][A-Za-z0-9:._-]{0,63}$`, THEN R2, R3 and R4 SHALL omit it:
   `security`, `aria-orchestrator:test` and `claude-opus-5-5` show;
@@ -221,6 +235,10 @@ spec 0012); no requirement below depends on it.
   set (R1).
 - **R4.4** IF `--markdown` and `--json` are given together, THEN
   `aria status` SHALL exit non-zero naming both options.
+- **R4.5** IF an owner, a task id or a block reason does not match the R3.11
+  pattern, THEN `--markdown` SHALL print it, escaped as in R3.10, inside a
+  code span, each backtick in it replaced by `'`: the owner `[x](http://e)`
+  prints as `` `[x](http://e)` ``, never as a link (SEC-0027-P7).
 
 ### R5. As the owner, I want each step announced and each decision highlighted in the conversation, so that I never miss where the run is or that it waits for me
 

@@ -6,7 +6,7 @@
 ## 1. Approach
 
 Presentation only, on top of plan 0002 B2 (`lib/experience/`): no run state
-changes, no new state file, no AI call. Every value on screen comes from the
+changes, no new state file, no AI call. Every value `aria status` shows comes from the
 same summary `aria status` already reads (`summaryCommand` in
 `lib/run-controller.mjs`), plus three read-only lookups: the run's plan
 contract (`runContract`, for each task's `depends_on`, R3.5), the agent
@@ -18,7 +18,7 @@ Four surfaces, one renderer:
 
 ```text
                        ┌──────────────────────────────┐
- summaryCommand ──────▶│ lib/experience/run-view.mjs   │  data only: step, progress,
+ summary (see below) ─▶│ lib/experience/run-view.mjs   │  data only: step, progress,
  agent .md frontmatter▶│ buildRunView(summary, ctx)    │  agents, skills, approval
                        └──────────────┬───────────────┘
               ┌───────────────────────┼────────────────────────┐
@@ -57,12 +57,23 @@ Four surfaces, one renderer:
   is decided by `NO_COLOR` alone, not by `detectTerminal`'s TTY test,
   because stdout is a pipe there (R2.6). The Unicode decision still comes
   from `detectTerminal` (R1.5).
+- **Status line reads (R2.8, SEC-0027-P4).** It never calls
+  `summaryCommand` or `readyCommand`: with an accepted task they snapshot
+  the tree, which writes git objects. `status-line.mjs` builds the small
+  summary `buildRunView` needs from `readManifest`, `runContract` (owner
+  and task ids), `approvalStatus` and a plain read of
+  `.aria/runs/<id>/tasks/<task>.json` for each `state`; the controller's
+  own task-state reader creates the `tasks` directory, so it is not used. A
+  missing or unreadable task file counts as `pending`.
 - **Untrusted text (R3.10, R3.11).** The view builder is the one place that
   reads file-derived strings, so it escapes them there with `escapeControl`
   and drops skill and model names outside the R3.11 pattern; the three
   renderers only add glyphs and ANSI of their own around already-safe text.
   The pattern also keeps arbitrary prose from a repository's agent files out
-  of the Markdown the Lead pastes into the conversation.
+  of the Markdown the Lead pastes into the conversation. Approval reasons,
+  block reasons and `next` are view fields too, so the R3.8 lines print the
+  escaped copy. `renderRunMarkdown` puts an owner, task id or reason outside
+  the pattern in a code span (R4.5, SEC-0027-P7).
 - **Markdown (R4).** `renderRunMarkdown` builds strings from the view with
   the theme created with `color: false`, so no path can emit ESC (R4.2).
 - **Locale (R6).** `lib/experience/strings.mjs` loads
@@ -194,7 +205,8 @@ removing the `statusLine` key undoes it. `--json` outputs are unchanged
   break it. T2 extends it rather than T1 changing it.
 - **Locales read by the approval template.** `lib/approval-template.mjs`
   reads only the `approval` key; adding `experience` leaves the question
-  bytes unchanged. T2 pins that with the existing approval-template tests.
+  bytes unchanged. T2 pins the whole `approval` object of both locales in
+  `test/question-hook.test.mjs`, which T3 runs (SEC-0027-P6).
 
 ## 5. Verification
 
@@ -204,12 +216,13 @@ removing the `statusLine` key undoes it. `--json` outputs are unchanged
 | R1.2–R1.5 | `test/display-settings.test.mjs`: `resolveIconSet` over the R1 table rows; `aria validate config` with `display.icons: "big"` |
 | R1.6, R1.7 | `test/run-view.test.mjs` and `test/status-line.test.mjs`: rendered `aria status` and `aria statusline` per set; `NO_COLOR=1` output has glyphs and no ESC |
 | R2.1–R2.7 | `test/status-line.test.mjs`: `aria statusline` spawned with fixture runs and stdin variants; exit code 0 and empty stderr on bad input |
-| R2.8 | 50 fixture runs; elapsed under 500 ms; directory tree digest unchanged |
+| R2.8 | 50 fixture runs; an accepted task with a pending dependent; elapsed under 500 ms; digest of the tree, `.git` included, unchanged |
 | R2.9 | text check of `skills/setup/SKILL.md` (`.claude/settings.local.json`, absolute `node … bin/aria.mjs statusline`, never `.claude/settings.json` or the global file, removal instructions) |
 | R3.1–R3.8 | `test/run-view.test.mjs` and the existing `test/status*.test.mjs` |
 | R3.3 | the five rows of the R3.3 table |
-| R3.9 | T5's `differential` against T2: `node test/helpers/status-json-sample.mjs` prints the same bytes |
+| R3.9 | T5's `differential` against T2: `node test/helpers/status-json-sample.mjs` prints the same `<case><TAB><result>` lines |
 | R3.10, R3.11 | `test/run-view.test.mjs` and `test/status-line.test.mjs`: a plan with the R3.10 owner, and an agent file with the R3.11 examples; no 0x1B or 0x07 from them in any of the three outputs |
+| R4.5 | `test/run-view.test.mjs`: a link-shaped owner and one with a backtick print in a code span |
 | R4.1–R4.4 | `aria status --markdown` with `FORCE_COLOR=1`: no 0x1B; `--markdown --json` exits non-zero |
 | R5.1–R5.5 | text checks of `skills/orchestrate/SKILL.md`; `aria validate contracts` |
 | R6.1–R6.3 | key parity test; a `pt-BR` config renders `Etapa 4 de 12 — Plano e aprovação`; a missing key falls back and is reported |
