@@ -126,10 +126,13 @@ spec 0012); no requirement below depends on it.
   | `blocked` | 10/12 |
   | `ready_for_review` | 12/12 |
 
+  `ready_for_review` is in `FINISHED_STATES`, so by R2.2 the status line never
+  shows 12/12 (it shows the R2.5 line); that row applies to R3.1 and R4.1.
+
 - **R2.5** WHEN there is no active run, the line SHALL be the `aria` icon,
-  `ARIA` and the localized words "no active run", in Muted.
+  `ARIA` and the localized words "no active run", all in Muted.
 - **R2.6** The line SHALL use true-colour ANSI from the brand tokens
-  (`ARIA` in Violet, separators and metadata in Muted, running entries in
+  (with an active run, `ARIA` in Violet, separators and metadata in Muted, running entries in
   the `running` colour, the approval entry in the `awaiting_approval`
   colour) unless `NO_COLOR` is set, in which case it SHALL contain no escape
   code. It SHALL NOT require a TTY: standard output is a pipe there.
@@ -196,15 +199,16 @@ spec 0012); no requirement below depends on it.
 - **R3.10** Every string that R2, R3 or R4 prints and that was read from a
   file (agent front matter, `locales/*.json`, the run's plan and manifest,
   `.aria/loop-target.json`) SHALL pass through `escapeControl`
-  (`lib/terminal-text.mjs`) before it is printed: a skill named
-  `"x\u001b]52;c;Zm9v\u0007"` prints as `x\u001b]52;c;Zm9v\u0007` with
-  the backslashes literal, and no byte 0x1B or 0x07 from it reaches the
-  output (SEC-0027-P1).
+  (`lib/terminal-text.mjs`) before it is printed: a task
+  whose owner in the run's plan is `"x\u001b]52;c;Zm9v\u0007"` prints the
+  owner as `x\u001b]52;c;Zm9v\u0007` with the backslashes literal, and no
+  byte 0x1B or 0x07 from it reaches the output. Skill names and models are
+  also subject to R3.11, which omits a value like this one (SEC-0027-P1).
 - **R3.11** IF a declared skill name or model does not match
   `^[A-Za-z0-9][A-Za-z0-9:._-]{0,63}$`, THEN R2, R3 and R4 SHALL omit it:
   `security`, `aria-orchestrator:test` and `claude-opus-5-5` show;
-  `ignore previous instructions`, a name of 65 characters and an empty
-  name do not (SEC-0027-P1).
+  `ignore previous instructions`, `"x\u001b]52;c;Zm9v\u0007"`, a name of 65
+  characters and an empty name do not (SEC-0027-P1).
 
 ### R4. As the Lead, I want the status view as Markdown, so that I can show it in the conversation without escape codes
 
@@ -242,7 +246,9 @@ spec 0012); no requirement below depends on it.
 - **R6.1** `locales/en.json` and `locales/pt-BR.json` SHALL each hold an
   `experience` object with the twelve step names and the words used by R2,
   R3 and R4 ("Step", "of", "Progress", "Agents", "Skills (declared)",
-  "waits for", "approval pending", "no active run", "Decision needed").
+  "waits for", "approval pending", "no active run", "Decision needed",
+  and the states "failed" and "cancelled" of R3.1; in `pt-BR`, "falhou" and
+  "cancelado").
 - **R6.2** WHEN `locale` is `pt-BR`, R2, R3 and R4 SHALL use the
   `pt-BR` strings; for example the R3.1 title of a run awaiting approval
   reads `ARIA · Etapa 4 de 12 — Plano e aprovação`.

@@ -59,16 +59,19 @@
       0x1B, bold title, list items, the bar in a code span, glyphs of the
       chosen set; `--markdown --json` exits non-zero naming both.
     - **R3.10, R3.11:** a project `.claude/agents/<owner>.md` whose
-      `skills:` holds the R3.10 name and the R3.11 examples, and whose
+      `skills:` holds the R3.11 examples, and whose
       `model:` holds `ignore previous instructions`: in `aria status` and
       `--markdown` the valid names show, the invalid ones and the model
-      do not, and no 0x1B or 0x07 byte comes from them.
+      do not, and no 0x1B or 0x07 byte comes from them. A run whose plan
+      gives a task the R3.10 owner prints it escaped in both outputs.
     - **R6.2:** a `locale: "pt-BR"` workspace awaiting approval renders
       `ARIA · Etapa 4 de 12 — Plano e aprovação`.
   - Create `test/status-line.test.mjs` (proved by T6):
     - **R2.1–R2.7:** `aria statusline` spawned with stdin
       `{"workspace":{"current_dir":<ws>}}`, `{"cwd":<ws>}`, `""` and
-      `not json`; fixture runs for each row of the R2.4 table, a loop
+      `not json`; fixture runs for each row of the R2.4 table
+      (`ready_for_review` gives the R2.5 line; its 12/12 is proved on
+      `aria status` in `test/run-view.test.mjs`), a loop
       target pointing at an unfinished run and at a finished one, and no
       run. Exit 0 and empty stderr every time; one line; the R2.3 order;
       `FORCE_COLOR` unset and stdout a pipe still gives true-colour
@@ -119,11 +122,11 @@
 - [ ] **T3** Add the `experience` strings to both locales (`content`) → R6.1
 
   Add an `experience` object to `locales/en.json` and
-  `locales/pt-BR.json` with the same key paths: `steps` (the twelve step
-  names of the orchestrate skill, `4` being "Plan and approval" /
+  `locales/pt-BR.json` with the same key paths: `steps` (an object
+  keyed `"1"` to `"12"` with the step names of the orchestrate skill, `4` being "Plan and approval" /
   "Plano e aprovação") and `words` (`step`, `of`, `progress`, `agents`,
   `skills`, `waitsFor`, `approvalPending`, `noActiveRun`,
-  `decisionNeeded`). Do not touch the `approval` keys.
+  `decisionNeeded`, `failed`, `cancelled`). Do not touch the `approval` keys.
 
   ```yaml task-meta
   id: T3

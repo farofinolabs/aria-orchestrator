@@ -209,7 +209,7 @@ removing the `statusLine` key undoes it. `--json` outputs are unchanged
 | R3.1–R3.8 | `test/run-view.test.mjs` and the existing `test/status*.test.mjs` |
 | R3.3 | the five rows of the R3.3 table |
 | R3.9 | T5's `differential` against T2: `node test/helpers/status-json-sample.mjs` prints the same bytes |
-| R3.10, R3.11 | `test/run-view.test.mjs` and `test/status-line.test.mjs`: an agent file with the R3.10 skill and the R3.11 examples; no 0x1B or 0x07 from them in any of the three outputs |
+| R3.10, R3.11 | `test/run-view.test.mjs` and `test/status-line.test.mjs`: a plan with the R3.10 owner, and an agent file with the R3.11 examples; no 0x1B or 0x07 from them in any of the three outputs |
 | R4.1–R4.4 | `aria status --markdown` with `FORCE_COLOR=1`: no 0x1B; `--markdown --json` exits non-zero |
 | R5.1–R5.5 | text checks of `skills/orchestrate/SKILL.md`; `aria validate contracts` |
 | R6.1–R6.3 | key parity test; a `pt-BR` config renders `Etapa 4 de 12 — Plano e aprovação`; a missing key falls back and is reported |
