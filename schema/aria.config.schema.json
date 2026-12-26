@@ -122,6 +122,31 @@
         }
       }
     },
+    "release": {
+      "description": "Settings of aria release check, prepare and notes. aria validate config also reports a path that does not exist or whose real path leaves the repository.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "versionFiles": {
+          "description": "JSON files whose top-level \"version\" holds the project's version.",
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/containedPath" },
+          "default": ["package.json"]
+        },
+        "changelog": {
+          "description": "The CHANGELOG with the ## Unreleased section.",
+          "$ref": "#/$defs/containedPath",
+          "default": "CHANGELOG.md"
+        },
+        "tagPrefix": {
+          "description": "Text before the version in a release tag. May be empty.",
+          "type": "string",
+          "pattern": "^([A-Za-z0-9][A-Za-z0-9._/-]*)?$",
+          "default": "v"
+        }
+      }
+    },
     "locale": {
       "description": "Language of the approval label and the questions ARIA asks.",
       "enum": ["en", "pt-BR"],
