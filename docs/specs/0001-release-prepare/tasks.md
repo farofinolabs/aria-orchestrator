@@ -1,7 +1,7 @@
 # Tasks: release prepare
 
 **Spec ID:** 0001
-**Status:** Draft
+**Status:** Implemented (run 20261226T021251Z-3ddf68, commits 502c4ff, c1f7017, fb9c8e6; release 0.2.21); every R#.# verified by npm test (1497/1497) and the final security review (no blocking finding). Known issues: SEC-0001-F1 (release paths may name .git/.aria/.claude files), F2 (read errors surface as an uncaught exception), F3 (validate config prints problems unescaped, pre-existing), F4 (local tag check also resolves a branch named refs/tags/…, fails closed), F5 (ls-remote over ssh may still prompt; HTTPS remotes lose credential helpers), F6 (tagPrefix pattern allows names git refuses; spec 0002 should run check-ref-format); follow-up SEC-0001-P1 is #128.
 
 <!-- The version bump, the CHANGELOG version section, the `release` object in
      this repository's aria.config.json and the Status: lines are the Lead's
@@ -9,7 +9,7 @@
 
 ## Tasks
 
-- [ ] **T1** Write the failing tests for R1 to R6 (`test`) → R1.1, R1.2, R1.3, R1.4, R1.5, R1.6, R1.7, R1.8, R1.9, R2.1, R2.2, R2.3, R3.1, R3.2, R3.3, R3.4, R3.5, R4.1, R4.2, R5.1, R5.2, R5.3, R5.4, R6.1, R6.2, R6.3, R6.4, R6.5
+- [x] **T1** Write the failing tests for R1 to R6 (`test`) → R1.1, R1.2, R1.3, R1.4, R1.5, R1.6, R1.7, R1.8, R1.9, R2.1, R2.2, R2.3, R3.1, R3.2, R3.3, R3.4, R3.5, R4.1, R4.2, R5.1, R5.2, R5.3, R5.4, R6.1, R6.2, R6.3, R6.4, R6.5
 
   Create `test/release.test.mjs`, one test per criterion of R1 to R5.3 and
   R6, against temporary git repositories with a bare `origin`, built on
@@ -54,7 +54,7 @@
     - node --check test/release-docs.test.mjs
   ```
 
-- [ ] **T2** Add `lib/release.mjs`, the `release` commands and the config's `release` object (`engine`) → R1.1, R1.2, R1.3, R1.4, R1.5, R1.6, R1.7, R1.8, R1.9, R2.1, R2.2, R2.3, R3.1, R3.2, R3.3, R3.4, R3.5, R4.1, R4.2, R5.1, R5.2, R5.3, R6.1, R6.2, R6.3, R6.4, R6.5
+- [x] **T2** Add `lib/release.mjs`, the `release` commands and the config's `release` object (`engine`) → R1.1, R1.2, R1.3, R1.4, R1.5, R1.6, R1.7, R1.8, R1.9, R2.1, R2.2, R2.3, R3.1, R3.2, R3.3, R3.4, R3.5, R4.1, R4.2, R5.1, R5.2, R5.3, R6.1, R6.2, R6.3, R6.4, R6.5
 
   As in design.md §1 and §2. Export `defaultBase` from `lib/push-gate.mjs`
   without changing what it does; `check` uses it for R1.3. Add no
@@ -80,7 +80,7 @@
     - node --test test/tool-guard.test.mjs
   ```
 
-- [ ] **T3** Document the commands and the config in `README.md`, and add the CHANGELOG entry (`content`) → R5.4
+- [x] **T3** Document the commands and the config in `README.md`, and add the CHANGELOG entry (`content`) → R5.4
 
   In the CLI section of `README.md`, document `aria release check`,
   `prepare <version>` and `notes <version>`, `--json`, and the `release`
@@ -98,7 +98,7 @@
     - node bin/aria.mjs validate contracts
   ```
 
-- [ ] **T4** Run the full suite on the integrated change (`test`) → R1.1, R3.1, R5.1, R5.4, R6.2
+- [x] **T4** Run the full suite on the integrated change (`test`) → R1.1, R3.1, R5.1, R5.4, R6.2
 
   Reruns every test together once T2 and T3 are accepted; writes
   nothing.
@@ -114,9 +114,9 @@
 
 ## Done criteria
 
-- [ ] Every R#.# verified by `npm test`, with every earlier test still green.
-- [ ] After `aria run close`, `release.versionFiles` lists `package.json`
+- [x] Every R#.# verified by `npm test`, with every earlier test still green.
+- [x] After `aria run close`, `release.versionFiles` lists `package.json`
       and `.claude-plugin/plugin.json` in `aria.config.json`, and
       `aria release check` run on this repository's branch, its output in
       the pull request (R1.3 is expected to report on a branch).
-- [ ] `Status:` updated in the three files.
+- [x] `Status:` updated in the three files.
