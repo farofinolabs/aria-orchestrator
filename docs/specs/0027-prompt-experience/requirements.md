@@ -140,10 +140,13 @@ spec 0012); no requirement below depends on it.
 - **R2.8** `aria statusline` SHALL finish in under 500 ms on a repository
   with 50 runs, and SHALL NOT write any file.
 - **R2.9** WHEN the owner accepts the setup skill's offer, the project's
-  `.claude/settings.json` SHALL gain a `statusLine` entry of type `command`
-  running `aria statusline`, keeping every other key; the setup skill SHALL
-  never write `~/.claude/settings.json`, and SHALL tell the owner how to
-  remove the entry.
+  `.claude/settings.local.json` SHALL gain a `statusLine` entry of type
+  `command` whose command is `node "<absolute path of the installed
+  plugin's bin/aria.mjs>" statusline`, keeping every other key. The setup
+  skill SHALL NOT write the status line to `.claude/settings.json` (it is
+  committed, and a PATH-resolved `aria` would run whatever `aria` comes
+  first on each collaborator's PATH) nor to `~/.claude/settings.json`, and
+  SHALL tell the owner how to remove the entry (SEC-0027-P2).
 
 ### R3. As the owner, I want `aria status` to show the step, the progress, the agents and their skills, so that one command tells me where the run is
 
@@ -190,6 +193,18 @@ spec 0012); no requirement below depends on it.
   sections above.
 - **R3.9** `aria status --json` SHALL print the same bytes as before this
   spec for the same run.
+- **R3.10** Every string that R2, R3 or R4 prints and that was read from a
+  file (agent front matter, `locales/*.json`, the run's plan and manifest,
+  `.aria/loop-target.json`) SHALL pass through `escapeControl`
+  (`lib/terminal-text.mjs`) before it is printed: a skill named
+  `"x\u001b]52;c;Zm9v\u0007"` prints as `x\u001b]52;c;Zm9v\u0007` with
+  the backslashes literal, and no byte 0x1B or 0x07 from it reaches the
+  output (SEC-0027-P1).
+- **R3.11** IF a declared skill name or model does not match
+  `^[A-Za-z0-9][A-Za-z0-9:._-]{0,63}$`, THEN R2, R3 and R4 SHALL omit it:
+  `security`, `aria-orchestrator:test` and `claude-opus-5-5` show;
+  `ignore previous instructions`, a name of 65 characters and an empty
+  name do not (SEC-0027-P1).
 
 ### R4. As the Lead, I want the status view as Markdown, so that I can show it in the conversation without escape codes
 

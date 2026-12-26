@@ -26,7 +26,7 @@
     - node --test test/brand.test.mjs
   ```
 
-- [ ] **T2** Write the failing tests for the icon set, the status view, the Markdown view, the status line and the locale strings (`test`) → R1.1, R1.2, R1.3, R1.4, R1.5, R1.6, R1.7, R2.1, R2.2, R2.3, R2.4, R2.5, R2.6, R2.7, R2.8, R3.1, R3.2, R3.3, R3.4, R3.5, R3.6, R3.7, R3.8, R3.9, R4.1, R4.2, R4.3, R4.4, R5.1, R5.2, R5.3, R5.4, R5.5, R6.1, R6.2, R6.3, R7.1, R7.2
+- [ ] **T2** Write the failing tests for the icon set, the status view, the Markdown view, the status line and the locale strings (`test`) → R1.1, R1.2, R1.3, R1.4, R1.5, R1.6, R1.7, R2.1, R2.2, R2.3, R2.4, R2.5, R2.6, R2.7, R2.8, R3.1, R3.2, R3.3, R3.4, R3.5, R3.6, R3.7, R3.8, R3.9, R3.10, R3.11, R4.1, R4.2, R4.3, R4.4, R5.1, R5.2, R5.3, R5.4, R5.5, R6.1, R6.2, R6.3, R7.1, R7.2
 
   - Extend `test/brand.test.mjs` (R1.1): every `status` entry has a `nerd`
     of one character in U+E000–U+F8FF; `icon` has `aria`, `step`,
@@ -58,6 +58,11 @@
     - **R4.1–R4.4:** `aria status --markdown` with `FORCE_COLOR=1` has no
       0x1B, bold title, list items, the bar in a code span, glyphs of the
       chosen set; `--markdown --json` exits non-zero naming both.
+    - **R3.10, R3.11:** a project `.claude/agents/<owner>.md` whose
+      `skills:` holds the R3.10 name and the R3.11 examples, and whose
+      `model:` holds `ignore previous instructions`: in `aria status` and
+      `--markdown` the valid names show, the invalid ones and the model
+      do not, and no 0x1B or 0x07 byte comes from them.
     - **R6.2:** a `locale: "pt-BR"` workspace awaiting approval renders
       `ARIA · Etapa 4 de 12 — Plano e aprovação`.
   - Create `test/status-line.test.mjs` (proved by T6):
@@ -69,6 +74,8 @@
       `FORCE_COLOR` unset and stdout a pipe still gives true-colour
       escapes; `NO_COLOR=1` gives none.
     - **R1.6, R1.7 for the status line:** as for `aria status`.
+    - **R3.10 for the status line:** a run whose loop target and plan carry
+      an owner-controlled string with ESC prints it escaped.
     - **R2.8:** 50 fixture runs; elapsed under 500 ms; the workspace
       file list and contents unchanged after the call.
   - Create `test/prompt-experience-text.test.mjs` (R2.9, R5.1–R5.5,
@@ -76,7 +83,8 @@
     form, `aria status --markdown` at steps 4, 6, 11 and after a handoff,
     "Decision needed" before every question, the approval template kept
     verbatim, no instruction to use colour or emojis),
-    `skills/setup/SKILL.md` (project `.claude/settings.json` only, never
+    `skills/setup/SKILL.md` (`.claude/settings.local.json` with an absolute
+    `node … bin/aria.mjs statusline`, never `.claude/settings.json` or
     `~/.claude/settings.json`, removal instructions) and
     `docs/brand/identity.md` (every `U+F…` in its icon table equals the
     token; the opt-in, no-font and no-emoji rules).
@@ -152,7 +160,7 @@
     - node --test test/brand.test.mjs
   ```
 
-- [ ] **T5** Build the run view, the new `aria status` sections and `--markdown` (`engine`) → R1.6, R1.7, R3.1, R3.2, R3.3, R3.4, R3.5, R3.6, R3.7, R3.8, R3.9, R4.1, R4.2, R4.3, R4.4
+- [ ] **T5** Build the run view, the new `aria status` sections and `--markdown` (`engine`) → R1.6, R1.7, R3.1, R3.2, R3.3, R3.4, R3.5, R3.6, R3.7, R3.8, R3.9, R3.10, R3.11, R4.1, R4.2, R4.3, R4.4
 
   `lib/experience/run-view.mjs` (`buildRunView`, `RUN_STATE_STEP`,
   `readAgentFrontmatter`), the sections in
@@ -178,7 +186,7 @@
     - node --test test/status-cli.test.mjs
   ```
 
-- [ ] **T6** Add `aria statusline` (`engine`) → R2.1, R2.2, R2.3, R2.4, R2.5, R2.6, R2.7, R2.8
+- [ ] **T6** Add `aria statusline` (`engine`) → R2.1, R2.2, R2.3, R2.4, R2.5, R2.6, R2.7, R2.8, R3.10
 
   `lib/experience/status-line.mjs` and the `statusline` command in
   `bin/aria.mjs` (design.md §1), sharing `buildRunView` and
@@ -204,8 +212,10 @@
     one line per dispatch and handoff, and no colour or emojis in
     messages.
   - `skills/setup/SKILL.md`: offer the status line; on yes, add the
-    design.md §2 `statusLine` entry to the project `.claude/settings.json`
-    keeping every other key; never the global file; say how to remove it.
+    design.md §2 `statusLine` entry, with the installed plugin's absolute
+    `bin/aria.mjs`, to the project `.claude/settings.local.json` keeping
+    every other key; never `.claude/settings.json`, never the global file;
+    say how to remove it.
     Mention `display.icons: "nerd"` for owners with a Nerd Font.
   - `docs/brand/identity.md`: the design.md §2 icon table with code
     points; the opt-in, no-font, no-emoji rules.
@@ -252,6 +262,15 @@
   test outside its own paths. Every later task depends on it through T2.
 - T5 and T6 both edit `bin/aria.mjs`; T6 depends on T5 so each is
   committed before the next is dispatched.
+
+## Security pre-review (folded in before approval)
+
+- SEC-0027-P1 (Medium): file-derived text reached the terminal and the
+  conversation unescaped. Folded in as R3.10 and R3.11 (T2, T5, T6).
+- SEC-0027-P2 (Low): a committed `aria statusline` command resolved through
+  each collaborator's PATH. Folded in as the new R2.9 (T2, T7).
+- SEC-0027-P3 (Info): the site build reads only `color` from the tokens, so
+  T1's new fields do not reach the page; S0026-C1 is unaffected.
 
 ## Release
 
