@@ -18,15 +18,23 @@
     "brand": { "from": "#7C3AED", "to": "#22D3EE", "use": "logo only; avoid elsewhere" }
   },
   "status": {
-    "success": { "value": "#34D399", "symbol": "✓", "ascii": "[ok]" },
-    "warning": { "value": "#FBBF24", "symbol": "!", "ascii": "[!]" },
-    "error": { "value": "#F87171", "symbol": "✗", "ascii": "[x]" },
-    "info": { "value": "#22D3EE", "symbol": "i", "ascii": "[i]" },
-    "pending": { "value": "#94A3B8", "symbol": "○", "ascii": "[ ]" },
-    "running": { "value": "#A78BFA", "symbol": "→", "ascii": "[>]" },
-    "awaiting_approval": { "value": "#FBBF24", "symbol": "◆", "ascii": "[?]" },
-    "skipped": { "value": "#94A3B8", "symbol": "–", "ascii": "[-]" },
-    "blocked": { "value": "#F87171", "symbol": "■", "ascii": "[#]" }
+    "success": { "value": "#34D399", "symbol": "✓", "nerd": "\uF00C", "ascii": "[ok]" },
+    "warning": { "value": "#FBBF24", "symbol": "!", "nerd": "\uF071", "ascii": "[!]" },
+    "error": { "value": "#F87171", "symbol": "✗", "nerd": "\uF00D", "ascii": "[x]" },
+    "info": { "value": "#22D3EE", "symbol": "i", "nerd": "\uF05A", "ascii": "[i]" },
+    "pending": { "value": "#94A3B8", "symbol": "○", "nerd": "\uF10C", "ascii": "[ ]" },
+    "running": { "value": "#A78BFA", "symbol": "→", "nerd": "\uF04B", "ascii": "[>]" },
+    "awaiting_approval": { "value": "#FBBF24", "symbol": "◆", "nerd": "\uF023", "ascii": "[?]" },
+    "skipped": { "value": "#94A3B8", "symbol": "–", "nerd": "\uF068", "ascii": "[-]" },
+    "blocked": { "value": "#F87171", "symbol": "■", "nerd": "\uF05E", "ascii": "[#]" }
+  },
+  "icon": {
+    "aria": { "symbol": "◆", "nerd": "\uF0E7", "ascii": "" },
+    "step": { "symbol": "◆", "nerd": "\uF0AE", "ascii": ">>" },
+    "progress": { "symbol": "", "nerd": "\uF080", "ascii": "" },
+    "agents": { "symbol": "", "nerd": "\uF0C0", "ascii": "" },
+    "skills": { "symbol": "", "nerd": "\uF0AD", "ascii": "" },
+    "decision": { "symbol": "◆", "nerd": "\uF059", "ascii": "[?]" }
   },
   "font": {
     "sans": {
