@@ -84,7 +84,8 @@
 - **Refusals of a push** get the accepted form in one place, in `gate`
   (R2.14).
 - **The `pr` allowance** parses the command and needs exactly one, as
-  `prApiAllowed` does (R4.3).
+  `prApiAllowed` does; the read rules of `auditorCommandProblem`, shared by
+  every read-only agent, treat a newline and a lone `&` as chaining (R4.3).
 - **Remote lookups.** `plan` and R3.2 use the lookup of `lib/release.mjs`,
   which ignores the global config, credential helpers included
   (SEC-0001-F5). A private HTTPS remote can fail it; the refusal and the

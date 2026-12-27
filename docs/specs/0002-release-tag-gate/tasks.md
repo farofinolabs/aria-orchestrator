@@ -90,7 +90,8 @@
 
   Implemented in run 20261226T222734Z-221a33 (0f2418d), except R2.13, R2.14
   and R4.3, which its final review found (SEC-0002-P43 to P45, P49): this
-  attempt adds those three and changes nothing else.
+  attempt adds those three, in `lib/push-gate.mjs` and
+  `hooks/tool-guard.mjs`, and changes nothing else.
 
   ```yaml task-meta
   id: T3
@@ -116,7 +117,7 @@
 - [ ] **T4** Rewrite the README's "Hooks" section, one row per `hooks.json` entry with what it denies and writes, including the gate; state the accepted risks of design.md §4, the ruleset that covers hidden pushes and the comparison of the 12 digits; document `aria release plan` beside the other `release` commands; add the CHANGELOG entry under `## Unreleased` (`content`) → R5.1, R5.2, R5.3, R5.4, R5.5
 
   Written in run 20261226T190757Z-3ef06a (ec6f0cc), except R5.5, which the
-  final review found (SEC-0002-P48, P50): this attempt adds those
+  final review found (SEC-0002-P48, P50, P55): this attempt adds those
   statements, and checks the section against the code of T3.
 
   ```yaml task-meta
@@ -175,7 +176,8 @@
   (R2.12, SEC-0002-P39) and is green from the start: project hooks on `Bash`
   and `Bash|Monitor` are listed; `AskUserQuestion|Monitor`, `Monitor` and a
   `PreToolUse` hook with no matcher are not. R3.10 is already implemented,
-  so its tests are green from the start too.
+  so its tests are green from the start too. The allowed examples run in a
+  fixture with no running task, except those of R4.3.
 
   ```yaml task-meta
   id: T7
