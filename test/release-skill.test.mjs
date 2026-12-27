@@ -184,6 +184,53 @@ test("R2.8: before step 1, the skill stops where CI publishes or the project for
 	assert.match(before, /project['’]s own release process/i);
 });
 
+// R2.11: what the check before the tag push says. The words are loose; the
+// commands, the expected output and the stop are not.
+const GH_RESOLVED = /git config --get-regexp\s+(['"])\^remote\\\.\.\*\\\.gh-resolved\$\1/;
+const TAG_PUSH = /git push origin <full commit>:refs\/tags\/<tag>/;
+const MARK = /remote\.origin\.gh-resolved[ =]base/;
+const ORIGIN_ALONE =
+	/only remote|only (has |have )?`?origin`?(?![\w.])|`?origin`? (is )?(alone|only)\b|just `?origin`?(?![\w.])|(one|single) remote/i;
+const OTHER_REMOTES =
+	/(other|another|second|more|several|additional) remotes?\b|more than (one remote|`?origin`?(?![\w.]))|remotes? (besides|other than|beyond) `?origin/i;
+const NO_OUTPUT = /no output|nothing|empty|prints none|no lines?\b/i;
+const STOP = /\bstops?\b/i;
+
+test("R2.11: before the tag push the Lead checks gh's default repository, and stops on anything else", () => {
+	const { body } = skill();
+	const command = body.search(GH_RESOLVED);
+	assert.ok(command >= 0, "R2.11: expected `git config --get-regexp '^remote\\..*\\.gh-resolved$'` in the skill, observed none");
+	const push = body.search(TAG_PUSH);
+	assert.ok(push >= 0, "R2.11: no tag push command in the skill");
+	assert.ok(command < push, `R2.11: expected the check before the tag push, observed it at ${command} and the push at ${push}`);
+
+	// The step that holds the check, up to the push command.
+	const region = body.slice(Math.max(body.lastIndexOf("\n### ", command), 0), push);
+	const all = clauses(region);
+	const expect = (list, what, ...patterns) =>
+		assert.ok(
+			list.some((item) => patterns.every((pattern) => pattern.test(item))),
+			`R2.11: expected ${what} (${patterns.join(" and ")}), observed ${JSON.stringify(list)}`,
+		);
+
+	assert.match(
+		region,
+		/(`|^[ \t]*)git remote( -v)?[ \t]*(`|#|$)/m,
+		"R2.11 (SEC-0003-P19): expected the Lead to run `git remote` alongside",
+	);
+	expect(all, "the output allowed with `origin` alone: none, or the mark", ORIGIN_ALONE, NO_OUTPUT, MARK);
+	expect(all, "the output allowed with other remotes: only the mark", OTHER_REMOTES, MARK, /\bonly\b|exactly|nothing else|\balone\b/i);
+	expect(all, "that other remotes with no output is a stop", OTHER_REMOTES, NO_OUTPUT, STOP);
+	expect(
+		blocks(region),
+		"a stop before the push on anything else",
+		/(anything|any) else|any(thing)? other|other output|otherwise|differs?\b|does not match/i,
+		STOP,
+		/before (the |this |that )?(tag )?push|before pushing|(not|never) push|without pushing/i,
+	);
+	expect(blocks(region), "that the owner runs `gh repo set-default`", /\bowner\b/i, /gh repo set-default/);
+});
+
 test("R2.10: the skill is started by a person only and pre-approves no tool", () => {
 	const { frontmatter } = skill();
 	assert.match(frontmatter, /^disable-model-invocation:\s*true\s*$/m);

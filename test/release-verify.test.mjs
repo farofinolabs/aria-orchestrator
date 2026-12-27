@@ -17,7 +17,6 @@ import {
 	accessSync,
 	chmodSync,
 	constants,
-	cpSync,
 	mkdirSync,
 	mkdtempSync,
 	readFileSync,
@@ -130,37 +129,25 @@ ${notes}
 
 const packageJson = (version) => `${JSON.stringify({ name: "fixture", version }, null, 2)}\n`;
 
-// `root` on `main`, also `origin/main` of a bare origin, holding the files.
-function buildTemplate(files) {
-	const base = temporary("aria-verify-template-");
-	const root = join(base, "root");
+const defaultFiles = () => ({ "package.json": packageJson(VERSION), "CHANGELOG.md": changelog(VERSION) });
+
+// `root` on `main`, also `origin/main` of a bare origin, holding `files`. Each
+// project is built with git from nothing: no `.git` directory is ever copied
+// or removed here, because `cpSync` of a new one failed at random with ENOENT.
+function project(files = defaultFiles()) {
+	const base = temporary("aria-verify-");
 	const origin = join(base, "origin.git");
-	const made = createWorkspace();
-	cpSync(made, root, { recursive: true });
-	rmSync(made, { recursive: true, force: true });
-	rmSync(join(root, ".git"), { recursive: true, force: true });
-	git(root, ["init", "-q", "-b", "main"]);
+	// Already a repository on `main`; this project's files go on top.
+	const root = createWorkspace();
+	temporaries.push(root);
 	for (const [path, content] of Object.entries(files)) writeFile(root, path, content);
 	git(root, ["add", "-A"]);
-	git(root, ["commit", "-q", "-m", "fixture"]);
+	git(root, ["commit", "-q", "-m", "release files"]);
 	mkdirSync(origin);
 	git(origin, ["init", "-q", "--bare", "-b", "main"]);
 	git(root, ["remote", "add", "origin", origin]);
 	git(root, ["push", "-q", "origin", "main"]);
 	git(root, ["remote", "set-head", "origin", "main"]);
-	return { root, origin };
-}
-
-let prepared;
-function project(source) {
-	source ??= prepared ??= buildTemplate({ "package.json": packageJson(VERSION), "CHANGELOG.md": changelog(VERSION) });
-	const base = temporary("aria-verify-");
-	const root = join(base, "root");
-	const origin = join(base, "origin.git");
-	cpSync(source.root, root, { recursive: true, preserveTimestamps: true });
-	cpSync(source.origin, origin, { recursive: true });
-	const config = join(root, ".git", "config");
-	writeFileSync(config, readFileSync(config, "utf8").replaceAll(source.origin, origin));
 	const home = join(base, "home");
 	mkdirSync(home);
 	const p = {
@@ -309,8 +296,8 @@ const publish = (p, release = {}, tag = TAG) =>
 	ghState(p, (state) => (state.releases[tag] = { isDraft: false, body: NOTES, ...release }));
 
 // A release that came out whole.
-async function released(source) {
-	const p = project(source);
+async function released(files) {
+	const p = project(files);
 	await consume(p);
 	tagOnOrigin(p);
 	publish(p);
@@ -381,12 +368,10 @@ describe("aria release verify", { concurrency: 8 }, () => {
 // ============================================================================
 
 test("R1.1: check, prepare, merge, plan, click, tag push, release and verify exit 0", async () => {
-	const p = project(
-		buildTemplate({
-			"package.json": packageJson("0.2.0"),
-			"CHANGELOG.md": `# Changelog\n\n## Unreleased\n\n${NOTES}\n\n## 0.2.0 — 2026-01-02\n\n- Older entry.\n`,
-		}),
-	);
+	const p = project({
+		"package.json": packageJson("0.2.0"),
+		"CHANGELOG.md": `# Changelog\n\n## Unreleased\n\n${NOTES}\n\n## 0.2.0 — 2026-01-02\n\n- Older entry.\n`,
+	});
 	await ariaOk(p, ["release", "check"]);
 	git(p.root, ["checkout", "-q", "-b", `release/${VERSION}`]);
 	await ariaOk(p, ["release", "prepare", VERSION]);
@@ -521,14 +506,12 @@ test("R1.3: a version file at the approved commit that holds another version is 
 test("R1.3: the second of two version files is checked and named", async () => {
 	const config = JSON.parse(git(project().root, ["show", "HEAD:aria.config.json"]));
 	config.release = { versionFiles: ["package.json", "plugin.json"] };
-	const p = await released(
-		buildTemplate({
-			"aria.config.json": `${JSON.stringify(config, null, 2)}\n`,
-			"package.json": packageJson(VERSION),
-			"plugin.json": packageJson(VERSION),
-			"CHANGELOG.md": changelog(VERSION),
-		}),
-	);
+	const p = await released({
+		"aria.config.json": `${JSON.stringify(config, null, 2)}\n`,
+		"package.json": packageJson(VERSION),
+		"plugin.json": packageJson(VERSION),
+		"CHANGELOG.md": changelog(VERSION),
+	});
 	const bad = commitAndPush(p, { "plugin.json": packageJson("0.2.9") });
 	p.sha = git(p.root, ["rev-parse", "HEAD~1"]);
 	retarget(p, bad);
@@ -539,13 +522,11 @@ test("R1.3: the second of two version files is checked and named", async () => {
 test("R1.6: the config, version file and CHANGELOG are read at the approved commit, not the working tree or HEAD", async () => {
 	const config = JSON.parse(git(project().root, ["show", "HEAD:aria.config.json"]));
 	config.release = { tagPrefix: "rel-" };
-	const p = project(
-		buildTemplate({
-			"aria.config.json": `${JSON.stringify(config, null, 2)}\n`,
-			"package.json": packageJson(VERSION),
-			"CHANGELOG.md": changelog(VERSION),
-		}),
-	);
+	const p = project({
+		"aria.config.json": `${JSON.stringify(config, null, 2)}\n`,
+		"package.json": packageJson(VERSION),
+		"CHANGELOG.md": changelog(VERSION),
+	});
 	const tag = `rel-${VERSION}`;
 	await consume(p, VERSION, tag);
 	tagOnOrigin(p, p.sha, tag);
@@ -760,15 +741,15 @@ function resolved(p, values) {
 	for (const [remote, value] of Object.entries(values)) git(p.root, ["config", `remote.${remote}.gh-resolved`, value]);
 }
 
-async function defaultCase(p, label, values, ok) {
+async function defaultCase(p, label, values, ok, env) {
 	resolved(p, values);
 	writeFileSync(p.ghLog, "");
 	if (ok) {
-		await passes(p, label);
+		await passes(p, label, { env });
 		assert.equal(releaseViews(p).length, 1, `${label}: the release should be read, observed ${JSON.stringify(ghCalls(p))}`);
 		return;
 	}
-	const [finding] = await findingsOf(p, label, { count: 1 });
+	const [finding] = await findingsOf(p, label, { count: 1, env });
 	names(finding, label, /gh repo set-default/);
 	assert.deepEqual(releaseViews(p), [], `${label}: the release must not be read`);
 }
@@ -815,6 +796,35 @@ test("R1.9: remotes and gh-resolved of the user's global git config count", asyn
 		writeFileSync(p.global, global);
 		await defaultCase(p, label, local, ok);
 	}
+});
+
+// SEC-0003-P18: the effective config is what git itself reads, not a file at a
+// known path.
+test("R1.9: a second remote marked only in the file GIT_CONFIG_GLOBAL names, not $HOME/.gitconfig, counts", async () => {
+	const p = await released();
+	const elsewhere = join(p.base, "elsewhere.gitconfig");
+	writeFileSync(elsewhere, `[remote "upstream"]\n\turl = ${join(p.base, "upstream.git")}\n\tgh-resolved = base\n`);
+	assert.equal(readFileSync(p.global, "utf8"), "", "fixture: $HOME/.gitconfig defines nothing");
+	const env = { GIT_CONFIG_GLOBAL: elsewhere };
+	await defaultCase(p, "control: origin marked, the other file not named", { origin: "base" }, true);
+	await defaultCase(p, "origin marked, a second remote marked in the named file", { origin: "base" }, false, env);
+	await defaultCase(p, "origin unmarked, a second remote marked in the named file", {}, false, env);
+});
+
+test("R1.9: a second remote and its mark given only by GIT_CONFIG_COUNT, KEY_n and VALUE_n count", async () => {
+	const p = await released();
+	const env = {
+		GIT_CONFIG_COUNT: "2",
+		GIT_CONFIG_KEY_0: "remote.upstream.url",
+		GIT_CONFIG_VALUE_0: join(p.base, "upstream.git"),
+		GIT_CONFIG_KEY_1: "remote.upstream.gh-resolved",
+		GIT_CONFIG_VALUE_1: "base",
+	};
+	const seen = await execute(GIT, ["config", "--get", "remote.upstream.gh-resolved"], { cwd: p.root, env: environment(p, env) });
+	assert.equal(seen.stdout.trim(), "base", `fixture: expected git to see the mark from the environment, observed ${shown(seen)}`);
+	await defaultCase(p, "control: origin marked, no variables", { origin: "base" }, true);
+	await defaultCase(p, "origin marked, a second remote marked by the environment", { origin: "base" }, false, env);
+	await defaultCase(p, "origin unmarked, a second remote marked by the environment", {}, false, env);
 });
 
 test("R1.9: a git config that cannot be read is a finding that names the read, and git's stderr is not printed", async () => {
