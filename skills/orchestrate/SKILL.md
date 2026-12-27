@@ -366,6 +366,15 @@ never give it a task in `tasks.md`.
 `/loop /aria-orchestrator:follow-run`. Each tick follows the `follow-run`
 skill. Only the main session selects a run.
 
+## A new spec during a run
+
+A request for a new spec while a run is unfinished in this worktree is served
+in a new worktree, never by switching the run's branch (spec 0028): `git
+fetch`, `aria spec next`, then `aria spec worktree <NNNN-slug>`. Write the
+spec from a session opened in the new worktree, because the tool guard denies
+this session a write outside its checkout while a task runs. The `spec` skill,
+"Where a new spec is written", has the details.
+
 ## Cancelling a superseded run
 
 A run whose plan was superseded keeps its locks until it ends, and a new
