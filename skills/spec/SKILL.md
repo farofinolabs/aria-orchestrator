@@ -59,9 +59,9 @@ switch this checkout's branch or create the new spec's directory in it
    denies this session a write outside its checkout while a task runs.
 
 The command creates no spec directory, installs no dependencies and copies no
-untracked files. When you later push the new branch, leave out `-u` or wait
-until no task is running: `git push -u` writes the shared `.git/config`, which
-can make the open run refuse its task (issue #127).
+untracked files. Later, push the new branch with `git push origin HEAD`. Leave
+out `-u` until no task is running: `git push -u` writes the shared
+`.git/config`, which can make the open run refuse its task (issue #127).
 
 ## Numbering and status
 

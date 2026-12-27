@@ -151,9 +151,9 @@ another spec's directory.
 | `spec worktree <NNNN-slug> [--base <ref>]` | Creates a worktree and the branch `spec-<NNNN-slug>` from `<ref>` (default `origin/main`, then `main`) and prints its path; it writes no spec |
 
 Neither command fetches, so run `git fetch` first. Write the spec from a
-session opened in the new worktree. Push its branch without `-u`, or while no
-task is running: `git push -u` writes the shared `.git/config`, which can make
-the open run refuse its task (issue #127).
+session opened in the new worktree. Push its branch with `git push origin
+HEAD`, without `-u` unless no task is running: `git push -u` writes the shared
+`.git/config`, which can make the open run refuse its task (issue #127).
 
 ### Runs
 
@@ -325,8 +325,12 @@ A Monitor command is checked like a Bash command.
 
 - Always: writes to the approval registry, `.git`, worktree pointers and
   hardlinked files, and commands that name the approval hooks or their files.
+- To the main session, while a run of the worktree is unfinished: a `git
+  switch` or `git checkout` that changes `HEAD`, and writes under another
+  spec's directory. With `aria.config.json` missing or invalid, every other
+  write inside the checkout too, until it is repaired.
 - To subagents, always: writes to run state, the lead-only `run` commands,
-  `aria usage`, inline `node` code, `aria release plan`, `gh release` other
+  `aria usage`, `aria spec worktree`, inline `node` code, `aria release plan`, `gh release` other
   than `view` and `list`, every `git push`, and `git` or `gh` run by `xargs`,
   `parallel` or `find` with no subcommand written.
 - While a task runs: writes outside the role's paths or to sensitive files
