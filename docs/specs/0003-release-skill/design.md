@@ -13,27 +13,39 @@
      reports it and stops (R1.2);
   3. the config, the version files and the CHANGELOG at the approved commit,
      through the function spec 0002 adds for `release plan` and the push
-     gate, not a second reader (R1.3, R1.6);
+     gate, not a second reader (R1.3, R1.6). What that function returns to
+     those two callers does not change;
   4. `git ls-remote --tags origin` for `refs/tags/<tag>`, compared with the
      approved commit without peeling, so an annotated tag differs (R1.2);
-  5. `gh release view <tag> --json isDraft,body` (R1.4), after the remote
-     check of spec 0002 (R1.9), with `GH_REPO` and `GH_HOST` removed from
-     the environment.
+  5. `gh release view <tag> --json isDraft,body` (R1.4), after the check of
+     gh's default repository (R1.9), with `GH_REPO` and `GH_HOST` removed
+     from the environment, the four variables of spec 0002 (R3.9) set, stdin
+     ignored and a time limit of 30 seconds, as for `git ls-remote`.
 
   A finding in one step does not skip the next ones, unless they need what
   it could not read (the tag prefix, for example), so one call lists every
   finding (R1.5). `gh` and `git` run with an argument array, never a shell.
   Text that comes from the remote is printed through `safeText`.
+- **Its own reader of approvals and remotes (SEC-0003-P2).** The push gate's
+  functions for the consumed approval and for gh's default repository are
+  not exported, and `lib/push-gate.mjs` stays out of T2: this spec does not
+  touch the gate. `verify` reads approvals through the registry's exported
+  read functions and checks `gh-resolved` itself. T1's cases for R1.2 and
+  R1.9 guard against the two copies drifting apart.
 - **Absent or unknown (R1.7).** An `ls-remote` that succeeds without the ref
   means an absent tag; any failure is a failed lookup. For `gh`, only its
-  "release not found" answer means absent.
+  "release not found" answer means absent. A finding for a failed lookup
+  names the lookup and nothing else: stderr is read to tell the cases apart
+  and is never printed, because `safeText` does not redact.
 - **`skills/release/SKILL.md`**: when to stop before starting (R2.8), the
   steps of R2.2, each with its command and what a refusal means (R2.3,
   R2.7), a short versioning section (R2.4), and a "Common rationalizations"
   table adapted from Addy's, limited to the rows that apply to a tag
   release. Effort `medium` in `lib/model-policy.mjs`: the steps are
-  commands, the judgement is the bump, which the owner makes.
-- **`orchestrate`**: one line in its close-out (R2.5).
+  commands, the judgement is the bump, which the owner makes. Its
+  frontmatter is that of R2.10.
+- **`orchestrate`**: one line in its close-out, and the sentence on leaving
+  the CHANGELOG alone narrowed to versions and released sections (R2.5).
 - **`help`**: one line in the `Start` group (R2.9).
 - **Notices**: a row in `THIRD_PARTY_NOTICES.md`, at the commit already
   cited there (R2.6).

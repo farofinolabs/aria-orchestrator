@@ -45,14 +45,14 @@ on every merge (spec 0012), and spec 0002 accepts one exact form of tag push.
 ### R1. As the owner, I want to know a release came out whole, so that a half-published release is caught at once
 
 - **R1.1** WHEN `aria release verify <version>` runs and no other criterion of R1 yields a finding or a refusal, the command SHALL exit 0.
-- **R1.2** IF this machine's registry has no consumed release approval for `<version>`, or `refs/tags/<tag>` is not on the remote, or it does not hold exactly the commit of the newest consumed approval of that version, THEN `verify` SHALL report a finding that names which of the three failed. An annotated tag is a finding: the push of spec 0002 (R2.1) creates a lightweight one.
+- **R1.2** IF this machine's registry has no consumed release approval for `<version>`, or `refs/tags/<tag>` is not on the remote, or it does not hold exactly the commit of the newest consumed approval of that version (when two were consumed, only the newest counts), THEN `verify` SHALL report a finding that names which of the three failed. An annotated tag is a finding: the push of spec 0002 (R2.1) creates a lightweight one.
 - **R1.3** IF a version file at the approved commit does not hold `<version>`, THEN `verify` SHALL report a finding naming the file.
 - **R1.4** IF the GitHub release for `<tag>` does not exist, is a draft, or has a body that differs from the CHANGELOG section of `<version>` at the approved commit beyond surrounding whitespace, THEN `verify` SHALL report a finding.
 - **R1.5** IF `verify` reports any finding, THEN it SHALL exit 1 and list every finding.
 - **R1.6** `verify` SHALL read `aria.config.json`, the version files and the CHANGELOG at the approved commit, not from the working tree, by the rules of spec 0002 (R1.6). IF one of them cannot be read there, THEN `verify` SHALL report a finding that names it.
-- **R1.7** IF the lookup of the tag or of the GitHub release fails for any reason but its absence (network, authentication, `gh` not installed), THEN `verify` SHALL report a finding that names the lookup, and SHALL NOT report the tag or the release as missing.
+- **R1.7** IF the lookup of the tag or of the GitHub release fails for any reason but its absence (network, authentication, `gh` not installed), THEN `verify` SHALL report a finding that names the lookup, and SHALL NOT report the tag or the release as missing. The lookup of the release SHALL have a time limit, and reaching it is a failure. No output of `verify` SHALL hold text that `git` or `gh` wrote to stderr, or the remote's URL: either can hold a credential (SEC-0003-P3).
 - **R1.8** IF `<version>` is not `MAJOR.MINOR.PATCH`, THEN `verify` SHALL refuse it with exit 1 before any lookup.
-- **R1.9** IF `origin` is not the only remote and the git config does not mark `origin`, and no other remote, as `gh`'s default repository (spec 0002, R3.5), THEN `verify` SHALL report a finding that names `gh repo set-default`, and SHALL NOT read the release.
+- **R1.9** IF the git config does not leave `origin` as `gh`'s default repository, THEN `verify` SHALL report a finding that names `gh repo set-default`, and SHALL NOT read the release. With `origin` as the only remote, `remote.origin.gh-resolved` SHALL be unset or `base`; with other remotes, it SHALL be `base` and no other remote SHALL be marked (spec 0002, R3.5). Example reported: a fork's clone whose only remote is `origin` and whose gh default is the parent (SEC-0003-P4).
 
 ### R2. As the Lead, I want one protocol for a release, so that I never skip a step or take one the owner did not approve
 
@@ -75,11 +75,12 @@ on every merge (spec 0012), and spec 0002 accepts one exact form of tag push.
 
 - **R2.3** The skill SHALL state that a refusal from `check`, `prepare`, `plan`, the push gate or `verify` stops the release, and that the Lead reports it instead of working around it.
 - **R2.4** The skill SHALL state the versioning rules: the bump matches what consumers can observe, a doubtful change counts as breaking, and a CHANGELOG entry is written with the change, not at release time.
-- **R2.5** The `orchestrate` skill's close-out SHALL remind the Lead that a change consumers can observe needs a CHANGELOG entry under `## Unreleased`.
+- **R2.5** The `orchestrate` skill's close-out SHALL remind the Lead that a change consumers can observe needs a CHANGELOG entry under `## Unreleased`. Its sentence that leaves "versions and the CHANGELOG alone" without a release rule SHALL be narrowed to versions and released sections, so that the two do not contradict each other (SEC-0003-P6).
 - **R2.6** `THIRD_PARTY_NOTICES.md` SHALL list the `release` skill with the two source files and what was adapted.
-- **R2.7** The skill SHALL state that a tag push that fails has already spent its approval, so the Lead goes back to step 6 for a new click.
+- **R2.7** The skill SHALL state that a tag push that fails has already spent its approval, and that the Lead then runs `git ls-remote --tags origin refs/tags/<tag>`: IF the tag is there at the approved commit, the Lead continues at step 9; IF it is absent, the Lead goes back to step 6 for a new click; IF it is at another commit or the lookup fails, the Lead stops and reports it (SEC-0003-P7).
 - **R2.8** The skill SHALL state, before step 1, that WHERE the project's CI creates its tags or releases, or its `CLAUDE.md` or `AGENTS.md` forbids creating them by hand, the Lead stops, says so and follows the project's own release process. Example: this repository (spec 0012).
 - **R2.9** The `help` skill SHALL list `/aria-orchestrator:release` in its `Start` group.
+- **R2.10** The skill's frontmatter SHALL set `disable-model-invocation: true` and SHALL NOT set `allowed-tools`: only a person starts a release, and installing the plugin approves none of its commands in advance (SEC-0003-P5).
 
 ### R3. As someone adopting ARIA, I want one documented way to install it, so that I get a released version and know how to update
 
@@ -113,3 +114,8 @@ reused.
   takes 0002's exact form; the skill stops where CI publishes; the proof is
   an end-to-end test in a temporary repository instead of the release of
   v0.2.0, long past; the README uses a placeholder instead of a version.
+- Owner decisions of 2026-12-27, after the security pre-review of run
+  20261227T145926Z-2c71dd (6 Low, 2 Info, nothing blocking): revise the spec
+  for its findings before approval; a gh default other than `origin` is a
+  finding even with one remote (R1.9); only the owner starts the skill
+  (R2.10).
