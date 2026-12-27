@@ -31,7 +31,13 @@ import { pathToFileURL } from "node:url";
 import { REGISTRY_DIR, resolveCommonDir } from "../lib/approval-registry.mjs";
 import { STATE_DIR, loadConfig } from "../lib/config.mjs";
 import { foldCase, pathFitsTerritory } from "../lib/execution-graph.mjs";
-import { joinContinuations, prApiAllowed, subagentReleaseProblem } from "../lib/push-gate.mjs";
+import {
+	isOneCommand,
+	joinContinuations,
+	prApiAllowed,
+	startsAnotherCommand,
+	subagentReleaseProblem,
+} from "../lib/push-gate.mjs";
 import { approvedRunPlan } from "../lib/run-state.mjs";
 import { feedsInterpreterHeredoc, shellTokens, withoutHeredocBodies } from "../lib/shell-tokens.mjs";
 
@@ -514,7 +520,7 @@ function auditorSegmentProblem(tokens) {
 export function auditorCommandProblem(command) {
 	if (/\$\(|`|<\(|>\(/.test(command)) return "command or process substitution is not allowed";
 	if (/(^|[^<>&\d])\d?>>?|&>/.test(command)) return "redirection to a file is not allowed";
-	if (/;|&&|\|\||&\s*$/.test(command)) return "chaining commands is not allowed";
+	if (/;|&&|\|\||&\s*$/.test(command) || startsAnotherCommand(command)) return "chaining commands is not allowed";
 	for (const segment of command.split("|")) {
 		const problem = auditorSegmentProblem(shellTokens(segment.trim()));
 		if (problem) return problem;
@@ -530,7 +536,7 @@ const GH_API = /^gh api(\s|$)/;
 
 export function prCommandProblem(command) {
 	const chained = /[;&|`>]|\$\(/.test(command);
-	if (GH_PUBLISH_OR_READ.test(command) && !chained) return null;
+	if (GH_PUBLISH_OR_READ.test(command) && !chained && isOneCommand(command)) return null;
 	if (GH_API.test(command) && !chained && prApiAllowed(command)) return null;
 	return auditorCommandProblem(command);
 }
