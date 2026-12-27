@@ -12,7 +12,8 @@
 - A branch push chained after other commands, such as `npm test && git push`, is refused: push in a separate call. Only `cd` and a few `git` commands (`add`, `commit` and the like) may come before it in the same call.
 - `gh release` is limited: `create` needs `--verify-tag`, an approved tag and no files; `edit` changes only title, notes, latest and prerelease; `upload`, `delete` and publishing a draft are for the owner by hand. `gh api` requests other than GET are limited to issue and pull request endpoints (never a merge) and a few GraphQL mutations.
 - Subagents can no longer run `git push`, `aria release plan` or `gh release` (other than `view` and `list`), nor `aria release prepare` while a task runs (#128).
-- The push gate and the tool guard check Monitor commands as they check Bash commands.
+- The push gate and the tool guard check Monitor commands as they check Bash commands. `aria cleanup` still recognises a project hook that duplicates a plugin hook, with or without `Monitor` in its matcher.
+- The read rules of read-only agents and of the `pr` agent are tighter: a newline or `&` that starts another command is refused.
 - The README's "Hooks" table lists every entry of `hooks/hooks.json` with what it can deny and what it writes, and states the only network request a hook makes and what the gate does not cover.
 
 ## 0.2.21 — 2026-12-26
