@@ -1,7 +1,7 @@
 # Design: a new spec goes in a new worktree
 
 **Spec ID:** 0028
-**Status:** Draft
+**Status:** Implemented (run 20261227T142346Z-9b025c, commits a4a349a, 9813822; release 0.2.23); every R#.# verified by npm test (1689/1689 after merging 0.2.22). Known issues (final security review, all Low): S1, an apostrophe in a comment hides `aria spec worktree` from the subagent rule, a flaw the older `ariaSubcommands` rules share; S2, `env bash -c 'aria spec worktree …'` passes for a subagent while no task runs; S3 to S5, reader limits listed in design.md section 7; S6, an interrupted `aria spec worktree` can leave its branch behind, so its number counts as used (not reproduced). Deviation: R4.3's rule is in `AGENTS.md`, which `CLAUDE.md` imports, because 0.2.22 moved the repository's rules there; T1 wrote it in `CLAUDE.md` and the merge moved it.
 
 ## 1. Overview
 
@@ -23,7 +23,7 @@ spec adds the missing piece: the Lead's own writes between tasks.
 
 | Path | Owner | Role |
 |---|---|---|
-| `CLAUDE.md` | lead | R4.3 |
+| `CLAUDE.md`, moved to `AGENTS.md` at close-out | lead | R4.3 |
 | `test/spec-worktree-{guard,cli,docs}.test.mjs` | test | R1; R2, R3; R4 |
 | `lib/spec-worktree.mjs` | engine | `usedSpecNumbers`, `nextSpecNumber`, `createSpecWorktree` |
 | `lib/run-state.mjs` | engine | export `worktreeRoots`; `unfinishedRunsHere(root)` |
@@ -149,4 +149,9 @@ just lacks the guard. Existing worktrees are untouched.
   mkdir 0002-y` passes, because a target resolves from the hook's `cwd`;
   `cd <other worktree> && git switch` is denied, like `-C`. `hardenedGit`
   ignores the global git config, so a filter configured only there (Git LFS)
-  does not run in the new worktree. `aria run accept` stays the real check.
+  does not run in the new worktree. `tee`, `cp` and `mv` destinations, `git
+  stash branch` and `git symbolic-ref HEAD` are not covered either. A
+  command substitution in double quotes (`echo "$(git switch main)"`), a
+  command after `$'…\'…'` and `mkdir docs/specs/{0002-y,0003-z}` pass; `git
+  checkout main -- $(…)`, unquoted, is denied. `aria run accept` stays the
+  real check.

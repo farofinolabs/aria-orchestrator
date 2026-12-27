@@ -1,14 +1,14 @@
 # Tasks: a new spec goes in a new worktree
 
 **Spec ID:** 0028
-**Status:** Draft
+**Status:** Implemented (run 20261227T142346Z-9b025c, commits a4a349a, 9813822; release 0.2.23); every R#.# verified by npm test (1689/1689 after merging 0.2.22). Known issues (final security review, all Low): S1, an apostrophe in a comment hides `aria spec worktree` from the subagent rule, a flaw the older `ariaSubcommands` rules share; S2, `env bash -c 'aria spec worktree …'` passes for a subagent while no task runs; S3 to S5, reader limits listed in design.md section 7; S6, an interrupted `aria spec worktree` can leave its branch behind, so its number counts as used (not reproduced). Deviation: R4.3's rule is in `AGENTS.md`, which `CLAUDE.md` imports, because 0.2.22 moved the repository's rules there; T1 wrote it in `CLAUDE.md` and the merge moved it.
 
 <!-- The version bump, the CHANGELOG section and the Status: lines are the
      Lead's close-out after `aria run close`, not a task. -->
 
 ## Tasks
 
-- [ ] **T1** Write the rule in `CLAUDE.md` (`lead`) → R4.3
+- [x] **T1** Write the rule in `CLAUDE.md` (`lead`) → R4.3
 
   Add a section `## A new spec during a run goes in a new worktree (spec
   0028)`: while a run is unfinished in a checkout, never `git switch` or
@@ -26,7 +26,7 @@
     - node bin/aria.mjs validate contracts
   ```
 
-- [ ] **T2** Write the failing tests (`test`) → R1.1, R1.2, R1.3, R1.4, R1.5, R1.6, R1.7, R1.8, R1.9, R1.10, R2.1, R2.2, R2.3, R2.4, R2.5, R2.6, R2.7, R2.8, R2.9, R2.10, R2.11, R3.1, R3.2, R3.3, R4.1, R4.2, R4.3, R4.4
+- [x] **T2** Write the failing tests (`test`) → R1.1, R1.2, R1.3, R1.4, R1.5, R1.6, R1.7, R1.8, R1.9, R1.10, R2.1, R2.2, R2.3, R2.4, R2.5, R2.6, R2.7, R2.8, R2.9, R2.10, R2.11, R3.1, R3.2, R3.3, R4.1, R4.2, R4.3, R4.4
 
   Create three files on `test/helpers/workspace.mjs` and
   `test/helpers/run-cli.mjs`: `test/spec-worktree-guard.test.mjs` (R1),
@@ -82,7 +82,7 @@
     - node --check test/spec-worktree-docs.test.mjs
   ```
 
-- [ ] **T3** `aria spec next` and `aria spec worktree` (`engine`) → R2.1, R2.2, R2.3, R2.4, R2.5, R2.6, R2.7, R2.8, R2.9, R2.10, R2.11, R3.1, R3.2, R3.3
+- [x] **T3** `aria spec next` and `aria spec worktree` (`engine`) → R2.1, R2.2, R2.3, R2.4, R2.5, R2.6, R2.7, R2.8, R2.9, R2.10, R2.11, R3.1, R3.2, R3.3
 
   As in design.md §5.
 
@@ -99,7 +99,7 @@
     - node --test test/run-state.test.mjs
   ```
 
-- [ ] **T4** The guard rule (`engine`) → R1.1, R1.2, R1.3, R1.4, R1.5, R1.6, R1.7, R1.8, R1.9, R1.10
+- [x] **T4** The guard rule (`engine`) → R1.1, R1.2, R1.3, R1.4, R1.5, R1.6, R1.7, R1.8, R1.9, R1.10
 
   As in design.md §3 and §4. T4 depends on T3 because both edit
   `lib/run-state.mjs`.
@@ -116,7 +116,7 @@
     - node --test test/hooks-wiring.test.mjs
   ```
 
-- [ ] **T5** The rule in the skills, README and CHANGELOG (`content`) → R4.1, R4.2, R4.3, R4.4
+- [x] **T5** The rule in the skills, README and CHANGELOG (`content`) → R4.1, R4.2, R4.3, R4.4
 
   `skills/spec/SKILL.md`: a section "Where a new spec is written" before
   "Numbering and status", and `aria spec next` in "Numbering and status".
@@ -139,7 +139,7 @@
     - node bin/aria.mjs validate contracts
   ```
 
-- [ ] **T6** Final security review (`security`) → R1.1, R1.2, R1.6, R1.9, R1.10, R2.2, R2.4
+- [x] **T6** Final security review (`security`) → R1.1, R1.2, R1.6, R1.9, R1.10, R2.2, R2.4
 
   Read-only. Checks that the new rule only narrows the Lead (never allows
   what was denied before), that `createSpecWorktree` never passes a name or
@@ -155,7 +155,7 @@
     - npm test
   ```
 
-- [ ] **T7** Run the full suite on the integrated change (`test`) → R1.1, R1.6, R2.1, R3.3, R4.4
+- [x] **T7** Run the full suite on the integrated change (`test`) → R1.1, R1.6, R2.1, R3.3, R4.4
 
   ```yaml task-meta
   id: T7
@@ -174,7 +174,7 @@
 
 ## Done criteria
 
-- [ ] Every R#.# verified, or listed as unverified with the reason.
-- [ ] `Status:` updated in requirements.md, design.md and tasks.md at
+- [x] Every R#.# verified, or listed as unverified with the reason.
+- [x] `Status:` updated in requirements.md, design.md and tasks.md at
       close-out, by the Lead.
 - [ ] The pull request marked ready for review.

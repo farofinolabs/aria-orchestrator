@@ -37,14 +37,15 @@ test("R4.2: the orchestrate skill serves a new spec during a run in a new worktr
 	sectionNaming("skills/orchestrate/SKILL.md", [/new spec/i, /aria spec worktree/, /(never|not)\b[^.]{0,80}\bswitch/i]);
 });
 
-for (const file of ["skills/spec/SKILL.md", "skills/orchestrate/SKILL.md", "CLAUDE.md"]) {
+for (const file of ["skills/spec/SKILL.md", "skills/orchestrate/SKILL.md", "AGENTS.md"]) {
 	test(`R4.2: ${file} says to write the spec from a session opened in the new worktree`, () => {
 		sectionNaming(file, [/aria spec worktree/, SESSION_THERE]);
 	});
 }
 
-test("R4.3: CLAUDE.md holds the rule in a section that cites spec 0028", () => {
-	sectionNaming("CLAUDE.md", [/spec 0028/i, /aria spec worktree/, /git switch/]);
+test("R4.3: AGENTS.md, which CLAUDE.md imports, holds the rule in a section that cites spec 0028", () => {
+	assert.match(read("CLAUDE.md"), /^@AGENTS\.md$/m, "CLAUDE.md does not import AGENTS.md");
+	sectionNaming("AGENTS.md", [/spec 0028/i, /aria spec worktree/, /git switch/]);
 });
 
 test("R4.4: README.md's command tables list `aria spec next` and `aria spec worktree`", () => {

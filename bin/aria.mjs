@@ -49,7 +49,7 @@ import { collectUsage, logFiles, renderNotes, renderTable, sessionsDir } from ".
 import { renderRunStatus } from "../lib/experience/run-status.mjs";
 import { createSpecWorktree, nextSpecNumber } from "../lib/spec-worktree.mjs";
 import { manualGate } from "../lib/push-gate.mjs";
-import { checkRelease, prepareRelease, releaseNotes, safeText } from "../lib/release.mjs";
+import { checkRelease, planRelease, prepareRelease, releaseNotes, safeText } from "../lib/release.mjs";
 import { escapeControl, jsonText } from "../lib/terminal-text.mjs";
 import { REQUIRED_WORKFLOWS, workflowProblems } from "../lib/workflow-check.mjs";
 import { contractFindings } from "../lib/contracts.mjs";
@@ -119,6 +119,8 @@ Release:
   release prepare <version>             Write the version into the version files
                                         and the CHANGELOG, or write nothing
   release notes <version>               A version's CHANGELOG section
+  release plan <version>                The question that approves releasing
+                                        <version> at the default branch's commit
 
 Status:
   status [<run-id>]                     A run at a glance and its next step
@@ -719,6 +721,27 @@ function releaseNotesCommand(ctx, [version]) {
 	);
 }
 
+// The config is read at the commit being released, never from the working tree
+// (spec 0002, R1.6).
+function releasePlan(ctx, [version]) {
+	const result = planRelease(ctx.root, version);
+	if (ctx.json) ctx.out.stdout(jsonText(result));
+	else if (!result.ok) {
+		for (const line of [...failLines(result.findings), "release plan: refused."]) ctx.out.stdout(safeText(line));
+	} else {
+		const { header, question, options } = result.approval_question;
+		const choices = options.map((option) => `"${option.label}" (${option.description})`).join(" and ");
+		for (const line of [
+			`Release ${result.version} at commit ${result.commit}, tag ${result.tag}.`,
+			`Ask the owner with AskUserQuestion, exactly: header "${header}", question "${question}", options ${choices}. Use --json for the exact object.`,
+			`Only their click approves; then run: git push origin ${result.commit}:refs/tags/${result.tag}`,
+		]) {
+			ctx.out.stdout(safeText(line));
+		}
+	}
+	return result.ok ? 0 : 1;
+}
+
 // --- Init --------------------------------------------------------------------------
 
 // A --from config's agent names stay named in its problems (R3.4), so a
@@ -1059,6 +1082,7 @@ const COMMANDS = {
 	"release check": { run: releaseCheck, args: [] },
 	"release prepare": { run: releasePrepare, args: ["version"] },
 	"release notes": { run: releaseNotesCommand, args: ["version"] },
+	"release plan": { run: releasePlan, args: ["version"] },
 	init: { run: init, args: [], options: ["dry-run", "from", "replace"] },
 	cleanup: { run: cleanup, args: ["id*"], options: ["dry-run", "remove"] },
 	status: { run: status, args: ["run-id?"], options: ["verbose", "debug"] },

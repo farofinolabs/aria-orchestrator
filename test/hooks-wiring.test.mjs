@@ -26,10 +26,10 @@ test("every hook command runs a file of this plugin through CLAUDE_PLUGIN_ROOT",
 test("PreToolUse guards fail closed: a crash blocks the tool", () => {
 	const pre = entries("PreToolUse");
 	const guard = pre.find((hook) => hook.file === "tool-guard.mjs");
-	assert.equal(guard.matcher, "Write|Edit|MultiEdit|NotebookEdit|Bash|mcp__.*");
+	assert.equal(guard.matcher, "Write|Edit|MultiEdit|NotebookEdit|Bash|mcp__.*|Monitor");
 	assert.match(guard.command, /\|\| exit 2$/);
 	const gate = pre.find((hook) => hook.file === "push-gate.mjs");
-	assert.equal(gate.matcher, "Bash");
+	assert.equal(gate.matcher, "Bash|Monitor");
 	assert.match(gate.command, /\|\| exit 2$/);
 	assert.equal(gate.timeout, 300);
 	const question = pre.find((hook) => hook.file === "question-hook.mjs");

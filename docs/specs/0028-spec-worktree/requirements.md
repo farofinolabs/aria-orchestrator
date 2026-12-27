@@ -1,7 +1,7 @@
 # Requirements: a new spec goes in a new worktree
 
 **Spec ID:** 0028
-**Status:** Draft
+**Status:** Implemented (run 20261227T142346Z-9b025c, commits a4a349a, 9813822; release 0.2.23); every R#.# verified by npm test (1689/1689 after merging 0.2.22). Known issues (final security review, all Low): S1, an apostrophe in a comment hides `aria spec worktree` from the subagent rule, a flaw the older `ariaSubcommands` rules share; S2, `env bash -c 'aria spec worktree …'` passes for a subagent while no task runs; S3 to S5, reader limits listed in design.md section 7; S6, an interrupted `aria spec worktree` can leave its branch behind, so its number counts as used (not reproduced). Deviation: R4.3's rule is in `AGENTS.md`, which `CLAUDE.md` imports, because 0.2.22 moved the repository's rules there; T1 wrote it in `CLAUDE.md` and the merge moved it.
 
 ## 1. Summary
 
@@ -64,7 +64,8 @@ the hook runs in. "The run's spec" is the manifest's `spec`.
   as the path it quotes. A file directly under `<specs.dir>/`, and removing
   or moving away a directory (`rm`, `rmdir`, a `mv` source), are decided as
   before this spec.
-- **R1.3** WHILE this worktree has an unfinished run, the guard SHALL allow
+- **R1.3** WHILE this worktree has an unfinished run and `aria.config.json`
+  is valid (else R1.10), the guard SHALL allow
   the main session to write under `<specs.dir>/<the run's spec>/`, as before.
 - **R1.4** WHILE this worktree has an unfinished run and every manifest of
   this worktree is readable, the guard SHALL allow `git worktree add` to the
@@ -184,10 +185,11 @@ the hook runs in. "The run's spec" is the manifest's `spec`.
   one exists.
 - **R4.2** `skills/orchestrate/SKILL.md` SHALL say that a request for a
   new spec during a run is served in a new worktree, never by switching the
-  run's branch. Both skills and `CLAUDE.md` SHALL say to write the spec from
+  run's branch. Both skills and `AGENTS.md` SHALL say to write the spec from
   a session opened in the new worktree, because the guard denies this
   session a write outside its checkout while a task runs.
-- **R4.3** `CLAUDE.md` SHALL hold the rule in a section that cites spec
+- **R4.3** `AGENTS.md`, which `CLAUDE.md` imports (release 0.2.22 moved the
+  repository's rules there), SHALL hold the rule in a section that cites spec
   0028.
 - **R4.4** `README.md`'s command table SHALL list `aria spec next` and
   `aria spec worktree`, and `CHANGELOG.md` `## Unreleased` SHALL record the

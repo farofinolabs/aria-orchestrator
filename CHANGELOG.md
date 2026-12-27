@@ -2,10 +2,32 @@
 
 ## Unreleased
 
+## 0.2.23 — 2026-12-27
+
+Ships spec 0028.
+
 ### Added
 
 - Spec commands (spec 0028): `aria spec next` prints the next spec number that no worktree and no local or remote-tracking branch uses, and `aria spec worktree <NNNN-slug> [--base <ref>]` creates a worktree and the branch `spec-<NNNN-slug>` for a new spec, from `origin/main` by default, without changing the shared `.git/config`. Both take `--json`. The `spec` and `orchestrate` skills say when to use them.
 - Guard rule (spec 0028): while a run is unfinished in a worktree, the tool guard denies the main session a `git switch` or `git checkout` that changes `HEAD`, and a write under another spec's directory; the denial names `aria spec worktree`. A run whose manifest cannot be read counts as unfinished, and with `aria.config.json` missing or invalid every other write inside the checkout is denied until it is repaired. A subagent cannot run `aria spec worktree`.
+
+## 0.2.22 — 2026-12-27
+
+Ships spec 0002.
+
+### Added
+
+- Release tag gate (spec 0002): `aria release plan <version>` checks the commit of the remote's default branch and prints a release approval question. Only the owner's click on it lets that tag be pushed, as `git push origin <full commit>:refs/tags/<tag>`, and a GitHub release be created for it.
+
+### Changed
+
+- The push gate now accepts only known forms of `git push`. A plain `git push --tags` or `git push origin v1.2.3` is refused, as are `--follow-tags`, `--all`, `--mirror`, git config that would send tags along, git aliases that push, and `git send-pack`.
+- A branch push chained after other commands, such as `npm test && git push`, is refused: push in a separate call. Only `cd` and a few `git` commands (`add`, `commit` and the like) may come before it in the same call.
+- `gh release` is limited: `create` needs `--verify-tag`, an approved tag and no files; `edit` changes only title, notes, latest and prerelease; `upload`, `delete` and publishing a draft are for the owner by hand. `gh api` requests other than GET are limited to issue and pull request endpoints (never a merge) and a few GraphQL mutations.
+- Subagents can no longer run `git push`, `aria release plan` or `gh release` (other than `view` and `list`), nor `aria release prepare` while a task runs (#128).
+- The push gate and the tool guard check Monitor commands as they check Bash commands. `aria cleanup` still recognises a project hook that duplicates a plugin hook, with or without `Monitor` in its matcher.
+- The read rules of read-only agents and of the `pr` agent are tighter: a newline or `&` that starts another command is refused.
+- The README's "Hooks" table lists every entry of `hooks/hooks.json` with what it can deny and what it writes, and states the only network request a hook makes and what the gate does not cover.
 
 ## 0.2.21 — 2026-12-26
 
