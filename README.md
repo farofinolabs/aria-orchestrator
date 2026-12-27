@@ -395,6 +395,10 @@ Beyond those forms:
   on your tag pattern (`v*`) is the control for that.
 - Nor do they see a request to GitHub's API by another client (`curl` with
   `gh auth token`), or text piped to a shell (`echo … | sh`).
+- Nor a push or a `gh release` in a shell string run by a launcher the gate
+  does not know (`poetry run bash -c '…'`, `gtimeout 60 bash -c '…'`), `git`
+  or `gh` with no subcommand written after such a program, or a git alias for
+  `submodule foreach`, `rebase --exec` or `bisect run` that pushes.
 - A PowerShell tool is not matched by any hook entry.
 - A git or `gh` config file written directly is not noticed, nor is an existing
   git alias redefined and used in the same call: aliases are read before the

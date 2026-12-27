@@ -1,9 +1,9 @@
 # Tasks: release tag gate
 
 **Spec ID:** 0002
-**Status:** Draft
+**Status:** Implemented (runs 20261226T190757Z-3ef06a, 20261226T222734Z-221a33 and 20261227T021234Z-6a6ae1; release 0.2.22); every R#.# verified by `npm test` (1615/1615) and the final security review (no Critical or High finding). Known issues, accepted by the owner: SEC-0002-P37, P46, P47 and P56 to P61 (design.md §4); follow-up for P56 to P61 is #133.
 
-- [ ] **T1** Add the release question's texts in every locale (`content`) → R1.5
+- [x] **T1** Add the release question's texts in every locale (`content`) → R1.5
 
   ```yaml task-meta
   id: T1
@@ -15,7 +15,7 @@
     - npm test
   ```
 
-- [ ] **T2** Write the failing tests for R1 to R5 (`test`) → R1.1, R1.2, R1.3, R1.4, R1.5, R1.6, R2.1, R2.2, R2.3, R2.4, R2.5, R2.6, R2.7, R2.8, R2.9, R2.10, R2.11, R2.12, R3.1, R3.2, R3.3, R3.4, R3.5, R3.6, R3.7, R3.8, R3.9, R4.1, R4.2, R5.1, R5.2, R5.3, R5.4
+- [x] **T2** Write the failing tests for R1 to R5 (`test`) → R1.1, R1.2, R1.3, R1.4, R1.5, R1.6, R2.1, R2.2, R2.3, R2.4, R2.5, R2.6, R2.7, R2.8, R2.9, R2.10, R2.11, R2.12, R3.1, R3.2, R3.3, R3.4, R3.5, R3.6, R3.7, R3.8, R3.9, R4.1, R4.2, R5.1, R5.2, R5.3, R5.4
 
   One test per criterion in `test/release-gate.test.mjs`, running the hooks
   as processes against temporary repositories with a bare `origin`. R1.2
@@ -82,7 +82,7 @@
     - node --check test/hooks-wiring.test.mjs
   ```
 
-- [ ] **T3** Implement the release approval, the tag gate and the `gh` checks (`engine`) → R1.1, R1.2, R1.3, R1.4, R1.6, R2.1, R2.2, R2.3, R2.4, R2.5, R2.6, R2.7, R2.8, R2.9, R2.10, R2.11, R2.12, R2.13, R2.14, R3.1, R3.2, R3.3, R3.4, R3.5, R3.6, R3.7, R3.8, R3.9, R3.10, R4.1, R4.2, R4.3, R5.3
+- [x] **T3** Implement the release approval, the tag gate and the `gh` checks (`engine`) → R1.1, R1.2, R1.3, R1.4, R1.6, R2.1, R2.2, R2.3, R2.4, R2.5, R2.6, R2.7, R2.8, R2.9, R2.10, R2.11, R2.12, R2.13, R2.14, R3.1, R3.2, R3.3, R3.4, R3.5, R3.6, R3.7, R3.8, R3.9, R3.10, R4.1, R4.2, R4.3, R5.3
 
   As in design.md §1. Runs after T4 because its check is the whole suite,
   which holds T2's test of the README. `hooks/prompt-hook.mjs` changes only
@@ -114,7 +114,7 @@
     - node bin/aria.mjs validate contracts
   ```
 
-- [ ] **T4** Rewrite the README's "Hooks" section, one row per `hooks.json` entry with what it denies and writes, including the gate; state the accepted risks of design.md §4, the ruleset that covers hidden pushes and the comparison of the 12 digits; document `aria release plan` beside the other `release` commands; add the CHANGELOG entry under `## Unreleased` (`content`) → R5.1, R5.2, R5.3, R5.4, R5.5
+- [x] **T4** Rewrite the README's "Hooks" section, one row per `hooks.json` entry with what it denies and writes, including the gate; state the accepted risks of design.md §4, the ruleset that covers hidden pushes and the comparison of the 12 digits; document `aria release plan` beside the other `release` commands; add the CHANGELOG entry under `## Unreleased` (`content`) → R5.1, R5.2, R5.3, R5.4, R5.5
 
   Written in run 20261226T190757Z-3ef06a (ec6f0cc), except R5.5, which the
   final review found (SEC-0002-P48, P50, P55): this attempt adds those
@@ -132,7 +132,7 @@
     - node bin/aria.mjs validate contracts
   ```
 
-- [ ] **T5** Add `Monitor` to the matchers of the push gate and the tool guard in `hooks/hooks.json` (`engine`) → R2.12
+- [x] **T5** Add `Monitor` to the matchers of the push gate and the tool guard in `hooks/hooks.json` (`engine`) → R2.12
 
   Only the two matchers change. Runs before T4, whose check compares the
   README's table with this file; T3 makes the hooks read a Monitor command.
@@ -146,7 +146,7 @@
     - node --test test/hooks-wiring.test.mjs
   ```
 
-- [ ] **T6** Keep `aria cleanup` finding a project hook that duplicates a plugin hook, now that the plugin's matchers hold `Monitor` (`engine`) → R2.12
+- [x] **T6** Keep `aria cleanup` finding a project hook that duplicates a plugin hook, now that the plugin's matchers hold `Monitor` (`engine`) → R2.12
 
   `lib/cleanup.mjs` compares the event and the exact matcher text, so T5
   made a project's `Bash` hook stop counting as a duplicate of the push
@@ -164,7 +164,7 @@
     - node --test test/cleanup-cli.test.mjs
   ```
 
-- [ ] **T7** Write the failing tests for the final review's findings (`test`) → R2.12, R2.13, R2.14, R3.10, R4.3, R5.5
+- [x] **T7** Write the failing tests for the final review's findings (`test`) → R2.12, R2.13, R2.14, R3.10, R4.3, R5.5
 
   In new files only, since the existing ones belong to accepted tasks.
   `test/release-gate-review.test.mjs` covers R2.13, R2.14, R3.10 and R4.3,
@@ -197,6 +197,6 @@
 
 ## Done criteria
 
-- [ ] Every R#.# verified by `npm test`, with every earlier test still green.
-- [ ] The security review before dispatch and before close, as `plugin-guard-code` requires.
-- [ ] `Status:` updated in the three files.
+- [x] Every R#.# verified by `npm test`, with every earlier test still green.
+- [x] The security review before dispatch and before close, as `plugin-guard-code` requires.
+- [x] `Status:` updated in the three files.

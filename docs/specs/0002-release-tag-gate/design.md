@@ -1,7 +1,7 @@
 # Design: release tag gate
 
 **Spec ID:** 0002
-**Status:** Draft
+**Status:** Implemented (runs 20261226T190757Z-3ef06a, 20261226T222734Z-221a33 and 20261227T021234Z-6a6ae1; release 0.2.22); every R#.# verified by `npm test` (1615/1615) and the final security review (no Critical or High finding). Known issues, accepted by the owner: SEC-0002-P37, P46, P47 and P56 to P61 (design.md §4); follow-up for P56 to P61 is #133.
 
 ## 1. Approach
 
@@ -152,6 +152,18 @@ of the plugin that is installed, not the one in the working tree.
 - **Known risk: other shells** (SEC-0002-P37). The matchers cover `Bash` and
   `Monitor`. A PowerShell tool, where Claude Code offers one, is not
   matched; whether it exists was not verified.
+- **Known risk: a shell string under an unknown launcher** (SEC-0002-P56,
+  Medium, accepted by the owner on 2026-12-27, #133). In
+  `poetry run bash -c 'git push --tags'` the launcher is not on the gate's
+  list and no word is exactly `git`, so the push is not seen. The same
+  launcher followed by a plain `git push` is refused.
+- **Known risks, Low** (#133): `git` or `gh` with no visible subcommand
+  after an unknown program or runner option (P57); a git alias that expands
+  to `submodule foreach`, `rebase --exec` or `bisect run` with a push (P58);
+  nested `find -exec`, read in exponential time, which could outlast the
+  hook's timeout (P59); zsh's `=(…)` in the read rules (P60); and two false
+  refusals, a heredoc after a title that names an interpreter and a search
+  pattern that holds a push under `xargs` (P61).
 - **A branch push names the current branch only as the hook sees it.**
   `git checkout other && git push origin HEAD` pushes `other`, while the
   checks read the branch before the call. R2.7 allows it, no tag leaves,

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.2.22 — 2026-12-27
+
+Ships spec 0002.
+
 ### Added
 
 - Release tag gate (spec 0002): `aria release plan <version>` checks the commit of the remote's default branch and prints a release approval question. Only the owner's click on it lets that tag be pushed, as `git push origin <full commit>:refs/tags/<tag>`, and a GitHub release be created for it.

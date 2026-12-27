@@ -1,7 +1,7 @@
 # Requirements: release tag gate
 
 **Spec ID:** 0002
-**Status:** Draft
+**Status:** Implemented (runs 20261226T190757Z-3ef06a, 20261226T222734Z-221a33 and 20261227T021234Z-6a6ae1; release 0.2.22); every R#.# verified by `npm test` (1615/1615) and the final security review (no Critical or High finding). Known issues, accepted by the owner: SEC-0002-P37, P46, P47 and P56 to P61 (design.md §4); follow-up for P56 to P61 is #133.
 
 ## 1. Summary
 
