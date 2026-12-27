@@ -32,6 +32,8 @@ function main() {
 	appendRejection(commonDir, { source: "UserPromptSubmit", reason: "source_not_user" });
 }
 
+// No hook fetches a missing object by itself (spec 0002, R5.3).
+process.env.GIT_NO_LAZY_FETCH = "1";
 try {
 	main();
 } catch {
