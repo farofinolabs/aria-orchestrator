@@ -26,6 +26,7 @@ Print each group and its lines as written here.
 - `/aria-orchestrator:spec` - write or close a spec: EARS criteria and `tasks.md`.
 - `/aria-orchestrator:journeys` - propose the critical user journeys of this project and write the ones you select to a registry.
 - `/aria-orchestrator:follow-run` - one `/loop` tick over the run you selected.
+- `/aria-orchestrator:release` - publish a release from the default branch and verify it, with your approval.
 
 ## Review
 

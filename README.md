@@ -47,10 +47,21 @@ until 1.0. See [`CHANGELOG.md`](CHANGELOG.md).
 
 ## Install
 
+Add the marketplace pinned to a release, then install the plugin. Replace
+`<version>` with the number of the
+[latest release](https://github.com/farofinolabs/aria-orchestrator/releases/latest):
+
 ```text
-/plugin marketplace add farofinolabs/aria-orchestrator
+/plugin marketplace add farofinolabs/aria-orchestrator#v<version>
 /plugin install aria-orchestrator@aria
 ```
+
+To move to a newer release, run `/plugin marketplace remove aria`, then both
+commands above with the new `<version>`.
+
+ARIA is not in the Anthropic Directory: the directory accepts command hooks,
+workflow scripts and `bin/` only from Verified organizations, and ARIA's rules
+are enforced by exactly those.
 
 Enforcement relies on Claude Code hooks. Other agents that read `AGENTS.md`
 get the skills as guidance only.
@@ -190,8 +201,9 @@ than the repository of the current directory.
 
 ### Release
 
-Four commands release a project from its CHANGELOG. None of them commits,
-tags or publishes. Each takes `--json`.
+Five commands release a project from its CHANGELOG. None of them commits,
+tags or publishes. Each takes `--json`. `/aria-orchestrator:release` runs them
+in order, with your approval, in a project that publishes from the session.
 
 | Command | Does |
 |---|---|
@@ -199,6 +211,7 @@ tags or publishes. Each takes `--json`.
 | `aria release prepare <version>` | Writes `<version>` into every version file and the CHANGELOG |
 | `aria release notes <version>` | Prints that version's CHANGELOG section, without its heading |
 | `aria release plan <version>` | Checks the commit of the remote's default branch and prints the question that approves releasing `<version>` there |
+| `aria release verify <version>` | Says whether the tag, the version files, the CHANGELOG and the GitHub release agree with the commit you approved |
 
 `check` reports, among other things, uncommitted or hidden changes, a `HEAD`
 that is not the remote's default branch, version files that differ, an empty
@@ -213,6 +226,10 @@ refuses if they do not hold `<version>` or the tag already exists (a local tag
 at that same commit is fine). Only your click on the printed question approves
 the release; then the tag is pushed with
 `git push origin <full commit>:refs/tags/<tag>` (see [Hooks](#hooks)).
+
+`verify` compares with the release approval used on this machine, so it cannot
+verify a release approved elsewhere or published by CI. It needs `gh`, with
+`origin` as its default repository, and exits 1 with every finding.
 
 The optional `release` object of `aria.config.json` has three keys; its
 paths must stay inside the repository:
@@ -242,6 +259,7 @@ controller.
 | Skill | `debugging`, `deprecation` | Root-cause debugging; removing code without breaking its users |
 | Skill | `test`, `security`, `presenter` | The method of each reviewing or testing role |
 | Skill | `follow-run` | One `/loop` tick over the selected run |
+| Skill | `release` | `/aria-orchestrator:release` takes a ready default branch to a verified release; only you can start it |
 | Skill | `retro` | Turns a closed run's mistakes into proposed checks and, if the owner keeps any, one draft spec |
 | Skill | `help` | `/aria-orchestrator:help` lists every slash command and every `aria` command |
 | Agent | `controller` | Runs the one `aria` command a workflow step gives it |
