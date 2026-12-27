@@ -1,7 +1,7 @@
 # Tasks: prompt experience (progress, agents, skills, icons and colour)
 
 **Spec ID:** 0027
-**Status:** Implemented (run 20261226T022852Z-b92a70, commits f1e6105, 8c3723e, a7da26f, 1598bf4, d1005f6, b82745c, 485c3bf; release 3.0.0); every R#.# verified by npm test, R2.9, R5 and R7 as text only. Not verified: the status line seen inside Claude Code, the nerd icon set seen in a terminal with a Nerd Font, a live setup run of the status-line step, and R5 in a real run (see "Manual/external verification" in tasks.md). Known issues (final security review, Low): SEC-0027-F1, setup does not say to stop when `.claude/settings.local.json` is still not ignored after the second check, as when the file is already tracked; SEC-0027-F2, when the skill's base directory is unknown, setup falls back to the `aria.mjs` next to what `command -v aria` finds on PATH, without showing the path before it writes.
+**Status:** Implemented (run 20261226T022852Z-b92a70, commits f1e6105, 8c3723e, a7da26f, 1598bf4, d1005f6, b82745c, 485c3bf; release 3.0.0); every R#.# verified by npm test, R2.9, R5 and R7 as text only. Not verified: the status line seen inside Claude Code, the nerd icon set seen in a terminal with a Nerd Font, a live setup run of the status-line step, and R5 in a real run (see "Manual/external verification" in tasks.md). The final security review's two Low findings, SEC-0027-F1 and SEC-0027-F2 (text of the setup skill), were fixed after the run closed (tasks.md, "Close-out notes").
 
 <!-- The version bump, the CHANGELOG section and the Status: lines are the
      Lead's close-out after `aria run close`, not a task. No task here owns
@@ -352,7 +352,11 @@
   resume` marked T5 `unknown`; it ran again read-only (attempt 2, no edits)
   and was accepted.
 - Final security review at 485c3bf: no Critical, High or Medium finding.
-  SEC-0027-F1 and F2 (Low) are recorded in `Status:`, not fixed in this run.
+  SEC-0027-F1 and F2 (Low) were not fixed in this run. They were fixed after
+  it, before the merge, at the owner's request: setup stops when the settings
+  file is still not ignored after the second check (F1), and shows a path that
+  came from `command -v aria` and asks before writing it (F2). Each has a test
+  in `test/prompt-experience-text.test.mjs`.
   F3 (Info): when the run's plan or approval registry cannot be read, the
   status line says "no active run", which R2.7 permits.
 - After the run closed, `main` (0.2.21, spec 0001) was merged into the branch.
@@ -368,4 +372,4 @@
 - [x] `Status:` updated in requirements.md, design.md and tasks.md at
       close-out, by the Lead.
 - [x] Version `3.0.0` in both version files and in `CHANGELOG.md`.
-- [ ] The pull request marked ready for review.
+- [x] The pull request marked ready for review.

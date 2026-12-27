@@ -173,6 +173,30 @@ test("R2.9: refreshing the status line is its own step, open when aria.config.js
 	assert.doesNotMatch(step.body, /^\s*(\$ )?aria init\b.*--replace/m, "no aria init --replace command in the step");
 });
 
+// Each numbered item of the status line step, on one line.
+const statusLineItem = (pattern) => {
+	const step = sections(setup()).find((section) => /status[ -]?line/i.test(section.title));
+	return someOf(
+		step.body.split(/\n(?=\d+\. )|\n\s*\n(?!\s)/).map((item) => item.replace(/\s+/g, " ").trim()),
+		[pattern],
+		"R2.9: the status line step",
+	);
+};
+
+test("SEC-0027-F1: setup stops, writing nothing, when the settings file is still not ignored after the second check", () => {
+	const item = statusLineItem(/git check-ignore/);
+	const stop = someOf(sentences(item), [/still/i, /not ignored/i], "SEC-0027-F1");
+	assertSays(stop, [/write nothing/i, /stop/i], "SEC-0027-F1");
+	assertSays(item, [/track(s|ed)\b/i, /git rm --cached/], "SEC-0027-F1: the cause and the owner's way out");
+});
+
+test("SEC-0027-F2: a path taken from PATH is shown, and confirmed by the owner, before anything is written", () => {
+	const item = statusLineItem(/command -v aria/);
+	const confirm = someOf(sentences(item), [/show/i, /path/i, /ask|confirm/i], "SEC-0027-F2");
+	assertSays(confirm, [/before/i], "SEC-0027-F2");
+	assertSays(item, [/(if not|on no|otherwise|do(es)? not confirm)[^.]{0,40}write nothing/i], "SEC-0027-F2: a refusal writes nothing");
+});
+
 // --- R7: docs/brand/identity.md ---------------------------------------------------
 
 const identity = () => read("docs/brand/identity.md");

@@ -114,11 +114,17 @@ with the options Yes and No. On No, write nothing. On Yes, in this order:
    you do not have that directory, take the `aria.mjs` next to the file that
    `command -v aria` prints. Write it as an absolute path, with no `..`, and
    check it with `test -f`. If the file does not exist, say so and write
-   nothing.
+   nothing. A path that came from `command -v aria` may not be the installed
+   plugin's: show the owner the full path and ask them to confirm it before
+   you write anything. If they do not confirm it, write nothing.
 2. **Check that the settings file is ignored:**
    `git check-ignore .claude/settings.local.json`. If it is not ignored (the
    command exits non-zero), write nothing until the owner agrees to ignore it;
-   then add that path to `.gitignore` and check again.
+   then add that path to `.gitignore` and check again. If it is still not
+   ignored, write nothing to the settings file, say so and stop. The usual
+   cause is that git already tracks the file: tell the owner, who can run
+   `git rm --cached .claude/settings.local.json` and then this step again.
+   Do not run it for them.
 3. **Look at what is there.** Read the file if it exists. If it is not valid
    JSON, say so and write nothing. If a `statusLine` already exists, show it
    and ask before replacing it.
