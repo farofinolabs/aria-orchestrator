@@ -52,7 +52,7 @@ on every merge (spec 0012), and spec 0002 accepts one exact form of tag push.
 - **R1.6** `verify` SHALL read `aria.config.json`, the version files and the CHANGELOG at the approved commit, not from the working tree, by the rules of spec 0002 (R1.6). IF one of them cannot be read there, THEN `verify` SHALL report a finding that names it.
 - **R1.7** IF the lookup of the tag or of the GitHub release fails for any reason but its absence (network, authentication, `gh` not installed), THEN `verify` SHALL report a finding that names the lookup, and SHALL NOT report the tag or the release as missing. The lookup of the release SHALL have a time limit, and reaching it is a failure. No output of `verify` SHALL hold text that `git` or `gh` wrote to stderr, or the remote's URL: either can hold a credential (SEC-0003-P3).
 - **R1.8** IF `<version>` is not `MAJOR.MINOR.PATCH`, THEN `verify` SHALL refuse it with exit 1 before any lookup.
-- **R1.9** IF the git config does not leave `origin` as `gh`'s default repository, THEN `verify` SHALL report a finding that names `gh repo set-default`, and SHALL NOT read the release. With `origin` as the only remote, `remote.origin.gh-resolved` SHALL be unset or `base`; with other remotes, it SHALL be `base` and no other remote SHALL be marked (spec 0002, R3.5). Example reported: a fork's clone whose only remote is `origin` and whose gh default is the parent (SEC-0003-P4).
+- **R1.9** IF the git config does not leave `origin` as `gh`'s default repository, THEN `verify` SHALL report a finding that names `gh repo set-default`, and SHALL NOT read the release. With `origin` as the only remote, `remote.origin.gh-resolved` SHALL be unset or `base`; with other remotes, it SHALL be `base` and no other remote SHALL be marked (spec 0002, R3.5). Example reported: a fork's clone whose only remote is `origin` and whose gh default is the parent (SEC-0003-P4). `verify` SHALL read the remotes and `gh-resolved` from the user's effective git config, the global file included, as the push gate does; IF that read fails, THEN it SHALL report a finding that names the read, and SHALL NOT read the release (SEC-0003-P9).
 
 ### R2. As the Lead, I want one protocol for a release, so that I never skip a step or take one the owner did not approve
 
@@ -119,3 +119,6 @@ reused.
   for its findings before approval; a gh default other than `origin` is a
   finding even with one remote (R1.9); only the owner starts the skill
   (R2.10).
+- Owner decision of 2026-12-27, after run 20261227T152015Z-47f534 was blocked
+  at T1 by issue #131: cancel it, fix SEC-0003-P9 here, and run the tasks
+  again by the manual protocol of the `orchestrate` skill.

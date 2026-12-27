@@ -30,7 +30,9 @@
   functions for the consumed approval and for gh's default repository are
   not exported, and `lib/push-gate.mjs` stays out of T2: this spec does not
   touch the gate. `verify` reads approvals through the registry's exported
-  read functions and checks `gh-resolved` itself. T1's cases for R1.2 and
+  read functions and checks `gh-resolved` itself, with a plain `git remote`
+  and `git config --null --list`: `hardenedGit` ignores the user's global
+  config, where a second remote or its mark can be (SEC-0003-P9). T1's cases for R1.2 and
   R1.9 guard against the two copies drifting apart.
 - **Absent or unknown (R1.7).** An `ls-remote` that succeeds without the ref
   means an absent tag; any failure is a failed lookup. For `gh`, only its

@@ -24,7 +24,8 @@
   `origin` has a credential-like URL, and neither reaches stdout, stderr or
   `--json`. R1.9 covers, with a second remote, `origin` marked, the other
   marked, both and none; and with `origin` alone, unmarked, `base` and
-  another repository. No test
+  another repository; and a second remote with its mark defined only in a
+  temporary global git config. No test
   reaches the network or reads the user's own git or `gh` config.
 
   `test/release-skill.test.mjs` (R2, R3): the steps of R2.2 by their
