@@ -81,6 +81,7 @@ on every merge (spec 0012), and spec 0002 accepts one exact form of tag push.
 - **R2.8** The skill SHALL state, before step 1, that WHERE the project's CI creates its tags or releases, or its `CLAUDE.md` or `AGENTS.md` forbids creating them by hand, the Lead stops, says so and follows the project's own release process. Example: this repository (spec 0012).
 - **R2.9** The `help` skill SHALL list `/aria-orchestrator:release` in its `Start` group.
 - **R2.10** The skill's frontmatter SHALL set `disable-model-invocation: true` and SHALL NOT set `allowed-tools`: only a person starts a release, and installing the plugin approves none of its commands in advance (SEC-0003-P5).
+- **R2.11** The skill SHALL tell the Lead, before the tag push of step 8, to run `git config --get-regexp '^remote\..*\.gh-resolved$'` and to compare its output with R1.9: with `origin` as the only remote, no output or only `remote.origin.gh-resolved base`; with other remotes, only `remote.origin.gh-resolved base`. IF it shows anything else, THEN the Lead SHALL stop before the push, and the owner runs `gh repo set-default`. The push gate does not check a clone with one remote (SEC-0002-P47), and `verify` runs only after the release is public (SEC-0003-P15).
 
 ### R3. As someone adopting ARIA, I want one documented way to install it, so that I get a released version and know how to update
 
@@ -122,3 +123,8 @@ reused.
 - Owner decision of 2026-12-27, after run 20261227T152015Z-47f534 was blocked
   at T1 by issue #131: cancel it, fix SEC-0003-P9 here, and run the tasks
   again by the manual protocol of the `orchestrate` skill.
+- Owner decision of 2026-12-27, after the final security review of run
+  20261227T191047Z-c493b4 (2 Low, 2 Info, nothing blocking) and a random
+  failure of `test/release-verify.test.mjs`: a new run that carries T2, fixes
+  the test's setup, tests SEC-0003-P18 and fixes SEC-0003-P15 (R2.11).
+  SEC-0003-P16 and P17 are accepted as known limits (design.md §4).

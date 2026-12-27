@@ -7,35 +7,25 @@
      Lead's close-out after `aria run close`, not a task.
      Not to be planned before spec 0002 is merged (requirements.md §5). -->
 
-- [ ] **T1** Write the failing tests for R1 to R3 (`test`) → R1.1, R1.2, R1.3, R1.4, R1.5, R1.6, R1.7, R1.8, R1.9, R2.1, R2.2, R2.3, R2.4, R2.5, R2.6, R2.7, R2.8, R2.9, R2.10, R3.1, R3.2, R3.4
+- [ ] **T1** Make the `release verify` tests reliable, and write the failing test for R2.11 (`test`) → R1.1, R1.2, R1.3, R1.4, R1.5, R1.6, R1.7, R1.8, R1.9, R2.11
 
-  `test/release-verify.test.mjs` (R1): one test per criterion, against
-  temporary repositories with a bare `origin` and a stub `gh` on the `PATH`.
-  R1.1 is the end-to-end case of design.md §5, with the hooks run as
-  processes. R1.2 covers no approval, an approval not consumed, a missing
-  tag, a tag at another commit, an annotated tag at the approved commit, and
-  two consumed approvals of one version at different commits, where only the
-  newest counts.
-  R1.5 breaks two conditions at once and expects both findings. R1.6
-  changes the config, a version file and the CHANGELOG in the working tree
-  after the release and still expects exit 0. R1.7 covers an unreachable
-  `origin`, a `gh` that fails to authenticate, one that does not answer
-  within the limit and no `gh` at all; the stub writes a marker to stderr and
-  `origin` has a credential-like URL, and neither reaches stdout, stderr or
-  `--json`. R1.9 covers, with a second remote, `origin` marked, the other
-  marked, both and none; and with `origin` alone, unmarked, `base` and
-  another repository; and a second remote with its mark defined only in a
-  temporary global git config. No test
-  reaches the network or reads the user's own git or `gh` config.
+  The tests for R1 to R3 were written, proven red and accepted as T1 of run
+  20261227T191047Z-c493b4, before T2 and T3 (commit `fa6a4a4`). This task
+  changes two of those files; no assertion is removed or weakened.
 
-  `test/release-skill.test.mjs` (R2, R3): the steps of R2.2 by their
-  commands, in order; the statements of R2.3, R2.4, R2.7 and R2.8; the
-  frontmatter of R2.10; the `orchestrate` reminder, with the old sentence
-  gone; the notices row; the install section with the
-  placeholder, the link and no literal version (R3.4).
+  `test/release-verify.test.mjs`: the setup copies the `.git` directory of a
+  repository it has just created, and that copy fails at random with `ENOENT`
+  on `.git/objects` (3 of 9 runs under load). No fixture copies a `.git`
+  directory any more, or the copy is shown to be safe; the proof is repeated
+  runs of the file under load without a failure. Two new cases for R1.9
+  (SEC-0003-P18): `GIT_CONFIG_GLOBAL` names a file other than
+  `$HOME/.gitconfig` and only that file marks a second remote; and the mark
+  comes only from `GIT_CONFIG_COUNT`, `GIT_CONFIG_KEY_n` and
+  `GIT_CONFIG_VALUE_n`. Both expect the finding that names
+  `gh repo set-default` and no `gh release view`.
 
-  `test/help-skill.test.mjs`: add `release` to the `Start` group (R2.9);
-  change nothing else.
+  `test/release-skill.test.mjs`: one test for R2.11, red until T3: the
+  command, what each output means, and its place before the tag push.
 
   ```yaml task-meta
   id: T1
@@ -43,15 +33,11 @@
   allowed_paths:
     - test/release-verify.test.mjs
     - test/release-skill.test.mjs
-    - test/help-skill.test.mjs
   expect_red:
-    - node --test test/release-verify.test.mjs
     - node --test test/release-skill.test.mjs
-    - node --test test/help-skill.test.mjs
   verification:
-    - node --check test/release-verify.test.mjs
+    - node --test test/release-verify.test.mjs
     - node --check test/release-skill.test.mjs
-    - node --check test/help-skill.test.mjs
   ```
 
 - [ ] **T2** Add `aria release verify` and the skill's effort in the model policy (`engine`) → R1.1, R1.2, R1.3, R1.4, R1.5, R1.6, R1.7, R1.8, R1.9, R2.1
@@ -74,20 +60,20 @@
     - node --test test/cli.test.mjs
   ```
 
-- [ ] **T3** Write the `release` skill, the `orchestrate` reminder, the `help` line, the notice, the install section, the `verify` row and the CHANGELOG entry under `## Unreleased` (`content`) → R2.1, R2.2, R2.3, R2.4, R2.5, R2.6, R2.7, R2.8, R2.9, R2.10, R3.1, R3.2, R3.4
+- [ ] **T3** Add the check of gh's default repository to the `release` skill (`content`) → R2.1, R2.2, R2.3, R2.4, R2.5, R2.6, R2.7, R2.8, R2.9, R2.10, R2.11, R3.1, R3.2, R3.4
 
-  Depends on T2 because its check is the whole suite.
+  The skill, the `orchestrate` reminder, the `help` line, the notice, the
+  install section and the CHANGELOG entry were accepted as T3 of run
+  20261227T191047Z-c493b4 (commit `f933a63`). This task adds only R2.11, in
+  step 7 or at the start of step 8, and makes step 10's sentence on gh's
+  default repository agree with it. It proves the other criteria again,
+  because its check is the whole suite.
 
   ```yaml task-meta
   id: T3
   depends_on: [T2]
   allowed_paths:
     - skills/release/SKILL.md
-    - skills/orchestrate/SKILL.md
-    - skills/help/SKILL.md
-    - THIRD_PARTY_NOTICES.md
-    - README.md
-    - CHANGELOG.md
   verification:
     - node --test test/release-skill.test.mjs
     - node --test test/help-skill.test.mjs

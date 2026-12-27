@@ -88,6 +88,16 @@ None. `verify` only reads. Rollback: revert the commit.
   to compare with, and a pass would say less than it seems to.
 - Verifying the release body word for word: kept, normalised only for
   surrounding whitespace, so an edited release shows up.
+- **Known limit: a global `insteadOf`** (SEC-0003-P16). `verify` looks the
+  tag up with the hardened `git ls-remote`, which ignores the global git
+  config, while `gh` follows it. A global rewrite of `origin`'s URL to a
+  mirror that holds the release can make `verify` read the tag on one
+  repository and the release on the other. The push gate has the same split;
+  a fix belongs to both together.
+- **Known limit: control characters in the CHANGELOG** (SEC-0003-P17).
+  `aria release notes` prints them escaped, so the published body differs
+  from the section and `verify` reports it. It is a false finding, never a
+  false pass.
 - **Accepted limit: `gh` is a stub in the tests.** They prove the sequence
   and the gate, not GitHub's own answers. The first project that releases
   with the skill is the first real run (tasks.md, manual verification).
