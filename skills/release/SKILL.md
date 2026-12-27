@@ -104,12 +104,33 @@ stop.
 
 ### 8. Push the tag
 
+First check that `gh` will use `origin`:
+
+```bash
+git remote
+git config --get-regexp '^remote\..*\.gh-resolved$'
+```
+
+- **`origin` is the only remote:** the second command prints nothing (git then
+  exits 1, which is normal here) or only `remote.origin.gh-resolved base`.
+- **There are other remotes:** it prints only `remote.origin.gh-resolved base`.
+  With other remotes, no output means stop: an unmarked second remote looks the
+  same as a clean clone, which is why you need `git remote`.
+
+On anything else, or if a command fails in another way, stop before the push and
+report it. The owner runs `gh repo set-default`; then repeat the check. It comes
+before the push because the push gate does not check a clone with one remote,
+and `verify` runs only once the release is public.
+
+Then push:
+
 ```bash
 git push origin <full commit>:refs/tags/<tag>
 ```
 
 Use the full commit that `plan` printed, and run the command alone in its Bash
-call. The push gate refuses it when there is no matching approval or a check fails.
+call. The push gate refuses it when there is no matching approval or a check
+fails.
 
 **A tag push that fails has already spent its approval**, because the gate uses
 it up as it lets the push through. Do not push again. Find out what the remote
@@ -146,10 +167,12 @@ notes: stop and report them.
 gh release create <tag> --verify-tag --title <tag> --notes-file <file>
 ```
 
-Run the command alone in its Bash call. The push gate checks that the tag was approved and is on the remote at that
-commit. Unless `origin` is the only remote, it also needs `origin` to be `gh`'s
-default repository: the owner sets it with `gh repo set-default`. If `gh` itself
-fails, report what it said.
+Run the command alone in its Bash call. The push gate checks that the tag was
+approved and is on the remote at that commit. Where there are other remotes, it
+also needs `origin` to be `gh`'s default repository. It does not check the
+default in a clone with one remote, so do not rely on the gate for that: the
+check of step 8 covers it. The owner sets the default with
+`gh repo set-default`. If `gh` itself fails, report what it said.
 
 ### 11. Verify
 
