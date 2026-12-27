@@ -82,15 +82,19 @@
     - node --check test/hooks-wiring.test.mjs
   ```
 
-- [ ] **T3** Implement the release approval, the tag gate and the `gh` checks (`engine`) → R1.1, R1.2, R1.3, R1.4, R1.6, R2.1, R2.2, R2.3, R2.4, R2.5, R2.6, R2.7, R2.8, R2.9, R2.10, R2.11, R2.12, R3.1, R3.2, R3.3, R3.4, R3.5, R3.6, R3.7, R3.8, R3.9, R4.1, R4.2, R5.3
+- [ ] **T3** Implement the release approval, the tag gate and the `gh` checks (`engine`) → R1.1, R1.2, R1.3, R1.4, R1.6, R2.1, R2.2, R2.3, R2.4, R2.5, R2.6, R2.7, R2.8, R2.9, R2.10, R2.11, R2.12, R2.13, R2.14, R3.1, R3.2, R3.3, R3.4, R3.5, R3.6, R3.7, R3.8, R3.9, R3.10, R4.1, R4.2, R4.3, R5.3
 
   As in design.md §1. Runs after T4 because its check is the whole suite,
   which holds T2's test of the README. `hooks/prompt-hook.mjs` changes only
   by the `GIT_NO_LAZY_FETCH` line.
 
+  Implemented in run 20261226T222734Z-221a33 (0f2418d), except R2.13, R2.14
+  and R4.3, which its final review found (SEC-0002-P43 to P45, P49): this
+  attempt adds those three and changes nothing else.
+
   ```yaml task-meta
   id: T3
-  depends_on: [T2, T4, T5, T6]
+  depends_on: [T2, T4, T5, T6, T7]
   allowed_paths:
     - lib/approval-template.mjs
     - lib/approval-registry.mjs
@@ -103,21 +107,27 @@
     - bin/aria.mjs
   verification:
     - node --test test/release-gate.test.mjs
+    - node --test test/release-gate-review.test.mjs
     - node --test test/push-gate.test.mjs
     - npm test
     - node bin/aria.mjs validate contracts
   ```
 
-- [ ] **T4** Rewrite the README's "Hooks" section, one row per `hooks.json` entry with what it denies and writes, including the gate; state the accepted risks of design.md §4, the ruleset that covers hidden pushes and the comparison of the 12 digits; document `aria release plan` beside the other `release` commands; add the CHANGELOG entry under `## Unreleased` (`content`) → R5.1, R5.2, R5.3, R5.4
+- [ ] **T4** Rewrite the README's "Hooks" section, one row per `hooks.json` entry with what it denies and writes, including the gate; state the accepted risks of design.md §4, the ruleset that covers hidden pushes and the comparison of the 12 digits; document `aria release plan` beside the other `release` commands; add the CHANGELOG entry under `## Unreleased` (`content`) → R5.1, R5.2, R5.3, R5.4, R5.5
+
+  Written in run 20261226T190757Z-3ef06a (ec6f0cc), except R5.5, which the
+  final review found (SEC-0002-P48, P50): this attempt adds those
+  statements, and checks the section against the code of T3.
 
   ```yaml task-meta
   id: T4
-  depends_on: [T2, T5]
+  depends_on: [T2, T5, T7]
   allowed_paths:
     - README.md
     - CHANGELOG.md
   verification:
     - node --test test/hooks-disclosure.test.mjs
+    - node --test test/hooks-limits.test.mjs
     - node bin/aria.mjs validate contracts
   ```
 
@@ -151,6 +161,36 @@
     - lib/cleanup.mjs
   verification:
     - node --test test/cleanup-cli.test.mjs
+  ```
+
+- [ ] **T7** Write the failing tests for the final review's findings (`test`) → R2.12, R2.13, R2.14, R3.10, R4.3, R5.5
+
+  In new files only, since the existing ones belong to accepted tasks.
+  `test/release-gate-review.test.mjs` covers R2.13, R2.14, R3.10 and R4.3,
+  with every example of each criterion, refused and allowed, through the
+  hooks as processes, for the main session and for a subagent, with the
+  isolation of T2 (no network, no user config, a stub `gh`).
+  `test/hooks-limits.test.mjs` requires each statement of R5.5 in the
+  README's "Hooks" section. `test/cleanup-monitor.test.mjs` proves T6's rule
+  (R2.12, SEC-0002-P39) and is green from the start: project hooks on `Bash`
+  and `Bash|Monitor` are listed; `AskUserQuestion|Monitor`, `Monitor` and a
+  `PreToolUse` hook with no matcher are not. R3.10 is already implemented,
+  so its tests are green from the start too.
+
+  ```yaml task-meta
+  id: T7
+  depends_on: [T6]
+  allowed_paths:
+    - test/release-gate-review.test.mjs
+    - test/hooks-limits.test.mjs
+    - test/cleanup-monitor.test.mjs
+  expect_red:
+    - node --test test/release-gate-review.test.mjs
+    - node --test test/hooks-limits.test.mjs
+  verification:
+    - node --check test/release-gate-review.test.mjs
+    - node --check test/hooks-limits.test.mjs
+    - node --test test/cleanup-monitor.test.mjs
   ```
 
 ## Done criteria

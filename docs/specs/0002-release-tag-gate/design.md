@@ -76,6 +76,15 @@
   hook and for the `pr` allowance in `hooks/tool-guard.mjs` (R3.4). The
   tool guard denies subagents the commands of R4.1 and, while a task runs,
   `aria release prepare` (R4.2).
+- **Commands that run commands.** The reader of `lib/push-gate.mjs` that
+  finds every `git` and `gh` treats `submodule foreach`, `rebase --exec`
+  and `bisect run` as runners, like `xargs`, and reads what they run as
+  wrapped. Both hooks use that reader, so one change covers both; an
+  appending runner with no subcommand is refused in each (R2.13).
+- **Refusals of a push** get the accepted form in one place, in `gate`
+  (R2.14).
+- **The `pr` allowance** parses the command and needs exactly one, as
+  `prApiAllowed` does (R4.3).
 - **Remote lookups.** `plan` and R3.2 use the lookup of `lib/release.mjs`,
   which ignores the global config, credential helpers included
   (SEC-0001-F5). A private HTTPS remote can fail it; the refusal and the
@@ -101,6 +110,9 @@
   `test/push-gate.test.mjs` (its allowed list holds `git push --tags`,
   which R2.3 refuses) and `test/hooks-wiring.test.mjs` (it pins the
   matchers that R2.12 changes): `test`.
+- `test/release-gate-review.test.mjs`, `test/hooks-limits.test.mjs` and
+  `test/cleanup-monitor.test.mjs`, for the findings of the final review:
+  `test`.
 
 ## 3. Migrations and rollout
 
@@ -123,6 +135,26 @@ of the plugin that is installed, not the one in the working tree.
   `gh pr merge` or a `gh` extension. The gate stops a mistake or a
   shortcut, not an agent set on hiding a push; a GitHub ruleset on the tag
   pattern is the control for that, and the README says so.
+  The same holds for a request to GitHub's API by another client (`curl`
+  with `gh auth token`), text piped to a shell (`echo … | sh`), and
+  `git fetch --upload-pack=<command>` before a push (SEC-0002-P50).
+- **Known risk: a config changed and used in one call** (SEC-0002-P46). The
+  gate reads git aliases before the call runs, so redefining an existing
+  alias, or writing git's or gh's config file directly, and using it in the
+  same call is judged on the old value. Only deliberate evasion does this.
+  A new git alias is refused as an unknown subcommand, and R3.10 covers
+  `gh alias set` and a moved gh config.
+- **Known risk: gh's default repository with one remote** (SEC-0002-P47).
+  R3.5 checks `gh-resolved` only when `origin` is not the only remote. In a
+  fork's clone whose only remote is `origin` but whose gh default is the
+  parent, `gh release edit` acts on the parent, if the user can write there.
+- **Known risk: other shells** (SEC-0002-P37). The matchers cover `Bash` and
+  `Monitor`. A PowerShell tool, where Claude Code offers one, is not
+  matched; whether it exists was not verified.
+- **A branch push names the current branch only as the hook sees it.**
+  `git checkout other && git push origin HEAD` pushes `other`, while the
+  checks read the branch before the call. R2.7 allows it, no tag leaves,
+  and CI is the guarantee for branches.
 - **Accepted risk: a rewritten local ref** (SEC-0002-P28). The hooks check
   that a commit is on the default branch against the local
   `refs/remotes/origin`, without the network, and a session can rewrite

@@ -58,6 +58,8 @@ accepted form.
 
 - **R2.11** WHEN a tag push, `gh release create` or `gh release edit` runs, `push-gate` SHALL allow it only if the working directory is the root of a registered worktree of `CLAUDE_PROJECT_DIR`, as for a branch push, and every push URL of `origin` (`pushurl` and `pushInsteadOf` applied) is its fetch URL; and it SHALL read and consume approvals only in the registry of `CLAUDE_PROJECT_DIR`. Example refused: the same command in a second clone with its own `origin`, whether or not that clone has a registry (SEC-0002-P31).
 - **R2.12** WHEN Claude Code's Monitor tool runs with a `command`, `push-gate` and the tool guard SHALL give the same decision as for a Bash call with that command, in every rule of theirs, and `hooks/hooks.json` SHALL match `Monitor` for both. A Monitor call without a `command` is not affected (SEC-0002-P34).
+- **R2.13** IF a push, or a `gh release` or `gh api` command that R3.8 refuses when wrapped, is in the command that `git submodule foreach`, `git rebase --exec` (`-x`) or `git bisect run` would run, quoted or not, THEN `push-gate` SHALL refuse it as a wrapped one, and the tool guard SHALL deny a subagent what R4.1 denies it. IF `git` or `gh` runs under a command that appends arguments to it (`xargs`, `parallel`, `find`) and the text holds no subcommand for it, THEN both SHALL refuse it. The same runners with other commands stay allowed. Examples refused: `git submodule foreach 'git push --tags'`, `git submodule foreach git push --tags`, `git rebase -x 'git push --tags' main`, `git bisect run git push --tags`, `echo push --tags | xargs git`, `echo release create v0.3.0 | xargs gh`. Examples allowed: `git submodule foreach 'git fetch'`, `git rebase --exec 'npm test' main`, `git ls-files | xargs git add` (SEC-0002-P43, P44).
+- **R2.14** WHEN `push-gate` refuses a `git push` because of its form, directory, wrapping, preceding commands or git config, the refusal SHALL print the accepted form: the tag form of R2.1 if the command names `--tags`, `--tag`, `--follow-tags`, `refs/tags/` or a source `<prefix>MAJOR.MINOR.PATCH`, and the branch form otherwise. A refusal by a check of `aria gate` prints that check's own finding instead (SEC-0002-P45).
 
 ### R3. As the owner, I want a GitHub release created only for an approved tag, so that `gh` is not a way around the gate
 
@@ -73,11 +75,13 @@ every subagent.
 - **R3.7** WHEN `gh api graphql` runs, the hook SHALL allow it only if its query is literal in the command and holds no mutation other than `addComment`, `addPullRequestReviewThreadReply`, `resolveReviewThread`, `unresolveReviewThread`, `minimizeComment`, `markPullRequestReadyForReview` and `convertPullRequestToDraft`. A query from a file, standard input or a shell variable is refused, and so is a command with a mutation that also has a fragment, more than one operation or more than one `query` field. Examples refused: `createRef` alone, as a second field, under a GraphQL alias, inside a fragment, or in a second `-f query=` (SEC-0002-P4, P26).
 - **R3.8** IF a `gh release` or a `gh api` command that R3.1 to R3.7 would not allow, or would need to check, runs inside a wrapper, `eval`, `xargs`, a command substitution or an environment prefix, THEN the hook SHALL refuse it, as it refuses a wrapped push. Examples refused: `timeout 300 gh release create v0.3.0`, `echo $(gh release create v0.3.0)` (SEC-0002-P13).
 - **R3.9** IF a command runs a `gh` subcommand that `gh alias list` shows as an alias whose text contains `release` or `api` or starts with `!`, THEN the hook SHALL refuse it (SEC-0002-P16). The hook SHALL run that `gh` with `GH_TELEMETRY=false`, `DO_NOT_TRACK=1`, `GH_NO_UPDATE_NOTIFIER=1` and `GH_NO_EXTENSION_UPDATE_NOTIFIER=1`, so that it makes no network request (SEC-0002-P33).
+- **R3.10** IF a Bash call runs `gh alias set` or `gh alias import` and any other `gh` command, in either order, or runs `gh` and sets `GH_CONFIG_DIR`, `XDG_CONFIG_HOME` or `HOME`, by prefix, `env` or `export`, THEN the hook SHALL refuse it, because R3.9 reads the aliases before the call runs. `gh alias set` alone in its call stays allowed. Example refused: `gh alias set pub 'release create' && gh pub v0.3.0` (SEC-0002-P35).
 
 ### R4. As the owner, I want subagents kept out of releases entirely, so that only the Lead and I publish
 
 - **R4.1** IF a subagent runs `aria release plan`, `gh release` (any subcommand but `view` and `list`), or any `git push` (`git -C <dir> push` included), THEN the tool guard SHALL deny it.
 - **R4.2** WHILE a task is running, IF a subagent runs `aria release prepare`, THEN the tool guard SHALL deny it; `aria release check` and `aria release notes` stay allowed (SEC-0001-P1, issue #128).
+- **R4.3** The tool guard's allowance for the `pr` agent's `gh pr` and `gh issue view` commands SHALL accept only one parsed command: IF a newline outside quotes starts a second command, or the text has a process substitution, THEN the allowance SHALL NOT apply. A quoted body of several lines stays allowed. Example refused: `gh pr view 1`, a newline, `git commit -am x` (SEC-0002-P49).
 
 ### R5. As someone installing the plugin, I want every hook disclosed, so that nothing it runs or writes is a surprise
 
@@ -88,6 +92,7 @@ disclose; this is also what an owner needs before trusting the guards.
 - **R5.2** Each row SHALL state what the hook can deny and every path it writes, or that it writes nothing.
 - **R5.3** The "Hooks" section SHALL state that the only network request a hook makes is the push gate's `git ls-remote` to `origin`, made only for a `gh release create` command, and that a failed lookup refuses the command. To keep that true in a partial clone, every hook SHALL run git with `GIT_NO_LAZY_FETCH=1` (SEC-0002-P33).
 - **R5.4** IF an entry of `hooks/hooks.json` has no row in the table, or a row names an event, matcher or script that `hooks/hooks.json` does not, THEN `npm test` SHALL fail naming it.
+- **R5.5** The "Hooks" section SHALL also state: the git version from which `GIT_NO_LAZY_FETCH` works (2.45), and that an older git may fetch a missing object in a partial clone; that the gate refuses a git subcommand it cannot identify, a command naming `git` or `gh` that it cannot parse, and a `gh` command whose aliases it cannot list; that a release click which fails the local checks records nothing; and, under what the gate does not cover, a request to GitHub's API by another client (`curl`), text piped to a shell, a git or `gh` config file written directly, and the deletion of a remote tag, which is allowed (SEC-0002-P48, P50).
 
 ## 5. Constraints and assumptions
 
@@ -113,4 +118,8 @@ disclose; this is also what an owner needs before trusting the guards.
   instead of refusing known bad ones. After the review of the third plan,
   which blocked nothing: SEC-0002-P21 to P29 fixed here before approval. The run of the
   fourth plan was blocked by a plugin bug before any task was accepted;
-  SEC-0002-P30 to P34 are fixed here before the next one.
+  SEC-0002-P30 to P34 are fixed here before the next one. After the final
+  review of the first complete implementation, which blocked nothing: the
+  owner chose to fix SEC-0002-P35, P43 to P45 and P48 to P50 before closing
+  (R2.13, R2.14, R3.10, R4.3, R5.5), and to record P37, P46 and P47 as known
+  risks in design.md §4.
