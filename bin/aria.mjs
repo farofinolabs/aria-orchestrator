@@ -48,7 +48,14 @@ import { retroJson, retroReport, retroText } from "../lib/retro.mjs";
 import { collectUsage, logFiles, renderNotes, renderTable, sessionsDir } from "../lib/token-usage.mjs";
 import { renderRunStatus } from "../lib/experience/run-status.mjs";
 import { manualGate } from "../lib/push-gate.mjs";
-import { checkRelease, planRelease, prepareRelease, releaseNotes, safeText } from "../lib/release.mjs";
+import {
+	checkRelease,
+	planRelease,
+	prepareRelease,
+	releaseNotes,
+	safeText,
+	verifyRelease,
+} from "../lib/release.mjs";
 import { escapeControl, jsonText } from "../lib/terminal-text.mjs";
 import { REQUIRED_WORKFLOWS, workflowProblems } from "../lib/workflow-check.mjs";
 import { contractFindings } from "../lib/contracts.mjs";
@@ -113,6 +120,9 @@ Release:
   release notes <version>               A version's CHANGELOG section
   release plan <version>                The question that approves releasing
                                         <version> at the default branch's commit
+  release verify <version>              Whether the tag, the version files, the
+                                        CHANGELOG and the GitHub release agree
+                                        with the approved commit
 
 Status:
   status [<run-id>]                     A run at a glance and its next step
@@ -713,6 +723,20 @@ function releasePlan(ctx, [version]) {
 	return result.ok ? 0 : 1;
 }
 
+// Like `plan`, never the working tree's config (spec 0003, R1.6). The user's git
+// config variables, dropped with the location ones, count for gh's default
+// repository (R1.9).
+function releaseVerify(ctx, [version]) {
+	const result = verifyRelease(ctx.root, version, { ...process.env, ...ctx.env.gitConfig });
+	if (ctx.json) ctx.out.stdout(jsonText(result));
+	else {
+		for (const line of [...failLines(result.findings), `release verify: ${plural(result.findings.length, "finding")}.`]) {
+			ctx.out.stdout(safeText(line));
+		}
+	}
+	return result.ok ? 0 : 1;
+}
+
 // --- Init --------------------------------------------------------------------------
 
 // A --from config's agent names stay named in its problems (R3.4), so a
@@ -1052,6 +1076,7 @@ const COMMANDS = {
 	"release prepare": { run: releasePrepare, args: ["version"] },
 	"release notes": { run: releaseNotesCommand, args: ["version"] },
 	"release plan": { run: releasePlan, args: ["version"] },
+	"release verify": { run: releaseVerify, args: ["version"] },
 	init: { run: init, args: [], options: ["dry-run", "from", "replace"] },
 	cleanup: { run: cleanup, args: ["id*"], options: ["dry-run", "remove"] },
 	status: { run: status, args: ["run-id?"], options: ["verbose", "debug"] },
@@ -1193,6 +1218,11 @@ export function main(
 		terminal = { env: process.env, isTTY: process.stdout.isTTY, platform: process.platform },
 	} = {},
 ) {
+	const gitConfig = Object.fromEntries(
+		Object.entries(process.env).filter(([key]) =>
+			/^GIT_CONFIG_(GLOBAL|SYSTEM|NOSYSTEM|COUNT|KEY_\d+|VALUE_\d+|PARAMETERS)$/.test(key),
+		),
+	);
 	// Inherited GIT_DIR and the like never choose the repository.
 	scrubGitLocationEnv();
 	let values;
@@ -1219,7 +1249,7 @@ export function main(
 		root,
 		cwd,
 		command: found.name,
-		env: { pluginRoot },
+		env: { pluginRoot, gitConfig },
 		// `--json` never carries colour, whatever the terminal says.
 		terminal: values.json ? { color: false, truecolor: false, unicode: true } : detectTerminal(terminal),
 		json: values.json,
