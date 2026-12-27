@@ -14,7 +14,8 @@
   0028)`: while a run is unfinished in a checkout, never `git switch` or
   `git checkout` a branch there, nor create another spec's directory;
   run `aria spec next`, then `aria spec worktree <NNNN-slug>`, and write
-  the spec in the printed path.
+  the spec from a session opened in the printed path (this session's guard
+  denies a write outside its checkout while a task runs).
 
   ```yaml task-meta
   id: T1
@@ -25,7 +26,7 @@
     - node bin/aria.mjs validate contracts
   ```
 
-- [ ] **T2** Write the failing tests (`test`) → R1.1, R1.2, R1.3, R1.4, R1.5, R1.6, R1.7, R1.8, R2.1, R2.2, R2.3, R2.4, R2.5, R2.6, R2.7, R2.8, R2.9, R3.1, R3.2, R3.3, R4.1, R4.2, R4.3, R4.4
+- [ ] **T2** Write the failing tests (`test`) → R1.1, R1.2, R1.3, R1.4, R1.5, R1.6, R1.7, R1.8, R1.9, R1.10, R2.1, R2.2, R2.3, R2.4, R2.5, R2.6, R2.7, R2.8, R2.9, R2.10, R2.11, R3.1, R3.2, R3.3, R4.1, R4.2, R4.3, R4.4
 
   Create three files on `test/helpers/workspace.mjs` and
   `test/helpers/run-cli.mjs`: `test/spec-worktree-guard.test.mjs` (R1),
@@ -35,15 +36,31 @@
     a main-session payload (no `agent_id`), built as
     `test/tool-guard.test.mjs` builds its run fixtures; R1.7 with the run
     in a second `git worktree` of the fixture repo; R1.8 with
-    `Docs/Specs/0001-x/a.md` allowed and `docs/specs/0002-y/a.md` denied.
-    Each denial's reason contains the run id and `aria spec worktree`.
+    `Docs/Specs/0001-x/a.md` allowed, and `docs/specs/0002-y/a.md` and
+    `Docs/Specs/0002-y/a.md` denied. Also denied: `git checkout -b x --`,
+    `git --git-dir=.git switch main`, `/usr/bin/git switch main`,
+    `A=1 git switch main` and `(git switch main)`. R1.6's reason names
+    `.aria/runs/<run-id>`; R1.10's names `aria.config.json`, and with the config invalid
+    `ls 2>/dev/null` is not denied; every R1.1 and
+    R1.2 denial's contains the run id and `aria spec worktree`.
+    R1.9 with a subagent payload (`agent_id`, and `agent_type` of a writer
+    and of the `controller`), with and without a running task, for
+    `aria spec worktree`, `node bin/aria.mjs spec worktree` and
+    `env aria spec worktree`; `aria spec next` not denied by that rule.
   - **R2:** in a fixture repo with a bare `origin`: the created path,
     branch and base; `--base`; no `origin/main` → `main`; neither → exit 1;
     `0028-Bad_Name`, a used number, an existing directory → exit 1 with
     `git worktree list` unchanged; `--json` keys; no spec directory in the
     new worktree; the shared `.git/config` byte-identical before and after,
-    from `origin/main` and with `--base origin/<branch>` (R2.9).
-  - **R3:** every row of the R3 table.
+    from `origin/main` and with `--base origin/<branch>` (R2.9). From a
+    linked worktree, the new directory is still named after the main one
+    (R2.1). `--base=--track`, `--base=--force` and an unknown ref → exit 1,
+    no branch, no worktree (R2.2). A `worktree add` that fails late (a
+    registered worktree whose directory was deleted) → exit 1 and no
+    `spec-NNNN-slug` branch left (R2.10). `--root` at another repository →
+    exit 1 (R2.11).
+  - **R3:** every row of the R3 table; a `20260101-notes` directory uses no
+    number (R3.2).
   - **R4.1 to R4.4:** the skills, README and `CLAUDE.md` name
     `aria spec worktree` (and `CLAUDE.md` cites spec 0028), as
     `test/spec-skill.test.mjs` checks text. R4.3 already passes after T1.
@@ -65,7 +82,7 @@
     - node --check test/spec-worktree-docs.test.mjs
   ```
 
-- [ ] **T3** `aria spec next` and `aria spec worktree` (`engine`) → R2.1, R2.2, R2.3, R2.4, R2.5, R2.6, R2.7, R2.8, R2.9, R3.1, R3.2, R3.3
+- [ ] **T3** `aria spec next` and `aria spec worktree` (`engine`) → R2.1, R2.2, R2.3, R2.4, R2.5, R2.6, R2.7, R2.8, R2.9, R2.10, R2.11, R3.1, R3.2, R3.3
 
   As in design.md §5.
 
@@ -82,7 +99,7 @@
     - node --test test/run-state.test.mjs
   ```
 
-- [ ] **T4** The guard rule (`engine`) → R1.1, R1.2, R1.3, R1.4, R1.5, R1.6, R1.7, R1.8
+- [ ] **T4** The guard rule (`engine`) → R1.1, R1.2, R1.3, R1.4, R1.5, R1.6, R1.7, R1.8, R1.9, R1.10
 
   As in design.md §3 and §4. T4 depends on T3 because both edit
   `lib/run-state.mjs`.
@@ -104,7 +121,8 @@
   `skills/spec/SKILL.md`: a section "Where a new spec is written" before
   "Numbering and status", and `aria spec next` in "Numbering and status".
   `skills/orchestrate/SKILL.md`: one paragraph near "Cancelling a
-  superseded run". README command table and `## Unreleased`.
+  superseded run". Both say to write the spec from a session opened in the
+  new worktree. README command table and `## Unreleased`.
 
   ```yaml task-meta
   id: T5
@@ -121,11 +139,13 @@
     - node bin/aria.mjs validate contracts
   ```
 
-- [ ] **T6** Final security review (`security`) → R1.1, R1.2, R1.6, R2.4
+- [ ] **T6** Final security review (`security`) → R1.1, R1.2, R1.6, R1.9, R1.10, R2.2, R2.4
 
   Read-only. Checks that the new rule only narrows the Lead (never allows
   what was denied before), that `createSpecWorktree` never passes a name or
-  base through a shell, and that an unreadable manifest closes.
+  base through a shell, that an unreadable manifest closes, that a subagent
+  cannot run `aria spec worktree`, and that an invalid config stays
+  repairable.
 
   ```yaml task-meta
   id: T6

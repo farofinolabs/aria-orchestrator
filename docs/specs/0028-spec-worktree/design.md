@@ -36,7 +36,8 @@ spec adds the missing piece: the Lead's own writes between tasks.
 `unfinishedRunsHere(root)` reads only `runsDir(root)`, with the rules of
 `activeRuns`: a manifest that is missing or does not parse gives
 `{ run_id, spec: null, state: null }`; a state in `FINISHED_STATES` is
-skipped. `activeRuns` itself is not reused because it walks every
+skipped; a manifest that parses but whose `spec` is not a string also gives
+`spec: null`. `activeRuns` itself is not reused because it walks every
 worktree, and R1.7 wants this one only.
 
 ## 4. The guard rule
@@ -46,39 +47,78 @@ hold "always" and before the running-task territory:
 
 ```text
 runs = unfinishedRunsHere(root); if none → continue as before (R1.5)
-Bash:  segment head `git` with subcommand `switch` → deny
-       subcommand `checkout` without a `--` token → deny            (R1.1)
-       `git worktree add …` → no new decision (R1.4)
-writes: target path p (Write/Edit/MultiEdit, bashWriteTargets, mkdirTargets)
-       rel = p relative to <specs.dir>/; dir = first segment of rel
-       dir exists and foldCase(dir) ∉ {foldCase(run.spec)} → deny    (R1.2, R1.8)
+1. Bash, before the config is loaded (R1.10):
+       git subcommand `switch` → deny
+       `checkout` without at least one word after a `--` → deny      (R1.1)
+       `git worktree add …` → no new decision                        (R1.4)
+2. writes: targets p = the path of Write/Edit/MultiEdit; for Bash, only
+   redirect targets and `mkdir` operands, outer quotes stripped
+       no target → continue as before
+       config missing or invalid → p is aria.config.json: as before;
+                                   p outside the checkout: as before;
+                                   any other p: deny                 (R1.10)
+       p is under <specs.dir>/ (prefix compared with foldCase)       (R1.8)
+       rel = the rest of p; dir = its first segment
+       rel has one segment and p is not a `mkdir` operand → as before
+       foldCase(dir) ∉ {foldCase(run.spec)} → deny                   (R1.2, R1.8)
        a run with spec null → every dir is foreign                   (R1.6)
 reason: "run <id> (<spec>) is open in this worktree; write a new spec in a
-        new worktree: aria spec worktree <NNNN-slug>"
+        new worktree, from a session opened there: aria spec worktree
+        <NNNN-slug>"
+        spec null → also "repair or remove .aria/runs/<id> from a terminal
+        outside the session"                                         (R1.6)
 ```
 
-The git segments are read with `shellTokens`, as the existing git rule
-does, after skipping `git` global options (`-C <dir>`, `-c <k=v>`). A
-`git -C <other worktree> switch` is still denied: the guard does not
+The rule never returns "allow": it denies or falls through to the existing
+rules, so it cannot loosen one. That is also what keeps `git worktree add`
+denied on an unreadable manifest (R1.4). It runs before the existing
+"run state unreadable" denial, so that R1.6's reason is the one shown.
+
+Git commands are read as `ariaSubcommands` reads `aria` ones:
+`commandPieces(withoutHeredocBodies(command))`, then the same skipping of
+assignments, `SHELL_LEAD_WORDS`, `WRAPPER_PROGRAMS` and `SHELLS -c`, and
+`baseName(program) === "git"`. Unlike `aria`, a wrapper's argument is read
+as the program only where a `git` word follows the wrapper. All `git` global
+options are skipped, with the value of those that take one (`-C`, `-c`,
+`--git-dir`, `--work-tree`, `--namespace`, `--exec-path`, `--config-env`,
+`--super-prefix`, `--attr-source`). `bashWriteTargets` is not used as is: it
+does not split on newlines, keeps quotes and adds `rm` and `mv`. Its own
+results do not change, because the territory rules depend on them.
+
+A `git -C <other worktree> switch` is still denied: the guard does not
 resolve `-C`, and the owner can run it outside the session.
+
+**Subagents (R1.9).** In `subagentRunStateProblem`, next to the `usage`
+rule: `ariaSubcommands` words `spec worktree` → deny, whatever the actor
+type, `controller` included.
 
 The rule runs while a task is running too; then the running-task rules
 still apply on top, so it only narrows what the Lead could do.
 
 ## 5. `aria spec worktree` and `aria spec next`
 
-- `usedSpecNumbers(root, config)`: the union of `^\d{4}` prefixes of the
+- `usedSpecNumbers(root, config)`: the union of `^\d{4}(?=-)` prefixes of the
   directory names under `<specs.dir>` of every `worktreeRoots(root)` entry,
   and of `git for-each-ref --format=%(refname:short) refs/heads/spec-*
-  refs/remotes/*/spec-*` (the `NNNN` after `spec-`). Each number keeps its
+  refs/remotes/*/spec-*` (the `NNNN` of `spec-NNNN-`). Each number keeps its
   sources, for R2.5's message. Git runs through `hardenedGit`.
 - `nextSpecNumber` pads `max + 1` to four digits.
 - `createSpecWorktree(root, name, { base })` validates the name (R2.4),
-  checks R2.5 and R2.6, resolves the base with `git rev-parse --verify
-  --quiet` (R2.3), and runs `git worktree add --no-track` through
+  checks R2.5 and R2.6, refuses a base that starts with `-`, resolves it
+  with `git rev-parse --verify --quiet <base>^{commit}`, judged by its exit
+  code (R2.2, R2.3), and passes the commit id, never the user's text, to git.
+  The target directory comes from the first entry of `git worktree list
+  --porcelain`, the main worktree (R2.1). It runs `git worktree add --no-track` through
   `hardenedGit` with argument arrays, never a shell string. `--no-track`
   keeps the shared `.git/config` unchanged (R2.9). It writes nothing else
   (R2.8).
+- When `worktree add` fails, the branch is deleted with `git update-ref -d
+  refs/heads/<branch> <commit>` (R2.10): it only removes a branch still at
+  the base commit, and does not touch `.git/config`. The branch did not
+  exist before the call; that is checked right before `worktree add`.
+- `bin/aria.mjs` calls `requireOwnCheckout` for `spec worktree` (R2.11).
+- `--json`'s `base` is the ref's name (`origin/main`, `main` or the
+  `--base` value), not the commit id.
 - No `git fetch`: the command uses what the remote-tracking refs hold. The
   skill tells the Lead to fetch first.
 
@@ -101,4 +141,12 @@ just lacks the guard. Existing worktrees are untouched.
   base). Rejected: it writes the shared `.git/config`, which makes the open
   run's accept refuse its task (issue #127).
 - **Risk:** a run left unfinished by mistake blocks the branch switch
-  forever. The denial names the run id; `aria run cancel` ends it.
+  forever. The denial names the run id; `aria run cancel` ends it. A run
+  whose manifest is unreadable or invalid cannot be cancelled: the owner
+  repairs or removes `.aria/runs/<id>` from a terminal outside the session.
+- **Accepted limits.** Git aliases, `gh pr checkout`, `git bisect` and `git
+  rebase` also move `HEAD` and are not covered by R1.1. `cd docs/specs &&
+  mkdir 0002-y` passes, because a target resolves from the hook's `cwd`;
+  `cd <other worktree> && git switch` is denied, like `-C`. `hardenedGit`
+  ignores the global git config, so a filter configured only there (Git LFS)
+  does not run in the new worktree. `aria run accept` stays the real check.

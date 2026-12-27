@@ -33,7 +33,8 @@ the tool guard.
 - Installing dependencies in the new worktree or copying untracked files
   (`.env`, `node_modules`) into it.
 - Guarding a subagent's git: during a task, `OPAQUE_OR_GIT_WRITE` already
-  denies it every branch change.
+  denies it every branch change. The new command would be a way around
+  that, so R1.9 closes it.
 - Changing what `aria run close`, `cancel` or the finished states mean
   (`FINISHED_STATES` of `lib/run-state.mjs`).
 
@@ -49,29 +50,50 @@ the hook runs in. "The run's spec" is the manifest's `spec`.
 
 - **R1.1** WHILE this worktree has an unfinished run, IF the main session
   runs `git switch` or `git checkout` in any form that changes `HEAD`
-  (every form but `git checkout [<tree-ish>] -- <path>…`), THEN the guard
-  SHALL deny it with a reason that names the run id and
-  `aria spec worktree`.
+  (every form but `git checkout [<tree-ish>] -- <path>…` with at least one
+  path after `--`), THEN the guard SHALL deny it with a reason that names
+  the run id and `aria spec worktree`. This holds with any `git` global
+  option, a path-qualified `git`, an assignment or wrapper before it
+  (`env git …`), and on any line of the command; a quoted text that only
+  mentions the command (a commit message) SHALL NOT be denied.
 - **R1.2** WHILE this worktree has an unfinished run, IF the main session
   writes (Write, Edit, MultiEdit, a Bash redirect or `mkdir`) a path under
   `<specs.dir>/<dir>/` whose `<dir>` is not the spec of one of this
   worktree's unfinished runs, THEN the guard SHALL deny it with a reason
-  that names the run id and `aria spec worktree`.
+  that names the run id and `aria spec worktree`. A quoted target counts
+  as the path it quotes. A file directly under `<specs.dir>/`, and removing
+  or moving away a directory (`rm`, `rmdir`, a `mv` source), are decided as
+  before this spec.
 - **R1.3** WHILE this worktree has an unfinished run, the guard SHALL allow
   the main session to write under `<specs.dir>/<the run's spec>/`, as before.
-- **R1.4** WHILE this worktree has an unfinished run, the guard SHALL allow
-  `git worktree add` to the main session.
+- **R1.4** WHILE this worktree has an unfinished run and every manifest of
+  this worktree is readable, the guard SHALL allow `git worktree add` to the
+  main session. With an unreadable manifest it stays denied, as before.
 - **R1.5** WHEN every run of this worktree is in a finished state, or none
   exists, the guard SHALL decide R1.1 and R1.2's commands as it did before
   this spec.
 - **R1.6** IF a manifest of this worktree is missing or does not parse,
   THEN the guard SHALL count it as an unfinished run with no spec, so R1.1
-  and R1.2 deny (fail closed).
+  and R1.2 deny (fail closed). The reason SHALL then name the run id and
+  say to repair or remove `.aria/runs/<run-id>` from a terminal outside the
+  session, because `aria run cancel` cannot read that run.
 - **R1.7** WHEN a run is unfinished only in another worktree, the guard
   SHALL NOT apply R1.1 nor R1.2 in this one.
 - **R1.8** The comparison of `<dir>` with the run's spec SHALL use
-  `foldCase` (spec 0017), so `Docs/Specs/0001-x/` counts as the run's spec
-  `0001-x` and `docs/specs/0002-y/` does not.
+  `foldCase` (spec 0017), and so SHALL the match of `<specs.dir>/` itself:
+  `Docs/Specs/0001-x/` counts as the run's spec `0001-x`, while
+  `docs/specs/0002-y/` and `Docs/Specs/0002-y/` do not.
+- **R1.9** IF a subagent runs `aria spec worktree`, in any form the guard
+  reads as an `aria` command and in any run state, THEN the guard SHALL deny
+  it: the command belongs to the main session. `aria spec next` only reads
+  and stays allowed as any other `aria` command is.
+- **R1.10** WHILE this worktree has an unfinished run, IF `aria.config.json`
+  is missing or invalid, THEN the guard SHALL still apply R1.1, SHALL decide
+  a main-session write to `aria.config.json` as before this spec (so it can
+  be repaired), and SHALL deny every other write made with the tools and
+  commands R1.2 lists to a path inside this checkout, with a reason that
+  names `aria.config.json`. A target outside it (`/dev/null`) is decided as
+  before.
 
 | This worktree's runs | Main session's command | Decision |
 |---|---|---|
@@ -84,17 +106,34 @@ the hook runs in. "The run's spec" is the manifest's `spec`.
 | `0001-x`, `running` | Write `docs/specs/0002-y/requirements.md` | denied (R1.2) |
 | `0001-x`, `running` | `mkdir -p docs/specs/0002-y` | denied (R1.2) |
 | `0001-x`, `running` | `git worktree add ../repo-0002 -b spec-0002-y origin/main` | allowed (R1.4) |
+| `0001-x`, `running` | `git checkout main --` | denied (R1.1) |
+| `0001-x`, `running` | `git --no-pager checkout main` | denied (R1.1) |
+| `0001-x`, `running` | `env git switch main` | denied (R1.1) |
+| `0001-x`, `running` | `git status`, then `git switch main` on a second line | denied (R1.1) |
+| `0001-x`, `running` | `git commit -m "docs; git switch main"` | as before |
+| `0001-x`, `running` | `cat > "docs/specs/0002-y/requirements.md"` | denied (R1.2) |
+| `0001-x`, `running` | Write `Docs/Specs/0002-y/a.md` | denied (R1.8) |
+| `0001-x`, `awaiting_approval` | `rm -rf docs/specs/0002-y` | as before (allowed) |
+| `0001-x`, `awaiting_approval` | Write `docs/specs/README.md` | as before (allowed) |
 | manifest unreadable | `git switch main` | denied (R1.6) |
+| manifest unreadable | `git worktree add ../repo-0002 -b spec-0002-y` | denied, as before (R1.4) |
+| `0001-x`, `awaiting_approval`, config invalid | `git switch main` | denied (R1.10) |
+| `0001-x`, `awaiting_approval`, config invalid | Edit `aria.config.json` | as before (allowed) |
+| `0001-x`, `awaiting_approval`, config invalid | Write `README.md` | denied (R1.10) |
+| any | a subagent's `aria spec worktree 0002-y` | denied (R1.9) |
 
 ### R2. As the Lead, I want one command that creates the worktree for a new spec, so that the rule costs nothing to follow
 
 - **R2.1** WHEN `aria spec worktree <NNNN-slug>` runs with a valid,
   unused name, the system SHALL run `git worktree add --no-track
   <parent>/<repo>-<NNNN> -b spec-<NNNN-slug> <base>`, where `<parent>` is
-  the parent of the repository's top-level worktree, `<repo>` its directory
-  name and `<base>` `origin/main`, and print the new worktree's path.
-- **R2.2** WHEN `--base <ref>` is given, the system SHALL use `<ref>` as
-  `<base>`.
+  the parent of the repository's main worktree (the first entry of `git
+  worktree list`), `<repo>` its directory name and `<base>` the commit
+  `origin/main` resolves to, and print the new worktree's path. Run from a
+  linked worktree `repo-0028`, it still creates `repo-0029`.
+- **R2.2** WHEN `--base <ref>` is given, the system SHALL use the commit
+  `<ref>` resolves to as `<base>`; IF `<ref>` starts with `-` or does not
+  resolve to a commit, THEN it SHALL exit 1 and create nothing.
 - **R2.3** IF `--base` is not given and `origin/main` does not resolve,
   THEN the system SHALL use `main`; IF neither resolves, THEN it SHALL exit
   1 naming both and create nothing.
@@ -113,13 +152,18 @@ the hook runs in. "The run's spec" is the manifest's `spec`.
   unchanged. A tracking branch would add a `[branch "…"]` block to it, and
   `aria run accept` refuses an open run's task when that file changed
   (issue #127).
+- **R2.10** IF `git worktree add` fails, THEN the system SHALL exit 1 with
+  git's message and delete the branch this call created, so the same name
+  can be used again.
+- **R2.11** IF `--root` points at a checkout other than the current
+  directory's, THEN the system SHALL exit 1 and create nothing.
 
 ### R3. As the Lead, I want the next spec number to account for every worktree and branch, so that two specs started in parallel never share a number
 
 - **R3.1** WHEN `aria spec next` runs, the system SHALL print the four-digit
   number one above the highest used number (R3.2), `0001` when none is used.
-- **R3.2** A number SHALL count as used when it starts a directory name
-  under `<specs.dir>/` of any worktree of the repository (the
+- **R3.2** A number SHALL count as used when, as four digits followed by
+  `-`, it starts a directory name (`20260101-notes` uses none) under `<specs.dir>/` of any worktree of the repository (the
   `worktreeRoots` of `lib/run-state.mjs`), or a local branch, or a
   remote-tracking branch named `spec-NNNN-…`.
 - **R3.3** The system SHALL NOT reuse a gap: with 0025 and 0027 used and
@@ -140,7 +184,9 @@ the hook runs in. "The run's spec" is the manifest's `spec`.
   one exists.
 - **R4.2** `skills/orchestrate/SKILL.md` SHALL say that a request for a
   new spec during a run is served in a new worktree, never by switching the
-  run's branch.
+  run's branch. Both skills and `CLAUDE.md` SHALL say to write the spec from
+  a session opened in the new worktree, because the guard denies this
+  session a write outside its checkout while a task runs.
 - **R4.3** `CLAUDE.md` SHALL hold the rule in a section that cites spec
   0028.
 - **R4.4** `README.md`'s command table SHALL list `aria spec next` and
