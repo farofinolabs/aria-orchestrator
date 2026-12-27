@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Added
+
+- Spec commands (spec 0028): `aria spec next` prints the next spec number that no worktree and no local or remote-tracking branch uses, and `aria spec worktree <NNNN-slug> [--base <ref>]` creates a worktree and the branch `spec-<NNNN-slug>` for a new spec, from `origin/main` by default, without changing the shared `.git/config`. Both take `--json`. The `spec` and `orchestrate` skills say when to use them.
+- Guard rule (spec 0028): while a run is unfinished in a worktree, the tool guard denies the main session a `git switch` or `git checkout` that changes `HEAD`, and a write under another spec's directory; the denial names `aria spec worktree`. A run whose manifest cannot be read counts as unfinished, and with `aria.config.json` missing or invalid every other write inside the checkout is denied until it is repaired. A subagent cannot run `aria spec worktree`.
+
 ## 0.2.21 — 2026-12-26
 
 Ships spec 0001.

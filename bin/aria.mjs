@@ -47,6 +47,7 @@ import {
 import { retroJson, retroReport, retroText } from "../lib/retro.mjs";
 import { collectUsage, logFiles, renderNotes, renderTable, sessionsDir } from "../lib/token-usage.mjs";
 import { renderRunStatus } from "../lib/experience/run-status.mjs";
+import { createSpecWorktree, nextSpecNumber } from "../lib/spec-worktree.mjs";
 import { manualGate } from "../lib/push-gate.mjs";
 import { checkRelease, prepareRelease, releaseNotes, safeText } from "../lib/release.mjs";
 import { escapeControl, jsonText } from "../lib/terminal-text.mjs";
@@ -90,6 +91,13 @@ Commands:
   classify --base <ref> --head <ref>    Reviews a change requires
            [--files <list.json>]        ...from a JSON list of files instead
            [--manual <reviewers.json>]  ...plus {"required": [...]} from the spec
+
+Specs:
+  spec next                             The next spec number no worktree and no
+                                        branch uses
+  spec worktree <NNNN-slug>             A new worktree and branch spec-<NNNN-slug>
+           [--base <ref>]               ...from this ref (default: origin/main,
+                                        then main)
 
 Setup:
   init [--dry-run] [--from <file>]      Propose and write aria.config.json, the
@@ -623,6 +631,27 @@ function runClose(ctx, [runId]) {
 	);
 }
 
+// --- Specs -------------------------------------------------------------------------
+
+function specNext(ctx) {
+	return runCommand(ctx, () => ({ next: nextSpecNumber(ctx.root, ctx.config()) }), ({ next }) => [next]);
+}
+
+// Creates a branch and a directory, so only for the current directory's checkout.
+function specWorktree(ctx, [name]) {
+	return runCommand(
+		ctx,
+		() => {
+			requireOwnCheckout(ctx);
+			return createSpecWorktree(ctx.root, name, { config: ctx.config(), base: ctx.options.base });
+		},
+		({ path, branch, base }) => [
+			escapeControl(`Worktree ${path} on branch ${branch}, from ${base}.`),
+			"Write the spec from a session opened there.",
+		],
+	);
+}
+
 // --- Gate --------------------------------------------------------------------------
 
 // The push gate's checks, by hand, on the worktree of the current directory.
@@ -1022,6 +1051,8 @@ const COMMANDS = {
 	"validate run": { run: validateRun, args: ["run-id?"] },
 	"validate workflows": { run: validateWorkflows, args: [] },
 	"validate contracts": { run: validateContracts, args: [] },
+	"spec next": { run: specNext, args: [] },
+	"spec worktree": { run: specWorktree, args: ["name"], options: ["base"] },
 	scope: { run: scope, args: [], options: ["base", "head"], requires: ["base", "head"] },
 	classify: { run: classify, args: [], options: ["base", "head", "files", "manual"] },
 	gate: { run: gateCommand, args: [] },

@@ -139,6 +139,22 @@ CI workflows, `CODEOWNERS`, `package.json`) always require the `security`
 reviewer. That list lives in code, so a change cannot remove it by editing
 the config.
 
+### Specs
+
+While a run is unfinished in a worktree, a new spec goes in a new one: the
+tool guard denies the main session a branch switch there, and a write under
+another spec's directory.
+
+| Command | Does |
+|---|---|
+| `spec next` | Prints the next spec number that no worktree and no branch, local or remote-tracking, uses |
+| `spec worktree <NNNN-slug> [--base <ref>]` | Creates a worktree and the branch `spec-<NNNN-slug>` from `<ref>` (default `origin/main`, then `main`) and prints its path; it writes no spec |
+
+Neither command fetches, so run `git fetch` first. Write the spec from a
+session opened in the new worktree. Push its branch without `-u`, or while no
+task is running: `git push -u` writes the shared `.git/config`, which can make
+the open run refuse its task (issue #127).
+
 ### Runs
 
 `aria status [<run-id>]` shows a run at a glance: its state, the approval,
