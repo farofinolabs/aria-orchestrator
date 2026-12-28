@@ -27,7 +27,7 @@ clean (section 4 of requirements.md).
 | `test/plan-feasibility.test.mjs` | `test` | Proves R1 to R3 on fixture specs under `os.tmpdir()`. |
 | `test/authoring-rules.test.mjs` | `test` | Proves R4.1 to R4.4 on the skill and template text. |
 | `test/traffic-report.test.mjs` | `test` | Proves R5.1: runs `node --test test/traffic.test.mjs` as a child and compares the reported count with the `test(` calls. |
-| `test/traffic.test.mjs` | `test` | R5: `run()` captures `console.*` only. |
+| `test/traffic.test.mjs` | `test` | R5: `run()` captures every function of `console` and nothing else. |
 | `lib/validate.mjs` | `engine` | The three rules, as functions over the execution graph (§3). |
 | `bin/aria.mjs` | `engine` | `validate spec` reports R1; `validate graph` reports R1, R2 and R3, with their `info`. |
 | `lib/push-gate.mjs` | `engine` | The gate applies the same rules as the two commands. |
@@ -120,7 +120,26 @@ Rollback: revert the commit; the rules have no state.
   link. R3 forbids only the spec's own `tasks.md`.
 - **Accepted risk (SEC-0024-P7):** tasks added to a spec that still says
   `Implemented` get R1 to R3 only as `info`, so such a plan can be approved.
+  The same holds for a missing or misspelt status (SEC-0024-F3): `validate
+  spec` and the gate report the bad header, but `aria-plan` runs only
+  `validate graph`.
   The owner still sees its paths and commands before the click.
 - **Risk:** R2 makes a workflow task slower (the full suite takes about
   four minutes). That is the price of the T3 to T4 failure in spec 0023,
   which cost a cancelled run and a re-plan.
+
+## 7. Fixes from the final security review
+
+- **SEC-0024-F1:** capturing only `log`, `error` and `warn` let a token
+  printed through another `console` function pass spec 0023's token test.
+  `run()` captures every function of `console`; the source check covers what
+  a capture cannot see.
+- **SEC-0024-F2:** in R2, only an exclusion that contains `**` can exclude
+  the workflows directory, as `pathFitsTerritory` reads it for a file.
+- **SEC-0024-F4:** the finding for a graph that cannot be built follows the
+  status, as the rules do, so a closed spec keeps validating clean.
+- **SEC-0024-F5:** the Lead corrects the CHANGELOG at close-out: the gate
+  compares the whole branch, so it refuses every push of a branch that
+  changes the spec's files.
+- **SEC-0024-F6:** `report()` in `bin/aria.mjs` passes each line of its text
+  output through `escapeControl`. The `--json` output does not change.

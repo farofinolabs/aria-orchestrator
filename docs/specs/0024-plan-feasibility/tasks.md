@@ -9,43 +9,54 @@
 
 ## Tasks
 
-- [ ] **T1** Make the R4.2 test refuse the wrong advice (`test`) → R4.1, R4.2, R4.3, R4.4
+- [ ] **T1** Write the failing tests for the final review's findings (`test`) → R1.1, R2.1, R5.1, R5.2
 
-  The failing tests of this spec were written and accepted, each proven
-  red, in run `20261228T134325Z-641cd5`: `test/plan-feasibility.test.mjs`
-  (the validator rules), `test/authoring-rules.test.mjs` (the text) and
-  `test/traffic-report.test.mjs` (the traffic report). That run was
-  replaced because R4.2 was wrong: it sent a branch comparison to
-  `run.closeChecks`, which runs in the same snapshot with no git
-  repository.
+  The tests of this spec were written and accepted, each proven red, in
+  runs `20261228T134325Z-641cd5` and `20261228T143201Z-fb31a3`. This task
+  adds the cases for SEC-0024-F1, F2, F4 and F6 (design.md §7). Every
+  existing case keeps its assertions.
 
-  In `test/authoring-rules.test.mjs`, change only the R4.2 test: it fails
-  on a paragraph that offers `run.closeChecks` as the place for a branch
-  comparison, and passes on one that rules it out and names the
-  `aria-review` checks or a CI job. The other cases keep their
-  assertions. The file stays red until T4 writes the text.
+  In `test/plan-feasibility.test.mjs`:
+  - **F2:** `.github/**` with `!.github/workflows/` (no `**`) is reported;
+    with `!.github/workflows/**` it still is not.
+  - **F4:** a spec whose graph cannot be built (`verification: npm test` on
+    one line) is `info` in `validate spec` when `Implemented`, and still a
+    finding when `Draft` or `Approved`.
+  - **F6:** a control character in a verification command is escaped in the
+    text output of `validate spec` and `validate graph`, in findings and in
+    `info`.
+
+  In `test/traffic-report.test.mjs`:
+  - **F1:** a copy of the traffic test and its script outside the
+    repository, with a line added that prints the token through
+    `console.info`, then `console.debug`, fails the traffic test; the
+    unchanged copy passes it.
+  - **F1:** the source check of `.github/scripts/traffic.mjs` refuses any
+    `stdout` or `stderr` word, `writeSync`, and any `console` method other
+    than `log`, `error` and `warn`.
 
   ```yaml task-meta
   id: T1
   depends_on: []
   allowed_paths:
-    - test/authoring-rules.test.mjs
+    - test/plan-feasibility.test.mjs
+    - test/traffic-report.test.mjs
   expect_red:
-    - node --test test/authoring-rules.test.mjs
+    - node --test test/plan-feasibility.test.mjs
+    - node --test test/traffic-report.test.mjs
   verification:
-    - node --check test/authoring-rules.test.mjs
+    - node --check test/plan-feasibility.test.mjs
+    - node --check test/traffic-report.test.mjs
   ```
 
 - [ ] **T2** Add the three validator rules (`engine`) → R1.1, R1.2, R2.1, R2.2, R3.1, R3.2
 
-  The rules in `lib/validate.mjs` and their callers in `bin/aria.mjs` and
-  `lib/push-gate.mjs`, as in design.md §3. Then check that the rules would have caught spec
-  0023's first plan: on a copy of `docs/specs/0023-traffic-history/` at
-  commit `5a51193` with `Status: Draft`, `aria validate spec` reports T5
-  (R1) and `aria validate graph` reports T3 (R2) and T4 (R3). Record that
-  output in the handoff, and that `aria validate spec` and `aria validate
-  graph` still report no finding on the specs on main. The full suite
-  runs in T5, once T3 and T4 have turned their tests green.
+  The rules and their callers were accepted in run
+  `20261228T134325Z-641cd5`. This task fixes SEC-0024-F2, F4 and F6 in
+  `lib/validate.mjs` and `bin/aria.mjs`, as in design.md §7. `aria validate
+  spec` and `aria validate graph` still report no finding on the specs on
+  main, and spec 0023's first plan (commit `5a51193`, `Status: Draft`) is
+  still reported as before. The full suite runs in T5.
 
   ```yaml task-meta
   id: T2
@@ -63,11 +74,11 @@
 
 - [ ] **T3** Report every test in spec 0023's traffic test (`test`) → R5.1, R5.2
 
-  In `test/traffic.test.mjs`, `run()` captures `console.log`,
-  `console.error` and `console.warn` only, and no longer replaces
-  `process.stdout.write` or `process.stderr.write`. Every existing case
-  keeps its assertions (R5.2). Before the change,
-  `test/traffic-report.test.mjs` is red; after it, both files pass.
+  Accepted in run `20261228T134325Z-641cd5`: `run()` in
+  `test/traffic.test.mjs` no longer replaces `process.stdout.write` or
+  `process.stderr.write`. This task fixes SEC-0024-F1: `run()` captures
+  every function of `console`, not only `log`, `error` and `warn`, and
+  restores them all. Every existing case keeps its assertions.
 
   ```yaml task-meta
   id: T3
