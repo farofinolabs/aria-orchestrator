@@ -1,7 +1,7 @@
 # Requirements: workflow fixes
 
 **Spec ID:** 0029
-**Status:** Draft
+**Status:** Implemented (run 20261228T031415Z-ece29d, commits cc5abd3, 6c32bf4, 47fa215, 8c97271; release 0.2.25); every R#.# verified by npm test (1846/1846) on a simulated runtime. Not verified yet: the behaviour of the real model in a workflow, which needs a run on the installed release. Known issues (final security review, nothing Critical or High), all taken to spec 0030: SEC-0029-F5, `accept` does not check the task's state again before it writes; F7, the stop after a lost `start` does not say how to free the task; F8, the `orchestrate` skill sends every `diagnosis` to the manual protocol; F9, `aria-plan` returns `ok: true` when the recorded review blocks and the new one does not.
 
 ## 1. Summary
 

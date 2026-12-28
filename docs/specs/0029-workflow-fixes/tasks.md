@@ -1,14 +1,14 @@
 # Tasks: workflow fixes
 
 **Spec ID:** 0029
-**Status:** Draft
+**Status:** Implemented (run 20261228T031415Z-ece29d, commits cc5abd3, 6c32bf4, 47fa215, 8c97271; release 0.2.25); every R#.# verified by npm test (1846/1846) on a simulated runtime. Not verified yet: the behaviour of the real model in a workflow, which needs a run on the installed release. Known issues (final security review, nothing Critical or High), all taken to spec 0030: SEC-0029-F5, `accept` does not check the task's state again before it writes; F7, the stop after a lost `start` does not say how to free the task; F8, the `orchestrate` skill sends every `diagnosis` to the manual protocol; F9, `aria-plan` returns `ok: true` when the recorded review blocks and the new one does not.
 
 <!-- The version bump, the released CHANGELOG section and the Status: lines
      are the Lead's close-out after `aria run close`, not a task. -->
 
 ## Tasks
 
-- [ ] **T1** Write the failing tests and adapt the controller stubs (`test`) → R1.1, R1.2, R1.3, R1.4, R1.5, R1.6, R1.7, R2.1, R2.2, R2.3, R3.1, R3.2, R3.3, R3.4, R3.5, R3.6, R3.7, R3.8, R3.9, R3.10, R3.11, R3.12, R3.13, R3.14, R4.1, R4.2, R4.3, R4.4, R4.5, R4.6
+- [x] **T1** Write the failing tests and adapt the controller stubs (`test`) → R1.1, R1.2, R1.3, R1.4, R1.5, R1.6, R1.7, R2.1, R2.2, R2.3, R3.1, R3.2, R3.3, R3.4, R3.5, R3.6, R3.7, R3.8, R3.9, R3.10, R3.11, R3.12, R3.13, R3.14, R4.1, R4.2, R4.3, R4.4, R4.5, R4.6
 
   `test/workflow-fixes.test.mjs` runs the workflows on
   `test/helpers/workflow-runtime.mjs`:
@@ -72,7 +72,7 @@
     - node --check test/helpers/simulated-team.mjs
   ```
 
-- [ ] **T5** Write the failing tests for the final review's findings (`test`) → R3.15, R3.16, R3.17, R4.7, R4.8
+- [x] **T5** Write the failing tests for the final review's findings (`test`) → R3.15, R3.16, R3.17, R4.7, R4.8
 
   `test/workflow-throws.test.mjs`, on `test/helpers/workflow-runtime.mjs`:
   - **R4.7:** in `aria-execute`, a throw of the first status, of `accept`
@@ -102,7 +102,7 @@
     - node --check test/workflow-throws.test.mjs
   ```
 
-- [ ] **T2** Fix the three workflows and the no-progress rule (`engine`) → R1.1, R1.2, R1.3, R1.4, R1.5, R1.6, R2.1, R2.2, R2.3, R3.1, R3.2, R3.3, R3.4, R3.5, R3.6, R3.7, R3.9, R3.10, R3.11, R3.12, R3.13, R3.14, R3.15, R3.16, R3.17, R4.1, R4.2, R4.3, R4.4, R4.5, R4.6, R4.7, R4.8
+- [x] **T2** Fix the three workflows and the no-progress rule (`engine`) → R1.1, R1.2, R1.3, R1.4, R1.5, R1.6, R2.1, R2.2, R2.3, R3.1, R3.2, R3.3, R3.4, R3.5, R3.6, R3.7, R3.9, R3.10, R3.11, R3.12, R3.13, R3.14, R3.15, R3.16, R3.17, R4.1, R4.2, R4.3, R4.4, R4.5, R4.6, R4.7, R4.8
 
   As in design.md §2 to §6. In `lib/run-state.mjs`, change only
   `noProgress` and its two callers. The work of the cancelled run is at
@@ -127,7 +127,7 @@
     - node bin/aria.mjs validate workflows
   ```
 
-- [ ] **T3** Update the controller's instructions, the skill and the CHANGELOG (`content`) → R1.7, R2.1, R3.8
+- [x] **T3** Update the controller's instructions, the skill and the CHANGELOG (`content`) → R1.7, R2.1, R3.8
 
   In `agents/controller.md`, the body only. In
   `skills/orchestrate/SKILL.md`, one sentence beside the existing
@@ -147,7 +147,7 @@
     - node bin/aria.mjs validate contracts
   ```
 
-- [ ] **T4** Run the full suite on the integrated change (`test`) → R1.4, R2.3, R3.9, R4.2
+- [x] **T4** Run the full suite on the integrated change (`test`) → R1.4, R2.3, R3.9, R4.2
 
   Writes nothing.
 
@@ -174,7 +174,7 @@
 
 ## Done criteria
 
-- [ ] Every R#.# verified, or listed as unverified with the reason.
-- [ ] `Status:` updated in requirements.md, design.md and tasks.md at
+- [x] Every R#.# verified, or listed as unverified with the reason.
+- [x] `Status:` updated in requirements.md, design.md and tasks.md at
       close-out, by the Lead.
 - [ ] The pull request marked ready for review.

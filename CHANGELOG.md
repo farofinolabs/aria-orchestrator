@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.2.25 — 2026-12-28
+
+Ships spec 0029.
+
 ### Changed
 
 - A `handoff_incomplete` failure repeated with an unchanged tree no longer blocks the task or run as "no progress" (#131). It still counts toward the limits of three failures of one defect and five of one task.
