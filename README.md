@@ -150,6 +150,22 @@ CI workflows, `CODEOWNERS`, `package.json`) always require the `security`
 reviewer. That list lives in code, so a change cannot remove it by editing
 the config.
 
+### Specs
+
+While a run is unfinished in a worktree, a new spec goes in a new one: the
+tool guard denies the main session a branch switch there, and a write under
+another spec's directory.
+
+| Command | Does |
+|---|---|
+| `spec next` | Prints the next spec number that no worktree and no branch, local or remote-tracking, uses |
+| `spec worktree <NNNN-slug> [--base <ref>]` | Creates a worktree and the branch `spec-<NNNN-slug>` from `<ref>` (default `origin/main`, then `main`) and prints its path; it writes no spec |
+
+Neither command fetches, so run `git fetch` first. Write the spec from a
+session opened in the new worktree. Push its branch with `git push origin
+HEAD`, without `-u` unless no task is running: `git push -u` writes the shared
+`.git/config`, which can make the open run refuse its task (issue #127).
+
 ### Runs
 
 `aria status [<run-id>]` shows a run at a glance: its state, the approval,
@@ -307,7 +323,7 @@ Paths under `.git/aria/` are in the git common dir, shared by every worktree.
 | Event | Matcher | Script | Can deny | Writes |
 |---|---|---|---|---|
 | `UserPromptSubmit` | — | `prompt-hook.mjs` | Nothing: a typed "approve <prefix>" approves nothing | A rejection line in `.git/aria/approval-events.jsonl` for a typed approval, so `record-approval` can say why |
-| `PreToolUse` | `Write\|Edit\|MultiEdit\|NotebookEdit\|Bash\|mcp__.*\|Monitor` | `tool-guard.mjs` | Writes to `.git` and the approval registry; for subagents, run state, lead-only commands, pushes and releases; during a task, work outside the agent's role (below) | Nothing |
+| `PreToolUse` | `Write\|Edit\|MultiEdit\|NotebookEdit\|Bash\|mcp__.*\|Monitor` | `tool-guard.mjs` | Writes to `.git` and the approval registry; for subagents, run state, lead-only commands, `aria spec worktree`, pushes and releases; for the main session while a run is unfinished, a branch switch and another spec's directory; during a task, work outside the agent's role (below) | Nothing |
 | `PreToolUse` | `Bash\|Monitor` | `push-gate.mjs` | A `git push`, `gh release` or `gh api` command that fails the checks or is not in an accepted form, and other `git` and `gh` commands it cannot judge (below) | A consumption line in `.git/aria/approval-events.jsonl` and a file in `.git/aria/consumed/` when a tag push uses up a release approval; otherwise nothing |
 | `PreToolUse` | `AskUserQuestion` | `question-hook.mjs` | A question that arrives with answers already filled in, or with any other extra field | A pre-check mark in `.git/aria/pre-checked/` for an approval question; a rejection line in `.git/aria/approval-events.jsonl` for a refused one |
 | `PostToolUse` | `AskUserQuestion` | `question-hook.mjs` | Nothing: the question is already answered | The owner's click on a plan or release approval, or why it was rejected, in `.git/aria/approval-events.jsonl`; removes the pre-check mark |
@@ -327,8 +343,12 @@ A Monitor command is checked like a Bash command.
 
 - Always: writes to the approval registry, `.git`, worktree pointers and
   hardlinked files, and commands that name the approval hooks or their files.
+- To the main session, while a run of the worktree is unfinished: a `git
+  switch` or `git checkout` that changes `HEAD`, and writes under another
+  spec's directory. With `aria.config.json` missing or invalid, every other
+  write inside the checkout too, until it is repaired.
 - To subagents, always: writes to run state, the lead-only `run` commands,
-  `aria usage`, inline `node` code, `aria release plan`, `gh release` other
+  `aria usage`, `aria spec worktree`, inline `node` code, `aria release plan`, `gh release` other
   than `view` and `list`, every `git push`, and `git` or `gh` run by `xargs`,
   `parallel` or `find` with no subcommand written.
 - While a task runs: writes outside the role's paths or to sensitive files

@@ -1,7 +1,7 @@
 # Design: release skill
 
 **Spec ID:** 0003
-**Status:** Draft
+**Status:** Implemented (runs 20261227T191047Z-c493b4 and 20261227T225237Z-1db38c; release 0.2.24); every R#.# verified by `npm test` (1736/1736 after merging 0.2.23), with `gh` proved only against a stub: the first project that releases with the skill is the first real run. Final security review: nothing blocking. Known limits, accepted by the owner: SEC-0003-P16 and P17 (design.md §4).
 
 ## 1. Approach
 

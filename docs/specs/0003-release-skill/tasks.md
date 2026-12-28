@@ -1,13 +1,13 @@
 # Tasks: release skill
 
 **Spec ID:** 0003
-**Status:** Draft
+**Status:** Implemented (runs 20261227T191047Z-c493b4 and 20261227T225237Z-1db38c; release 0.2.24); every R#.# verified by `npm test` (1736/1736 after merging 0.2.23), with `gh` proved only against a stub: the first project that releases with the skill is the first real run. Final security review: nothing blocking. Known limits, accepted by the owner: SEC-0003-P16 and P17 (design.md §4).
 
 <!-- The version bump, the CHANGELOG section and the Status: lines are the
      Lead's close-out after `aria run close`, not a task.
      Not to be planned before spec 0002 is merged (requirements.md §5). -->
 
-- [ ] **T1** Make the `release verify` tests reliable, and write the failing test for R2.11 (`test`) → R1.1, R1.2, R1.3, R1.4, R1.5, R1.6, R1.7, R1.8, R1.9, R2.11
+- [x] **T1** Make the `release verify` tests reliable, and write the failing test for R2.11 (`test`) → R1.1, R1.2, R1.3, R1.4, R1.5, R1.6, R1.7, R1.8, R1.9, R2.11
 
   The tests for R1 to R3 were written, proven red and accepted as T1 of run
   20261227T191047Z-c493b4, before T2 and T3 (commit `fa6a4a4`). This task
@@ -40,7 +40,7 @@
     - node --check test/release-skill.test.mjs
   ```
 
-- [ ] **T2** Add `aria release verify` and the skill's effort in the model policy (`engine`) → R1.1, R1.2, R1.3, R1.4, R1.5, R1.6, R1.7, R1.8, R1.9, R2.1
+- [x] **T2** Add `aria release verify` and the skill's effort in the model policy (`engine`) → R1.1, R1.2, R1.3, R1.4, R1.5, R1.6, R1.7, R1.8, R1.9, R2.1
 
   As in design.md §1. The full suite runs in T3: until the skill exists,
   T1's tests of its text stay red. `test/release-gate.test.mjs` runs here
@@ -60,7 +60,7 @@
     - node --test test/cli.test.mjs
   ```
 
-- [ ] **T3** Add the check of gh's default repository to the `release` skill (`content`) → R2.1, R2.2, R2.3, R2.4, R2.5, R2.6, R2.7, R2.8, R2.9, R2.10, R2.11, R3.1, R3.2, R3.4
+- [x] **T3** Add the check of gh's default repository to the `release` skill (`content`) → R2.1, R2.2, R2.3, R2.4, R2.5, R2.6, R2.7, R2.8, R2.9, R2.10, R2.11, R3.1, R3.2, R3.4
 
   The skill, the `orchestrate` reminder, the `help` line, the notice, the
   install section and the CHANGELOG entry were accepted as T3 of run
@@ -90,6 +90,6 @@
 
 ## Done criteria
 
-- [ ] Every R#.# verified by `npm test` or `validate contracts`, with every earlier test still green.
-- [ ] The security review before dispatch and before close, as `plugin-guard-code` requires.
-- [ ] `Status:` updated in the three files.
+- [x] Every R#.# verified by `npm test` or `validate contracts`, with every earlier test still green.
+- [x] The security review before dispatch and before close, as `plugin-guard-code` requires.
+- [x] `Status:` updated in the three files.
