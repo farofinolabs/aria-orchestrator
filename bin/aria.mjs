@@ -232,9 +232,9 @@ function report(ctx, { subject, findings, info = [], extra = {} }) {
 	if (ctx.json) {
 		ctx.out.stdout(JSON.stringify({ ok: findings.length === 0, ...extra, findings, info }));
 	} else {
-		for (const line of info) ctx.out.stdout(`  info  ${line}`);
-		for (const line of findings) ctx.out.stdout(`  fail  ${line}`);
-		ctx.out.stdout(`${subject}: ${plural(findings.length, "finding")}.`);
+		for (const line of info) ctx.out.stdout(`  info  ${escapeControl(line)}`);
+		for (const line of findings) ctx.out.stdout(`  fail  ${escapeControl(line)}`);
+		ctx.out.stdout(`${escapeControl(subject)}: ${plural(findings.length, "finding")}.`);
 	}
 	return findings.length === 0 ? 0 : 1;
 }
