@@ -39,15 +39,94 @@ for (const path of ["skills/spec/SKILL.md", "templates/spec/tasks.md"]) {
 	});
 }
 
+// R4.2: `run.closeChecks` runs in the same snapshot as a task's verification, so
+// the text must name it as no place for a branch comparison.
+const plain = (text) => text.replace(/[`*_]/g, "");
+const NEGATION = /\b(not|never|neither|nor|no|cannot)\b|n't\b/i;
+
+const RULES_OUT = [
+	// "neither ... nor a run.closeChecks command", "never put it in run.closeChecks".
+	/(\b(not|never|neither|nor|no|cannot)\b|n't\b)((?!\b(but|and|so|belongs|goes)\b)[^.;:,]|\.(?=\w)){0,60}run\.closeChecks/i,
+	// "run.closeChecks is no place for it", "run.closeChecks cannot hold it".
+	/run\.closeChecks\)?( commands?| checks?)?( \([^)]*\))?,? (cannot|can't|(is|are|does|will|would|can|must|should) ?(not|never|no\b|n't))/i,
+	// "run.closeChecks runs in the same snapshot", "... runs there too".
+	/run\.closeChecks\b[^;]{0,60}\bruns?\b[^.;]{0,30}\b(same snapshot|that snapshot|there too|without git|with no git)/i,
+];
+
+// A clause that sends a check to run.closeChecks, with no negation in it.
+const offersCloseChecks = (paragraph) =>
+	plain(paragraph)
+		.split(/(?<=[.;:!?])\s+|,\s+|\s+but\s+/)
+		.some(
+			(clause) =>
+				/run\.closeChecks/.test(clause) &&
+				!NEGATION.test(clause) &&
+				/\b(belongs?|goes|go|put|add|move|use|declare|list)\b.*run\.closeChecks|\b(is|as|becomes) a clos(ing|e) check\b/i.test(
+					clause,
+				),
+		);
+
+const term = (pattern) => ({ test: (paragraph) => pattern.test(plain(paragraph)) });
+
+const SNAPSHOT = {
+	"the snapshot": term(/snapshot/i),
+	"no git repository": term(/\b(no|not a|without( a)?) git repository/i),
+	verification: term(/verification/i),
+	"a branch comparison": term(/branch/i),
+	"run.closeChecks ruled out": {
+		test: (paragraph) => RULES_OUT.some((pattern) => pattern.test(plain(paragraph))) && !offersCloseChecks(paragraph),
+	},
+	"the aria-review checks or a CI job": term(/aria-review|\bCI jobs?\b|\bjobs? (in|of) CI\b/i),
+};
+
+// Sample rules, so that the matcher itself is proven on each run: it accepts the
+// wordings of `GOOD` and refuses those of `BAD`.
+const GOOD = [
+	"A check comparing against a branch is neither a task's verification nor a `run.closeChecks` command (spec 0021), which both run in that snapshot: it belongs in the `aria-review` checks or in a CI job.",
+	"So never put a check that compares against a branch in a task's verification, nor in `run.closeChecks`; move it to a CI job.",
+	"`run.closeChecks` runs in the same snapshot, so a branch comparison goes in the `aria-review` checks instead of any task's verification.",
+	"A comparison with a branch cannot be a verification. `run.closeChecks` is no place for it either; use the `aria-review` checks.",
+	"Do not add a branch comparison to `run.closeChecks` or to a task's verification. Put it in a CI job.",
+	"Closing checks (`run.closeChecks`) cannot compare with a branch, and neither can a task's verification: add a job in CI.",
+	"`run.closeChecks` (spec 0021) runs there too, so a branch check is not a verification of any kind and belongs in a CI job.",
+	"A branch comparison does not belong in a verification and does not belong in `run.closeChecks`: run it as an `aria-review` check.",
+];
+const BAD = [
+	"A check comparing against a branch is a closing check (`run.closeChecks`, spec 0021, or the `aria-review` checks), not a task's verification.",
+	"A check comparing against a branch is a closing check (`run.closeChecks` or the `aria-review` checks) and not a task's verification.",
+	"A branch comparison is not a task's verification: put it in `run.closeChecks` or a CI job.",
+	"A branch comparison is not a task's verification, it belongs in `run.closeChecks` or the `aria-review` checks.",
+	"A branch comparison is not a task's verification but a `run.closeChecks` command or a CI job.",
+	"A branch comparison goes in `run.closeChecks`, not in a verification; a CI job also works.",
+	"Never put a branch comparison in a verification. Use `run.closeChecks` or the `aria-review` checks.",
+	"A branch comparison does not go in a verification and belongs in `run.closeChecks` or a CI job.",
+	"A branch comparison is never a verification and `run.closeChecks` is the place for it, or a CI job.",
+	"A branch comparison is no verification; use the `aria-review` checks or a CI job.",
+	"A branch comparison is neither a verification nor a `run.closeChecks` command. Use a script.",
+	"A branch comparison is neither a verification nor a `run.closeChecks` command; use a CI job. You may also add it to `run.closeChecks`.",
+];
+
+const lacking = (sample) => {
+	const block = `Every verification runs in a snapshot with no git repository. ${sample}`;
+	return Object.keys(SNAPSHOT).filter((name) => !SNAPSHOT[name].test(block));
+};
+
 test("R4.2: skills/spec/SKILL.md states that verification runs with no git repository", () => {
-	assertParagraph("skills/spec/SKILL.md", "the snapshot rule (R4.2)", {
-		"the snapshot": /snapshot/i,
-		"no git repository": /\b(no|not a|without( a)?) git repository/i,
-		verification: /verification/i,
-		"a branch comparison": /branch/i,
-		"run.closeChecks": /run\.closeChecks/,
-		"the aria-review checks": /aria-review/,
-	});
+	for (const sample of GOOD) {
+		assert.deepEqual(lacking(sample), [], `expected the matcher to accept: ${sample}`);
+	}
+	for (const sample of BAD) {
+		assert.notDeepEqual(lacking(sample), [], `expected the matcher to refuse: ${sample}`);
+	}
+	const offering = paragraphs(read("skills/spec/SKILL.md")).filter(
+		(block) => /branch/i.test(block) && offersCloseChecks(block),
+	);
+	assert.deepEqual(
+		offering,
+		[],
+		`skills/spec/SKILL.md: expected no paragraph to send a branch comparison to run.closeChecks, got ${JSON.stringify(offering)}`,
+	);
+	assertParagraph("skills/spec/SKILL.md", "the snapshot rule (R4.2)", SNAPSHOT);
 });
 
 // The lines under the checklist's heading, up to the next heading of the same
