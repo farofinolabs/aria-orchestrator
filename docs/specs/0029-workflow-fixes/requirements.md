@@ -134,6 +134,22 @@ agent. A "raw step" is a control step whose schema asks for the command's
 - **R3.14** IF the `run_id` of `run plan` differs from that of `run create`,
   or the `run_id` in another raw output differs from the run its command
   named, THEN the step SHALL count as failed (SEC-0029-P4).
+- **R3.15** Every string that comes from a parsed output, from an agent's
+  `error` or from an exception and goes into a workflow's `diagnosis`,
+  `next`, `blocked`, `plan.error` or a `log` line SHALL be quoted once, on
+  one line, with at most 200 characters of the source and the escapes of
+  R3.4. A value that passed its pattern check (R3.7) may go in as it is
+  (SEC-0029-F3, P11).
+- **R3.16** IF `record-review` reports `ok: true` for this run with a
+  boolean `blocks_dispatch` that differs from the security result, THEN
+  `next` SHALL say that this review was not recorded and that a different
+  one is. WHEN the recorded one does not block, it SHALL say to record the
+  correct review before the approval question. WHEN the recorded one
+  blocks, it SHALL say that the controller keeps the blocking record for
+  this plan, so the plan has to change or the owner has to decide
+  (SEC-0029-F2, P10).
+- **R3.17** IF the `tasks` list of `aria status` is empty, THEN the step
+  SHALL count as failed (SEC-0029-F4).
 
 ### R4. As the owner, I want a garbled answer checked against the run's state, so that it never fails an accepted task
 
@@ -156,6 +172,17 @@ agent. A "raw step" is a control step whose schema asks for the command's
   (SEC-0029-P2).
 - **R4.6** IF the `accept` step returns `timed_out: true`, THEN `aria-execute` SHALL act as in R4.4, because
   `running` does not prove that `accept` ended.
+- **R4.7** IF the agent of a control step throws, THEN the workflow SHALL
+  treat it as a step that returned no result: R3.4, R3.10 to R3.12 and R4.1
+  to R4.4 apply, and the outcomes, gates and security results already
+  collected stay in the result (SEC-0029-F1). A `start` step with no result
+  dispatches no worker and records nothing; its outcome and log say that
+  the start gave no result, and no new round starts (SEC-0029-P12). The
+  same holds for the `security` agent of `aria-plan` and `aria-review`: a
+  throw counts as a missing review (SEC-0029-P14).
+- **R4.8** The diagnosis of the stop of R4.4 SHALL say what to do with a
+  task that is still `running` after `accept` ended: run `aria run accept`
+  again by hand, or record `aria run fail` (SEC-0029-F6).
 
 ## 5. Constraints and assumptions
 

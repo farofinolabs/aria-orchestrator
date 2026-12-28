@@ -8,6 +8,7 @@
 | Path | Owner | Role |
 |---|---|---|
 | `test/workflow-fixes.test.mjs` (new) | `test` | R1, R2, R3 and R4, except R1.7 and R3.8 |
+| `test/workflow-throws.test.mjs` (new) | `test` | R3.15 to R3.17, R4.7 and R4.8 |
 | `test/workflow-fixes-docs.test.mjs` (new) | `test` | R1.7, R3.8 and the skill text |
 | `test/helpers/simulated-team.mjs` and the four test files that stub a control step | `test` | Stubs return `stdout`; a worker's handoff keeps only the schema's fields |
 | `workflows/aria-execute.js`, `workflows/aria-plan.js`, `workflows/aria-review.js` | `engine` | R1, R3, R4 |
@@ -87,7 +88,26 @@ through a new optional boolean of the accept schema, `timed_out`, and the
 script stops instead of recording (R4.6). The stop is a flag read after the
 round, not a throw, which `pipeline()` would turn into a null slot.
 
-## 6. Risks and alternatives considered
+## 6. After the final review of run 20261228T022320Z-91a35c
+
+That review (nothing Critical or High) found that a step whose agent throws
+skipped R3.4 and R4, because only returned answers were handled. The run was
+cancelled and the plan changed:
+
+- Every control step turns a throw into `null` at the call, so one path
+  handles both (R4.7). A `gate:` or `scope:` step that throws counts as a
+  gate that did not pass or a scope that is missing, as `null` does today.
+- One helper quotes every outside string (R3.15). `parseStdout` uses it, so
+  the escapes live in one place per file. The three copies stay identical.
+- The new tests are in a file of their own: a task that edits a file of an
+  accepted task voids its acceptance (SEC-0022-P28).
+- SEC-0029-F5 stays open: `accept` does not check the task's state and
+  attempt again before it writes. It is older than this spec and goes to
+  spec 0030. Until then, a thrown `accept` that had moved to the background
+  can be recorded as failed while it still runs (R4.7 with R4.3);
+  `run close` still checks the delta again (SEC-0029-P13).
+
+## 7. Risks and alternatives considered
 
 - **Fall back to `JSON.parse(field).spec` only** (the issue's minimum):
   fixes one symptom in one step. Rejected.

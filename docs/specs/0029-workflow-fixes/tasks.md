@@ -72,20 +72,52 @@
     - node --check test/helpers/simulated-team.mjs
   ```
 
-- [ ] **T2** Fix the three workflows and the no-progress rule (`engine`) → R1.1, R1.2, R1.3, R1.4, R1.5, R1.6, R2.1, R2.2, R2.3, R3.1, R3.2, R3.3, R3.4, R3.5, R3.6, R3.7, R3.9, R3.10, R3.11, R3.12, R3.13, R3.14, R4.1, R4.2, R4.3, R4.4, R4.5, R4.6
+- [ ] **T5** Write the failing tests for the final review's findings (`test`) → R3.15, R3.16, R3.17, R4.7, R4.8
 
-  As in design.md §2 to §5. In `lib/run-state.mjs`, change only
-  `noProgress` and its two callers.
+  `test/workflow-throws.test.mjs`, on `test/helpers/workflow-runtime.mjs`:
+  - **R4.7:** in `aria-execute`, a throw of the first status, of `accept`
+    (with a following status of `completed`, `running` and unreadable), of
+    the status after an undecided `accept`, of the status between rounds, of
+    `start` and of `run fail`. In `aria-plan`, of each of its five control
+    steps and of `security`. In `aria-review`, of `run status`, a gate,
+    `scope`, `security` and `run close`. No case rejects the workflow, loses collected outcomes,
+    gates or findings, or starts a new round after an unreadable state.
+  - **R3.15:** for each place that puts an outside string in `diagnosis`,
+    `next`, `blocked`, `plan.error` or a `log` line, a 600-character text with a newline,
+    ESC, U+007F, U+009B and U+2028 arrives on one line, escaped and cut.
+    The quoting helper is equal in the three workflows.
+  - **R3.16:** both directions. **R3.17 and R4.8:** one case each, plus a status with one task
+    that still works.
+
+  Do not edit a file of T1.
+
+  ```yaml task-meta
+  id: T5
+  depends_on: [T1]
+  allowed_paths:
+    - test/workflow-throws.test.mjs
+  expect_red:
+    - node --test test/workflow-throws.test.mjs
+  verification:
+    - node --check test/workflow-throws.test.mjs
+  ```
+
+- [ ] **T2** Fix the three workflows and the no-progress rule (`engine`) → R1.1, R1.2, R1.3, R1.4, R1.5, R1.6, R2.1, R2.2, R2.3, R3.1, R3.2, R3.3, R3.4, R3.5, R3.6, R3.7, R3.9, R3.10, R3.11, R3.12, R3.13, R3.14, R3.15, R3.16, R3.17, R4.1, R4.2, R4.3, R4.4, R4.5, R4.6, R4.7, R4.8
+
+  As in design.md §2 to §6. In `lib/run-state.mjs`, change only
+  `noProgress` and its two callers. The work of the cancelled run is at
+  `HEAD` (ee90c86); what is left is design.md §6.
 
   ```yaml task-meta
   id: T2
-  depends_on: [T1]
+  depends_on: [T1, T5]
   allowed_paths:
     - workflows/aria-execute.js
     - workflows/aria-plan.js
     - workflows/aria-review.js
     - lib/run-state.mjs
   verification:
+    - node --test test/workflow-throws.test.mjs
     - node --test test/workflow-fixes.test.mjs
     - node --test test/workflow-steps.test.mjs
     - node --test test/workflows.test.mjs
