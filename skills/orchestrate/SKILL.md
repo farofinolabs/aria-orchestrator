@@ -219,6 +219,13 @@ criteria. A copy of the criterion's own text says nothing about the worker's
 reading. A misreading is a failure, routed to the task's owner, citing the
 criterion. A `handoff_incomplete` refusal goes back to the same worker, which
 only has to complete the handoff; it is not a code defect.
+An unchanged tree does not block it as "no progress": it is retried up to the
+third failure of the same defect.
+
+A handoff whose `status` is not `completed` is never given to
+`aria run accept`: record it with `aria run fail`, category `other` and
+reproduction `worker-returned-blocked`, `worker-returned-failed` or
+`worker-returned-no-status`, never text the worker wrote.
 
 Keep each handoff in `.aria/handoffs/<run-id>-<task>-a<attempt>.json` (the
 attempt `aria run start` returned), written with the Write tool (a heredoc

@@ -2,6 +2,23 @@
 
 ## Unreleased
 
+## 0.2.25 — 2026-12-28
+
+Ships spec 0029.
+
+### Changed
+
+- A `handoff_incomplete` failure repeated with an unchanged tree no longer blocks the task or run as "no progress" (#131). It still counts toward the limits of three failures of one defect and five of one task.
+- `aria-execute` no longer gives `aria run accept` a handoff whose `status` is not `completed`: it records a failure instead. The `orchestrate` skill says to do the same by hand (#131).
+- `aria-plan` runs the graph check, `run create` and `run plan` as three separate control steps, which adds two small agent calls per plan, and the script itself now stops before creating a run when the graph check fails (#126).
+
+### Fixed
+
+- `aria-execute` asks a worker for `understood` and `plausible_wrong`, which `aria run accept` requires, so a write task can be accepted on its first attempt (#131).
+- The workflows now parse a command's JSON output themselves in their control steps, except those for `run start` and `run accept`, so the `controller` agent picking a wrong field no longer stops a run (#126). Output that cannot be parsed fails the step with a short quote of it; a failed `classify` counts as high impact.
+- When the `accept` step gives no decision, `aria-execute` reads `aria status` before recording a failure, so an accepted task is not marked as failed. If `accept` times out or the status cannot be read, it records nothing and stops (#126).
+- `aria-plan` keeps the security findings in its result and says so when the review could not be recorded (#126).
+
 ## 0.2.24 — 2026-12-27
 
 Ships spec 0003.

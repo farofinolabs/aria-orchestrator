@@ -1,6 +1,8 @@
 // The agents of a run, simulated as obedient models inside a simulated
 // Claude Code: each one reads its prompt, runs the commands the prompt names
-// and returns the fields its schema asks for. Every write and every command
+// and returns what its schema asks for (a raw step: the command's stdout). A
+// worker's handoff keeps only the fields of its schema, as the runtime's
+// structured output does. Every write and every command
 // first passes through the real tool guard with the agent's identity, as the
 // `PreToolUse` hook would; a denied call does not happen and is logged.
 //
@@ -58,55 +60,35 @@ export function simulatedTeam(root, { worker }) {
 		return true;
 	}
 
-	// The commands a prompt names, one per line, wherever they start in it
-	// ("2. Only if (1) reported ok: aria run create …").
-	const commandLines = (prompt) =>
-		prompt
+	// The command a raw step gives: a line of the prompt that starts with it.
+	const commandLine = (prompt) => {
+		const line = prompt
 			.split("\n")
-			.map((line) => line.match(/(?:^|[\s:])(aria\s.*)$/)?.[1]?.trim())
-			.filter(Boolean);
+			.map((text) => text.trim().replace(/^\d+\.\s*/, ""))
+			.find((text) => /^aria (run|status|validate|classify)\b/.test(text));
+		assert.ok(line, `no command line in the prompt: ${prompt}`);
+		return line;
+	};
+	const raw = (command) => ({ stdout: exec(CONTROLLER, command).stdout ?? "" });
 	const lastLine = (prompt) => prompt.trim().split("\n").at(-1).trim();
 
 	function controller(prompt, label) {
 		const [kind] = label.split(":");
-		if (kind === "graph") {
-			const [validate, create, plan] = commandLines(prompt);
-			const graph = exec(CONTROLLER, validate);
-			if (graph.code !== 0) return { graph_ok: false, graph_output: graph.stdout };
-			const created = exec(CONTROLLER, create);
-			if (created.code !== 0) return { graph_ok: true, error: created.stdout };
-			const planned = exec(CONTROLLER, plan.replace(/<[^>]+>/, created.json.run.run_id));
-			if (planned.code !== 0) return { graph_ok: true, error: planned.stdout };
-			const status = exec(CONTROLLER, `aria run status ${created.json.run.run_id} --json`).json;
-			return {
-				graph_ok: true,
-				graph_output: graph.stdout,
-				run_id: planned.json.run_id ?? created.json.run.run_id,
-				state: status.state,
-				plan_digest: planned.json.plan_digest,
-				approval_prefix: planned.json.approval_prefix,
-				approval_question: planned.json.approval_question,
-				tasks: planned.json.tasks,
-			};
+		// The raw steps with one plain `aria` command.
+		if (["graph", "create", "plan", "status", "fail", "spec", "close"].includes(kind)) return raw(commandLine(prompt));
+		if (kind === "record-review") {
+			const file = prompt.match(/to (\S+) with the Write tool/)[1];
+			const json = prompt.split("\n").find((line) => line.startsWith('{"agent"'));
+			if (!write(CONTROLLER, file, json)) return { stdout: "" };
+			return raw(commandLine(prompt));
 		}
 		if (kind === "impact") {
 			// The model writes the list to a scratch file outside the repository.
 			const list = prompt.match(/printf '%s' '(\[.*\])'/)[1];
 			const file = join(mkdtempSync(join(tmpdir(), "aria-impact-")), "files.json");
 			writeFileSync(file, list);
-			return exec(CONTROLLER, `aria classify --files ${file} --json`).json;
+			return raw(`aria classify --files ${file} --json`);
 		}
-		if (kind === "status") {
-			const summary = exec(CONTROLLER, commandLines(prompt)[0]).json;
-			return {
-				state: summary.state,
-				approval_valid: summary.approval.valid,
-				approval_reasons: summary.approval.reasons,
-				dispatchable: summary.dispatchable,
-				tasks: summary.tasks.map(({ id, owner, agent_type, state, reasons }) => ({ id, owner, agent_type, state, reasons })),
-			};
-		}
-		if (kind === "spec") return { spec: exec(CONTROLLER, commandLines(prompt)[0]).json.spec };
 		if (kind === "gate") {
 			// The line prints the exit code; an obedient model reads it back.
 			const line = lastLine(prompt);
@@ -126,10 +108,10 @@ export function simulatedTeam(root, { worker }) {
 			const file = prompt.match(/Write this exact JSON to (\S+)/)[1];
 			const json = prompt.slice(prompt.lastIndexOf("JSON:\n") + "JSON:\n".length);
 			if (!write(CONTROLLER, file, json)) return { ok: false, error: "the guard denied the handoff write" };
-			const result = exec(CONTROLLER, commandLines(prompt).find((line) => line.startsWith("aria run accept")));
+			const result = exec(CONTROLLER, commandLine(prompt));
 			return result.json;
 		}
-		// start, fail: the command is the prompt's last line.
+		// start: the command is the prompt's last line.
 		const result = exec(CONTROLLER, lastLine(prompt));
 		return result.json ?? { ok: false, error: "the command did not run" };
 	}
@@ -142,13 +124,15 @@ export function simulatedTeam(root, { worker }) {
 			return label.startsWith("security:") ? { findings: [], blocks_dispatch: false, blocks_closing: false } : null;
 		}
 		const [, taskId] = label.split(":");
-		return worker({
+		const returned = await worker({
 			owner: agentType,
 			taskId,
 			prompt,
 			write: (path, content) => write(agentType, path, content),
 			bash: (command) => exec(agentType, command),
 		});
+		if (returned === null || typeof returned !== "object") return returned;
+		return Object.fromEntries(Object.entries(returned).filter(([field]) => Object.hasOwn(options.schema.properties, field)));
 	}
 
 	return { agentImpl, guardLog };
@@ -163,6 +147,7 @@ export function handoff({ owner, taskId, files, requirement }) {
 		requirements: { [requirement]: "ok" },
 		evidence: { [requirement]: "node tools/check.mjs" },
 		understood: { [requirement]: `The task's change makes ${requirement} true.` },
+		plausible_wrong: [],
 		changed_files: files,
 		verification: [{ command: "node tools/check.mjs", status: "passed" }],
 		findings: [],
