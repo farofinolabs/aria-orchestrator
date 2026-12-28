@@ -2,6 +2,31 @@
 
 ## Unreleased
 
+## 0.2.26 — 2026-12-28
+
+Ships spec 0024.
+
+### Added
+
+- `aria validate spec` and `aria validate graph` report a `verification` or `expect_red` command with an argument that names a git ref (it starts with `origin/` or `refs/`, or is `HEAD`, `HEAD~…` or `HEAD^…`), because checks run in a snapshot with no git repository.
+- `aria validate graph` reports a task that can write under `.github/workflows/` when none of its `verification` commands is exactly `npm test`.
+- `aria validate graph` reports a task not owned by `lead` whose `allowed_paths` cover the `tasks.md` of its own spec.
+- The push gate applies these three rules to the specs whose files the branch changes compared with the default branch. All three are findings for a `Draft` or `Approved` spec and only `info` for any other status; a `Superseded` spec is not checked.
+- Authoring rules: the `spec` skill and the tasks template say what the Lead writes at close-out; the `spec` skill says that checks run with no git repository and where a comparison with a branch belongs; the design template has a CI pipeline checklist; the `test` skill says not to replace `process.stdout.write` or `process.stderr.write` under `node:test`.
+
+### Changed
+
+- `aria validate spec` reports a spec whose execution graph cannot be built, for example one with `verification: npm test` on one line, and still checks the other specs. It is a finding for a `Draft` or `Approved` spec and `info` for a closed one. The push gate refuses such a spec with a message instead of an exception.
+- The text output of the `aria validate` commands escapes control characters. The `--json` output does not change.
+
+### Fixed
+
+- `node --test test/traffic.test.mjs` reports all 17 of its tests instead of one.
+
+### Upgrading
+
+- A `Draft` or `Approved` spec that breaks one of the three rules gets findings at its next `validate`. An `Approved` spec in mid-run is refused at every push of a branch that changes the spec's files compared with the default branch, and correcting its `tasks.md` changes the approved plan, which then needs approval again.
+
 ## 0.2.25 — 2026-12-28
 
 Ships spec 0029.

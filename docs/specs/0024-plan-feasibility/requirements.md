@@ -1,7 +1,7 @@
 # Requirements: plan feasibility
 
 **Spec ID:** 0024
-**Status:** Draft
+**Status:** Implemented (run 20261228T152354Z-9b8239, which carried T4 from 20261228T143201Z-fb31a3; earlier work accepted in 20261228T134325Z-641cd5; release 0.2.26); every R#.# verified by npm test (1953/1953), and that T3 kept every assertion (R5.2) by reading its diff. Known issues (final security review, nothing Critical or High): SEC-0024-F7 (Low), `aria gate` prints spec text without escaping control characters; the gate's refusal of a closed spec whose graph cannot be built was run by hand and has no automated test. Accepted risks SEC-0024-P7 and F3 (design.md §6)
 
 ## 1. Summary
 
@@ -94,8 +94,9 @@ that are already closed keep validating clean.
   do.
 - **R4.2** The `spec` skill SHALL state that every verification runs in
   a snapshot with no git repository, and that a check comparing against
-  a branch is a closing check (`run.closeChecks`, spec 0021, or the
-  `aria-review` checks), not a task's verification.
+  a branch is neither a task's verification nor a `run.closeChecks`
+  command (spec 0021), which both run in that snapshot: it belongs in the
+  `aria-review` checks or in a CI job.
 - **R4.3** `templates/spec/design.md` SHALL hold a CI pipeline checklist
   for a spec that adds or changes a file under `.github/workflows/`. It
   lists the triggers, the job condition, `permissions`, an Environment
