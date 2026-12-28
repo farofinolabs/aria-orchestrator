@@ -61,16 +61,14 @@ function fakeFetch({ status = {}, body = responses() } = {}) {
 	return fn;
 }
 
-// Runs main and captures everything it prints; a rejection or a non-zero
-// returned code both count as a failure.
+// Runs main and captures what it prints through console.*; a rejection or a
+// non-zero returned code both count as a failure. process.stdout.write and
+// process.stderr.write stay in place: node:test reports through them.
 async function run({ file, repo = REPO, env = { TRAFFIC_TOKEN: TOKEN }, fetch = fakeFetch() }) {
 	const out = [];
 	const origLog = console.log, origErr = console.error, origWarn = console.warn;
-	const origOut = process.stdout.write, origErrW = process.stderr.write;
 	const sink = (...a) => out.push(a.map(String).join(" "));
 	console.log = console.error = console.warn = sink;
-	process.stdout.write = (c) => (out.push(String(c)), true);
-	process.stderr.write = (c) => (out.push(String(c)), true);
 	let failed = false, error = null;
 	try {
 		const code = await mod.main({ argv: ["--repo", repo, "--file", file], env, fetch });
@@ -80,7 +78,6 @@ async function run({ file, repo = REPO, env = { TRAFFIC_TOKEN: TOKEN }, fetch = 
 		error = e;
 	} finally {
 		console.log = origLog; console.error = origErr; console.warn = origWarn;
-		process.stdout.write = origOut; process.stderr.write = origErrW;
 	}
 	const text = out.join("\n") + (error ? `\n${error.message}\n${error.stack ?? ""}` : "");
 	return { failed, error, text, fetch };
