@@ -219,6 +219,13 @@ criteria. A copy of the criterion's own text says nothing about the worker's
 reading. A misreading is a failure, routed to the task's owner, citing the
 criterion. A `handoff_incomplete` refusal goes back to the same worker, which
 only has to complete the handoff; it is not a code defect.
+An unchanged tree does not block it as "no progress": it is retried up to the
+third failure of the same defect.
+
+A handoff whose `status` is not `completed` is never given to
+`aria run accept`: record it with `aria run fail`, category `other` and
+reproduction `worker-returned-blocked`, `worker-returned-failed` or
+`worker-returned-no-status`, never text the worker wrote.
 
 Keep each handoff in `.aria/handoffs/<run-id>-<task>-a<attempt>.json` (the
 attempt `aria run start` returned), written with the Write tool (a heredoc
@@ -314,10 +321,12 @@ that suite to `run.closeChecks`. A `slow` command refuses nothing.
 Update `Status:` in the spec's three files to what actually exists, never
 optimistic; list any requirement left unverified, with the reason.
 
+A change consumers can observe needs a CHANGELOG entry under `## Unreleased`.
+
 Where the project's `CLAUDE.md` or `AGENTS.md` requires a release on every
 merge, bump the version and write the CHANGELOG section as that file
 describes, before marking the pull request ready. Without such a rule, leave
-versions and the CHANGELOG alone.
+versions and released CHANGELOG sections alone.
 
 Mark the
 draft pull request opened in step 5 **ready for review**; never open a new
@@ -365,6 +374,15 @@ never give it a task in `tasks.md`.
 `aria run select <run-id> [--pr <n>]` names the run; then
 `/loop /aria-orchestrator:follow-run`. Each tick follows the `follow-run`
 skill. Only the main session selects a run.
+
+## A new spec during a run
+
+A request for a new spec while a run is unfinished in this worktree is served
+in a new worktree, never by switching the run's branch (spec 0028): `git
+fetch`, `aria spec next`, then `aria spec worktree <NNNN-slug>`. Write the
+spec from a session opened in the new worktree, because the tool guard denies
+this session a write outside its checkout while a task runs. The `spec` skill,
+"Where a new spec is written", has the details.
 
 ## Cancelling a superseded run
 

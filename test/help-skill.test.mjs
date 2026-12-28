@@ -7,7 +7,7 @@ import { test } from "node:test";
 
 const path = (relative) => new URL(`../${relative}`, import.meta.url);
 const GROUPS = {
-	Start: ["setup", "cleanup", "orchestrate", "interview", "spec", "follow-run"],
+	Start: ["setup", "cleanup", "orchestrate", "interview", "spec", "follow-run", "release"],
 	Review: ["security", "pr-review", "doubt-review", "presenter", "reality-check", "retro"],
 	Engineering: ["test", "debugging", "deprecation", "source-grounding"],
 	Help: ["help"],

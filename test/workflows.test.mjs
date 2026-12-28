@@ -122,29 +122,33 @@ test("every agent() names its model, directly or through a plugin agent", () => 
 
 const PLAN_RUN = "20261214T000000Z-abcdef";
 
+// What a raw step returns: the command's stdout.
+const out = (value) => ({ stdout: JSON.stringify(value) });
+
 // Runs aria-plan against simulated agents. The impact agent runs the real
-// `aria classify` in a fixture project; the graph agent reports `tasks`.
+// `aria classify` in a fixture project; the plan step prints `tasks`.
 async function planWith(t, tasks) {
 	const root = workspace(t);
 	const agentImpl = (prompt, { label = "", agentType }) => {
 		if (agentType === "Explore") return { status: "pass", divergences: [], high_impact: false };
-		if (label.startsWith("graph:")) {
-			return {
-				graph_ok: true,
-				graph_output: "ok",
+		if (label.startsWith("graph:")) return out({ ok: true, findings: [] });
+		if (label.startsWith("create:")) return out({ ok: true, run: { run_id: PLAN_RUN } });
+		if (label.startsWith("plan:")) {
+			return out({
+				ok: true,
 				run_id: PLAN_RUN,
 				state: "awaiting_approval",
 				plan_digest: "0123456789ab".repeat(5).slice(0, 64),
 				approval_prefix: "0123456789ab",
 				approval_question: {},
 				tasks,
-			};
+			});
 		}
 		if (label.startsWith("impact:")) {
 			const files = JSON.parse(prompt.match(/printf '%s' '(\[.*\])'/)[1]);
 			const list = join(root, "classify-files.json");
 			writeFileSync(list, JSON.stringify(files));
-			return aria(["classify", "--files", list, "--json"], { cwd: root }).json();
+			return out(aria(["classify", "--files", list, "--json"], { cwd: root }).json());
 		}
 		if (label.startsWith("security:")) return { findings: [], blocks_dispatch: false };
 		throw new Error(`unexpected agent call ${label}`);
@@ -198,8 +202,9 @@ test("R3.3 (0017): an agents-only plan on a documentation path stays low impact"
 test("R3.2 (0017): the plan workflow asks for each task's verification and returns it", async (t) => {
 	const tasks = [planTask("T1", "backend", ["docs/x.md"])];
 	const planned = await planWith(t, tasks);
-	const graph = planned.calls.find((call) => call.label?.startsWith("graph:"));
-	assert.deepEqual(graph.schema.properties.tasks.items.properties.verification, { type: "array", items: { type: "string" } });
-	assert.match(graph.prompt, /tasks \([^)]*verification[^)]*\)/);
+	// Spec 0029, R3.1: the tasks come whole from the stdout of `run plan`.
+	const step = planned.calls.find((call) => call.label?.startsWith("plan:"));
+	assert.deepEqual(step.schema.properties, { stdout: { type: "string" } });
+	assert.ok(step.prompt.includes(`aria run plan ${PLAN_RUN} --json`), step.prompt);
 	assert.deepEqual(planned.result.plan.tasks[0].verification, ["node tools/check.mjs"]);
 });

@@ -6,5 +6,13 @@
     "yesDescription": "Records the approval of this plan in the controller.",
     "no": "No",
     "noDescription": "The run stays in awaiting_approval."
+  },
+  "release": {
+    "header": "Release",
+    "question": "Publish release {version} at commit {prefix}?",
+    "yes": "Yes, publish {version}",
+    "yesDescription": "Records the approval to publish this version at this commit.",
+    "no": "No",
+    "noDescription": "No release approval is recorded."
   }
 }

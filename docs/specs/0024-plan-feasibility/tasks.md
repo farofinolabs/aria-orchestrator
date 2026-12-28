@@ -66,7 +66,7 @@
   commit `5a51193` with `Status: Draft`, `aria validate spec` reports T5
   (R1) and `aria validate graph` reports T3 (R2) and T4 (R3). Record that
   output in the handoff, and that `aria validate spec` and `aria validate
-  graph` still report no finding on the 22 specs on main. The full suite
+  graph` still report no finding on the specs on main. The full suite
   runs in T5, once T3 and T4 have turned their tests green.
 
   ```yaml task-meta
@@ -101,7 +101,7 @@
 - [ ] **T4** Write the authoring rules in the skills and templates (`content`) → R4.1, R4.2, R4.3, R4.4
 
   As in design.md §4. Keep the existing text of each file; add, do not
-  rewrite.
+  rewrite. Add the new rules to `## Unreleased` in `CHANGELOG.md`.
 
   ```yaml task-meta
   id: T4
@@ -111,6 +111,7 @@
     - skills/test/SKILL.md
     - templates/spec/tasks.md
     - templates/spec/design.md
+    - CHANGELOG.md
   verification:
     - node --test test/authoring-rules.test.mjs
     - node bin/aria.mjs validate contracts

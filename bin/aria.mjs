@@ -47,8 +47,16 @@ import {
 import { retroJson, retroReport, retroText } from "../lib/retro.mjs";
 import { collectUsage, logFiles, renderNotes, renderTable, sessionsDir } from "../lib/token-usage.mjs";
 import { renderRunStatus } from "../lib/experience/run-status.mjs";
+import { createSpecWorktree, nextSpecNumber } from "../lib/spec-worktree.mjs";
 import { manualGate } from "../lib/push-gate.mjs";
-import { checkRelease, prepareRelease, releaseNotes, safeText } from "../lib/release.mjs";
+import {
+	checkRelease,
+	planRelease,
+	prepareRelease,
+	releaseNotes,
+	safeText,
+	verifyRelease,
+} from "../lib/release.mjs";
 import { escapeControl, jsonText } from "../lib/terminal-text.mjs";
 import { REQUIRED_WORKFLOWS, workflowProblems } from "../lib/workflow-check.mjs";
 import { contractFindings } from "../lib/contracts.mjs";
@@ -91,6 +99,13 @@ Commands:
            [--files <list.json>]        ...from a JSON list of files instead
            [--manual <reviewers.json>]  ...plus {"required": [...]} from the spec
 
+Specs:
+  spec next                             The next spec number no worktree and no
+                                        branch uses
+  spec worktree <NNNN-slug>             A new worktree and branch spec-<NNNN-slug>
+           [--base <ref>]               ...from this ref (default: origin/main,
+                                        then main)
+
 Setup:
   init [--dry-run] [--from <file>]      Propose and write aria.config.json, the
        [--replace]                      .aria/ ignore line and agent files; adopts
@@ -111,6 +126,11 @@ Release:
   release prepare <version>             Write the version into the version files
                                         and the CHANGELOG, or write nothing
   release notes <version>               A version's CHANGELOG section
+  release plan <version>                The question that approves releasing
+                                        <version> at the default branch's commit
+  release verify <version>              Whether the tag, the version files, the
+                                        CHANGELOG and the GitHub release agree
+                                        with the approved commit
 
 Status:
   status [<run-id>]                     A run at a glance and its next step
@@ -623,6 +643,27 @@ function runClose(ctx, [runId]) {
 	);
 }
 
+// --- Specs -------------------------------------------------------------------------
+
+function specNext(ctx) {
+	return runCommand(ctx, () => ({ next: nextSpecNumber(ctx.root, ctx.config()) }), ({ next }) => [next]);
+}
+
+// Creates a branch and a directory, so only for the current directory's checkout.
+function specWorktree(ctx, [name]) {
+	return runCommand(
+		ctx,
+		() => {
+			requireOwnCheckout(ctx);
+			return createSpecWorktree(ctx.root, name, { config: ctx.config(), base: ctx.options.base });
+		},
+		({ path, branch, base }) => [
+			escapeControl(`Worktree ${path} on branch ${branch}, from ${base}.`),
+			"Write the spec from a session opened there.",
+		],
+	);
+}
+
 // --- Gate --------------------------------------------------------------------------
 
 // The push gate's checks, by hand, on the worktree of the current directory.
@@ -688,6 +729,41 @@ function releaseNotesCommand(ctx, [version]) {
 		(config) => releaseNotes(ctx.root, config, version),
 		(result) => (result.ok ? [result.notes] : failLines(result.findings)),
 	);
+}
+
+// The config is read at the commit being released, never from the working tree
+// (spec 0002, R1.6).
+function releasePlan(ctx, [version]) {
+	const result = planRelease(ctx.root, version);
+	if (ctx.json) ctx.out.stdout(jsonText(result));
+	else if (!result.ok) {
+		for (const line of [...failLines(result.findings), "release plan: refused."]) ctx.out.stdout(safeText(line));
+	} else {
+		const { header, question, options } = result.approval_question;
+		const choices = options.map((option) => `"${option.label}" (${option.description})`).join(" and ");
+		for (const line of [
+			`Release ${result.version} at commit ${result.commit}, tag ${result.tag}.`,
+			`Ask the owner with AskUserQuestion, exactly: header "${header}", question "${question}", options ${choices}. Use --json for the exact object.`,
+			`Only their click approves; then run: git push origin ${result.commit}:refs/tags/${result.tag}`,
+		]) {
+			ctx.out.stdout(safeText(line));
+		}
+	}
+	return result.ok ? 0 : 1;
+}
+
+// Like `plan`, never the working tree's config (spec 0003, R1.6). The user's git
+// config variables, dropped with the location ones, count for gh's default
+// repository (R1.9).
+function releaseVerify(ctx, [version]) {
+	const result = verifyRelease(ctx.root, version, { ...process.env, ...ctx.env.gitConfig });
+	if (ctx.json) ctx.out.stdout(jsonText(result));
+	else {
+		for (const line of [...failLines(result.findings), `release verify: ${plural(result.findings.length, "finding")}.`]) {
+			ctx.out.stdout(safeText(line));
+		}
+	}
+	return result.ok ? 0 : 1;
 }
 
 // --- Init --------------------------------------------------------------------------
@@ -1022,12 +1098,16 @@ const COMMANDS = {
 	"validate run": { run: validateRun, args: ["run-id?"] },
 	"validate workflows": { run: validateWorkflows, args: [] },
 	"validate contracts": { run: validateContracts, args: [] },
+	"spec next": { run: specNext, args: [] },
+	"spec worktree": { run: specWorktree, args: ["name"], options: ["base"] },
 	scope: { run: scope, args: [], options: ["base", "head"], requires: ["base", "head"] },
 	classify: { run: classify, args: [], options: ["base", "head", "files", "manual"] },
 	gate: { run: gateCommand, args: [] },
 	"release check": { run: releaseCheck, args: [] },
 	"release prepare": { run: releasePrepare, args: ["version"] },
 	"release notes": { run: releaseNotesCommand, args: ["version"] },
+	"release plan": { run: releasePlan, args: ["version"] },
+	"release verify": { run: releaseVerify, args: ["version"] },
 	init: { run: init, args: [], options: ["dry-run", "from", "replace"] },
 	cleanup: { run: cleanup, args: ["id*"], options: ["dry-run", "remove"] },
 	status: { run: status, args: ["run-id?"], options: ["verbose", "debug"] },
@@ -1169,6 +1249,11 @@ export function main(
 		terminal = { env: process.env, isTTY: process.stdout.isTTY, platform: process.platform },
 	} = {},
 ) {
+	const gitConfig = Object.fromEntries(
+		Object.entries(process.env).filter(([key]) =>
+			/^GIT_CONFIG_(GLOBAL|SYSTEM|NOSYSTEM|COUNT|KEY_\d+|VALUE_\d+|PARAMETERS)$/.test(key),
+		),
+	);
 	// Inherited GIT_DIR and the like never choose the repository.
 	scrubGitLocationEnv();
 	let values;
@@ -1195,7 +1280,7 @@ export function main(
 		root,
 		cwd,
 		command: found.name,
-		env: { pluginRoot },
+		env: { pluginRoot, gitConfig },
 		// `--json` never carries colour, whatever the terminal says.
 		terminal: values.json ? { color: false, truecolor: false, unicode: true } : detectTerminal(terminal),
 		json: values.json,

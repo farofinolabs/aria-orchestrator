@@ -340,20 +340,26 @@ test("R5.10: the controller agent and the main session may run it", (t) => {
 // Runs aria-plan against simulated agents, with a `lead` task unless `tasks`
 // says otherwise.
 async function plan({ securityResult, owner = "lead" }) {
+	// A raw step returns the command's stdout (spec 0029, R3.1).
+	const out = (value) => ({ stdout: JSON.stringify(value) });
 	const agentImpl = (prompt, { label = "", agentType }) => {
 		if (agentType === "Explore") return { status: "pass", divergences: [], high_impact: false };
-		if (label.startsWith("graph:")) {
-			return {
-				graph_ok: true,
+		if (label.startsWith("graph:")) return out({ ok: true, findings: [] });
+		if (label.startsWith("create:")) return out({ ok: true, run: { run_id: RUN } });
+		if (label.startsWith("plan:")) {
+			return out({
+				ok: true,
 				run_id: RUN,
+				state: "awaiting_approval",
+				plan_digest: "0123456789ab".repeat(6).slice(0, 64),
 				approval_prefix: "0123456789ab",
 				approval_question: {},
 				tasks: [{ id: "T1", owner, depends_on: [], allowed_paths: ["docs/x.md"], verification: [] }],
-			};
+			});
 		}
-		if (label.startsWith("impact:")) return { required: [], recommended: [], reasons: [] };
+		if (label.startsWith("impact:")) return out({ required: [], recommended: [], reasons: [] });
 		if (label.startsWith("security:")) return securityResult;
-		return { ok: true };
+		return out({ ok: true, run_id: RUN, blocks_dispatch: securityResult?.blocks_dispatch });
 	};
 	return runWorkflow("aria-plan", { spec: SPEC }, agentImpl);
 }

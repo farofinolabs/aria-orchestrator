@@ -17,7 +17,7 @@ test/traffic.test.mjs  ── R5  (spec 0023's known issue)
 ```
 
 Every rule reports a finding for a `Draft` or `Approved` spec and an
-`info` entry otherwise, so the 22 specs already on main keep validating
+`info` entry otherwise, so the closed specs on main keep validating
 clean (section 4 of requirements.md).
 
 ## 2. Files
@@ -67,7 +67,8 @@ clean (section 4 of requirements.md).
 
 Nothing stored changes. A spec that is `Draft` or `Approved` when this
 ships and breaks R1 to R3 gets findings at its next `validate`. Today
-that is only 0024 itself, and its tasks follow the rules (tasks.md).
+that is 0024 itself and specs 0030 to 0032, and their tasks follow the
+rules.
 Rollback: revert the commit; the rules have no state.
 
 ## 6. Risks and alternatives considered

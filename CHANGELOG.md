@@ -2,6 +2,64 @@
 
 ## Unreleased
 
+## 0.2.25 — 2026-12-28
+
+Ships spec 0029.
+
+### Changed
+
+- A `handoff_incomplete` failure repeated with an unchanged tree no longer blocks the task or run as "no progress" (#131). It still counts toward the limits of three failures of one defect and five of one task.
+- `aria-execute` no longer gives `aria run accept` a handoff whose `status` is not `completed`: it records a failure instead. The `orchestrate` skill says to do the same by hand (#131).
+- `aria-plan` runs the graph check, `run create` and `run plan` as three separate control steps, which adds two small agent calls per plan, and the script itself now stops before creating a run when the graph check fails (#126).
+
+### Fixed
+
+- `aria-execute` asks a worker for `understood` and `plausible_wrong`, which `aria run accept` requires, so a write task can be accepted on its first attempt (#131).
+- The workflows now parse a command's JSON output themselves in their control steps, except those for `run start` and `run accept`, so the `controller` agent picking a wrong field no longer stops a run (#126). Output that cannot be parsed fails the step with a short quote of it; a failed `classify` counts as high impact.
+- When the `accept` step gives no decision, `aria-execute` reads `aria status` before recording a failure, so an accepted task is not marked as failed. If `accept` times out or the status cannot be read, it records nothing and stops (#126).
+- `aria-plan` keeps the security findings in its result and says so when the review could not be recorded (#126).
+
+## 0.2.24 — 2026-12-27
+
+Ships spec 0003.
+
+### Added
+
+- `/aria-orchestrator:release` skill (spec 0003): the steps from the readiness check to a verified release, with you choosing the version and approving the publication. Only you can start it, and it pre-approves no command. It stops in a project whose CI publishes or that forbids releasing by hand.
+- `aria release verify <version>` (spec 0003): checks that the tag, the version files, the CHANGELOG and the GitHub release agree with the commit approved on this machine.
+
+### Changed
+
+- The `orchestrate` close-out reminds that a change consumers can observe needs a CHANGELOG entry under `## Unreleased`.
+- The README's install command is pinned to a release, and the install section says how to update and why ARIA is not in the Anthropic Directory.
+
+## 0.2.23 — 2026-12-27
+
+Ships spec 0028.
+
+### Added
+
+- Spec commands (spec 0028): `aria spec next` prints the next spec number that no worktree and no local or remote-tracking branch uses, and `aria spec worktree <NNNN-slug> [--base <ref>]` creates a worktree and the branch `spec-<NNNN-slug>` for a new spec, from `origin/main` by default, without changing the shared `.git/config`. Both take `--json`. The `spec` and `orchestrate` skills say when to use them.
+- Guard rule (spec 0028): while a run is unfinished in a worktree, the tool guard denies the main session a `git switch` or `git checkout` that changes `HEAD`, and a write under another spec's directory; the denial names `aria spec worktree`. A run whose manifest cannot be read counts as unfinished, and with `aria.config.json` missing or invalid every other write inside the checkout is denied until it is repaired. A subagent cannot run `aria spec worktree`.
+
+## 0.2.22 — 2026-12-27
+
+Ships spec 0002.
+
+### Added
+
+- Release tag gate (spec 0002): `aria release plan <version>` checks the commit of the remote's default branch and prints a release approval question. Only the owner's click on it lets that tag be pushed, as `git push origin <full commit>:refs/tags/<tag>`, and a GitHub release be created for it.
+
+### Changed
+
+- The push gate now accepts only known forms of `git push`. A plain `git push --tags` or `git push origin v1.2.3` is refused, as are `--follow-tags`, `--all`, `--mirror`, git config that would send tags along, git aliases that push, and `git send-pack`.
+- A branch push chained after other commands, such as `npm test && git push`, is refused: push in a separate call. Only `cd` and a few `git` commands (`add`, `commit` and the like) may come before it in the same call.
+- `gh release` is limited: `create` needs `--verify-tag`, an approved tag and no files; `edit` changes only title, notes, latest and prerelease; `upload`, `delete` and publishing a draft are for the owner by hand. `gh api` requests other than GET are limited to issue and pull request endpoints (never a merge) and a few GraphQL mutations.
+- Subagents can no longer run `git push`, `aria release plan` or `gh release` (other than `view` and `list`), nor `aria release prepare` while a task runs (#128).
+- The push gate and the tool guard check Monitor commands as they check Bash commands. `aria cleanup` still recognises a project hook that duplicates a plugin hook, with or without `Monitor` in its matcher.
+- The read rules of read-only agents and of the `pr` agent are tighter: a newline or `&` that starts another command is refused.
+- The README's "Hooks" table lists every entry of `hooks/hooks.json` with what it can deny and what it writes, and states the only network request a hook makes and what the gate does not cover.
+
 ## 0.2.21 — 2026-12-26
 
 Ships spec 0001.

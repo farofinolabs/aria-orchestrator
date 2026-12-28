@@ -14,6 +14,11 @@ import { CONFIG, SPEC, git, workspace, writeFile } from "./helpers/workspace.mjs
 
 const HOOK = fileURLToPath(new URL("../hooks/push-gate.mjs", import.meta.url));
 
+// The gate reads the effective git config (spec 0002, R2.6): never the
+// developer's own.
+process.env.GIT_CONFIG_GLOBAL = "/dev/null";
+process.env.GIT_CONFIG_NOSYSTEM = "1";
+
 // A workspace on branch `feature/x`, with `origin/HEAD` pointing at `main`.
 function repo(t, options) {
 	const root = workspace(t, options);
@@ -39,12 +44,18 @@ test("commands that are not a branch push pass without reading anything", () => 
 		"git log --grep push",
 		"git push origin --delete feature/x",
 		"git push origin :feature/x",
-		"git push --tags",
 		'git commit -m "fix git push gate"',
 		'gh pr create --body "run git push"',
 	]) {
 		assert.deepEqual(readCommand(command, "/r"), { pushes: [] }, command);
 	}
+});
+
+test("R2.3 git push --tags is refused", async (t) => {
+	const root = repo(t);
+	const result = await push(root, "git push --tags");
+	assert.equal(result.allow, false, `expected git push --tags to be refused, observed ${JSON.stringify(result)}`);
+	assert.match(result.message, /--tags|refs\/tags/);
 });
 
 test("the push directory comes from -C and cd, relative to the last cd", () => {

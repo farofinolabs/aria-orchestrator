@@ -6,5 +6,13 @@
     "yesDescription": "Registra a aprovação deste plano no controlador.",
     "no": "Não",
     "noDescription": "O run continua em awaiting_approval."
+  },
+  "release": {
+    "header": "Publicação",
+    "question": "Publicar a versão {version} no commit {prefix}?",
+    "yes": "Sim, publicar {version}",
+    "yesDescription": "Registra a aprovação para publicar esta versão neste commit.",
+    "no": "Não",
+    "noDescription": "Nenhuma aprovação de publicação é registrada."
   }
 }

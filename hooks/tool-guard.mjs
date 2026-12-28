@@ -11,25 +11,39 @@
 //   registry (`<git-common-dir>/aria/`), any `.git`, or a worktree pointer,
 //   and nobody calls the approval hooks or the registry library through Bash;
 // - always, for a subagent: no write to run state (`.aria/`, except
-//   `.aria/handoffs/`), no lead-only run command, no opaque `node`;
+//   `.aria/handoffs/`), no lead-only run command, no `aria spec worktree`, no
+//   opaque `node`, no `git push`, `gh release` (but `view` and `list`) or
+//   `aria release plan`;
+// - for the main session, while a run of this worktree is unfinished: no `git
+//   switch` or `git checkout` that changes `HEAD`, and no write under another
+//   spec's directory (spec 0028);
 // - without a running task: nothing else is required;
 // - with a running task: writes only in the actor's territory (from the
 //   payload's `agent_type`; the main session is the `lead`), never in the
 //   sensitive set; `mcp__*` and `NotebookEdit` denied; read-only agents run
 //   only allow-listed read commands, with allowed flags per command; the
-//   `pr` agent only publishes and reads with `gh`.
+//   `pr` agent only publishes and reads with `gh`; no subagent runs
+//   `aria release prepare`.
 //
 // Usage: node hooks/tool-guard.mjs   (hook: the event's JSON on stdin)
 // Registered with `|| exit 2`, so a crash, including a module that fails to
 // load, blocks the tool.
 
 import { existsSync, lstatSync, readdirSync, readFileSync, readlinkSync, realpathSync } from "node:fs";
-import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { homedir } from "node:os";
+import { dirname, isAbsolute, join, posix, relative, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import { REGISTRY_DIR, resolveCommonDir } from "../lib/approval-registry.mjs";
-import { STATE_DIR, loadConfig } from "../lib/config.mjs";
+import { CONFIG_FILE, STATE_DIR, loadConfig } from "../lib/config.mjs";
 import { foldCase, pathFitsTerritory } from "../lib/execution-graph.mjs";
-import { approvedRunPlan } from "../lib/run-state.mjs";
+import {
+	isOneCommand,
+	joinContinuations,
+	prApiAllowed,
+	startsAnotherCommand,
+	subagentReleaseProblem,
+} from "../lib/push-gate.mjs";
+import { approvedRunPlan, unfinishedRunsHere } from "../lib/run-state.mjs";
 import { feedsInterpreterHeredoc, shellTokens, withoutHeredocBodies } from "../lib/shell-tokens.mjs";
 
 const WRITE_TOOLS = ["Write", "Edit", "MultiEdit", "NotebookEdit"];
@@ -511,7 +525,7 @@ function auditorSegmentProblem(tokens) {
 export function auditorCommandProblem(command) {
 	if (/\$\(|`|<\(|>\(/.test(command)) return "command or process substitution is not allowed";
 	if (/(^|[^<>&\d])\d?>>?|&>/.test(command)) return "redirection to a file is not allowed";
-	if (/;|&&|\|\||&\s*$/.test(command)) return "chaining commands is not allowed";
+	if (/;|&&|\|\||&\s*$/.test(command) || startsAnotherCommand(command)) return "chaining commands is not allowed";
 	for (const segment of command.split("|")) {
 		const problem = auditorSegmentProblem(shellTokens(segment.trim()));
 		if (problem) return problem;
@@ -520,12 +534,15 @@ export function auditorCommandProblem(command) {
 }
 
 // The `pr` agent publishes and reads with `gh`, one plain command, nothing
-// chained; anything else is held to the auditors' read rules.
-const GH_PUBLISH_OR_READ =
-	/^gh (pr (create|ready|edit|comment|view|list|diff|checks)|issue view|api (-X GET )?repos\/[\w./-]+)(\s|$)/;
+// chained; anything else is held to the auditors' read rules. Its `gh api` is
+// a GET of a repository, judged as the push gate judges it (spec 0002, R3.4).
+const GH_PUBLISH_OR_READ = /^gh (pr (create|ready|edit|comment|view|list|diff|checks)|issue view)(\s|$)/;
+const GH_API = /^gh api(\s|$)/;
 
 export function prCommandProblem(command) {
-	if (GH_PUBLISH_OR_READ.test(command) && !/[;&|`>]|\$\(/.test(command)) return null;
+	const chained = /[;&|`>]|\$\(/.test(command);
+	if (GH_PUBLISH_OR_READ.test(command) && !chained && isOneCommand(command)) return null;
+	if (GH_API.test(command) && !chained && prApiAllowed(command)) return null;
 	return auditorCommandProblem(command);
 }
 
@@ -693,6 +710,9 @@ function ariaSubcommands(fullCommand, depth = 0) {
 
 const LEAD_ONLY_RUN_WORDS = new Set(["record-approval", "resume", "recover-lock", "cancel", "select"]);
 
+const runsAriaRelease = (command, subcommand) =>
+	ariaSubcommands(command).some(([first, second]) => first === "release" && second === subcommand);
+
 function subagentRunStateProblem(root, cwd, tool, input, path, agentType) {
 	if (WRITE_TOOLS.includes(tool)) {
 		return path !== null && isRunState(path) ? `${path} is in the run's sensitive set: run state is not written by a subagent` : null;
@@ -708,6 +728,7 @@ function subagentRunStateProblem(root, cwd, tool, input, path, agentType) {
 			return "run record-approval, resume, recover-lock, cancel and select belong to the main session";
 		}
 		if (words[0] === "usage") return "aria usage belongs to the main session";
+		if (words[0] === "spec" && words[1] === "worktree") return "aria spec worktree belongs to the main session";
 		if (words[0] === "run" && ["create", "plan", "record-review"].includes(words[1]) && agentType !== CONTROLLER_TYPE) {
 			return "run create, run plan and run record-review belong to the main session (and the plugin's controller agent)";
 		}
@@ -721,9 +742,215 @@ function subagentRunStateProblem(root, cwd, tool, input, path, agentType) {
 	return null;
 }
 
+// --- A run open in this worktree (spec 0028) --------------------------------
+
+// The options `git` takes before its subcommand that have a value of their own.
+const GIT_VALUE_OPTIONS = new Set([
+	"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--exec-path", "--config-env", "--super-prefix",
+	"--attr-source",
+]);
+
+// The line without its comments, and without the escaped quotes of a double
+// quoted text: `commandPieces` reads neither, and an apostrophe in a comment
+// would hide the lines after it.
+function withoutComments(line) {
+	let kept = "";
+	let quote = null;
+	for (let index = 0; index < line.length; index += 1) {
+		const char = line[index];
+		if (char === "\\" && quote !== "'") {
+			const next = line[index + 1] ?? "";
+			if (!(quote === '"' && next === '"')) kept += char + next;
+			index += 1;
+			continue;
+		}
+		if (quote) {
+			if (char === quote) quote = null;
+		} else if (char === "'" || char === '"') {
+			quote = char;
+		} else if (char === "#" && (index === 0 || " \t\n;|&(".includes(line[index - 1]))) {
+			const end = line.indexOf("\n", index);
+			index = (end < 0 ? line.length : end) - 1;
+			continue;
+		}
+		kept += char;
+	}
+	return kept;
+}
+
+// The targets of the output redirections outside quotes, `>|` included, with
+// the quotes of a quoted target removed.
+function redirectTargets(line) {
+	const targets = [];
+	let quote = null;
+	for (let index = 0; index < line.length; index += 1) {
+		const char = line[index];
+		if (char === "\\" && quote !== "'") {
+			index += 1;
+			continue;
+		}
+		if (quote) {
+			if (char === quote) quote = null;
+			continue;
+		}
+		if (char === "'" || char === '"') {
+			quote = char;
+			continue;
+		}
+		if (char !== ">") continue;
+		let at = index + 1;
+		const operator = [">", "|", "&"].includes(line[at]) ? line[at] : "";
+		if (operator) at += 1;
+		while (line[at] === " " || line[at] === "\t") at += 1;
+		let word = "";
+		let inner = null;
+		for (; at < line.length; at += 1) {
+			const next = line[at];
+			if (next === "\\" && inner !== "'") {
+				at += 1;
+				word += line[at] ?? "";
+			} else if (inner) {
+				if (next === inner) inner = null;
+				else word += next;
+			} else if (next === "'" || next === '"') {
+				inner = next;
+			} else if (" \t\n;&|<>()`".includes(next)) {
+				break;
+			} else {
+				word += next;
+			}
+		}
+		// `2>&1` and `>&-` name a file descriptor, not a file.
+		if (word && !(operator === "&" && /^(\d+|-)$/.test(word))) targets.push(word);
+		index = at - 1;
+	}
+	return targets;
+}
+
+// A shell line read, as `ariaSubcommands` reads it, for what this rule decides:
+// the `git` subcommands it runs and the paths it writes by a redirection or
+// `mkdir`. `bashWriteTargets` and `mkdirTargets` stay as the territory rules
+// need them.
+function openRunActions(fullCommand, depth = 0, found = { git: [], targets: [] }) {
+	// The braces of a revision or a variable (`stash@{0}`, `${BASE}`) do not
+	// cut the command.
+	const line = withoutComments(withoutHeredocBodies(fullCommand)).replace(/([@^$])\{([\w./-]*)\}/g, "$1$2");
+	for (const path of redirectTargets(line)) found.targets.push({ path, mkdir: false });
+	for (const piece of commandPieces(line)) {
+		const words = withoutRedirections(piece);
+		let index = 0;
+		while (index < words.length && (/^\w+=/.test(words[index]) || SHELL_LEAD_WORDS.has(words[index]))) index += 1;
+		if (words[index] === undefined) continue;
+		if (WRAPPER_PROGRAMS.has(baseName(words[index]))) {
+			index = words.findIndex(
+				(word, at) => at > index && (["git", "mkdir"].includes(baseName(word)) || SHELLS.has(baseName(word))),
+			);
+			if (index < 0) continue;
+		}
+		const name = baseName(words[index]);
+		const args = words.slice(index + 1);
+		if (SHELLS.has(name) && depth < 3) {
+			const flag = args.findIndex((word) => /^-[a-z]*c[a-z]*$/.test(word));
+			if (flag >= 0 && args[flag + 1] !== undefined) openRunActions(args[flag + 1], depth + 1, found);
+		} else if (name === "mkdir") {
+			for (const path of args.filter((word) => !word.startsWith("-"))) found.targets.push({ path, mkdir: true });
+		} else if (name === "git") {
+			let at = 0;
+			while (at < args.length && args[at].startsWith("-")) at += GIT_VALUE_OPTIONS.has(args[at]) ? 2 : 1;
+			// A redirection glued to the subcommand (`switch>log`) is not part of it.
+			if (at < args.length) found.git.push([args[at].split(/[<>]/)[0], ...args.slice(at + 1)]);
+		}
+	}
+	return found;
+}
+
+// `git switch`, and every `git checkout` but the one of paths after `--`.
+function changesHead([subcommand, ...args]) {
+	if (subcommand === "switch") return true;
+	if (subcommand !== "checkout") return false;
+	const separator = args.indexOf("--");
+	return separator < 0 || separator === args.length - 1;
+}
+
+function openRunReason(runs) {
+	const names = runs.map((run) => `${run.run_id}${run.spec === null ? "" : ` (${run.spec})`}`).join(", ");
+	const broken = runs.filter((run) => run.spec === null).map((run) => `${STATE_DIR}/runs/${run.run_id}`);
+	const repair =
+		broken.length > 0
+			? `. A run with no readable spec cannot be cancelled: repair or remove ${broken.join(", ")} from a terminal outside the session`
+			: "";
+	return `run ${names} is open in this worktree; write a new spec in a new worktree, from a session opened there: aria spec worktree <NNNN-slug>${repair}`;
+}
+
+// The segments of `path` below `specs.dir`, compared case-folded (R1.8), or
+// `null` when it lies elsewhere.
+function belowSpecs(path, specsDir) {
+	const base = posix.normalize(specsDir).split("/").filter((part) => part !== "" && part !== ".");
+	const parts = path.split("/");
+	const under = base.every((part, index) => foldCase(parts[index] ?? "") === foldCase(part));
+	return under ? parts.slice(base.length) : null;
+}
+
+// R1.1, R1.2 and R1.10 for the main session. It only denies: `null` leaves the
+// decision to the other rules.
+function openRunProblem(root, cwd, tool, input, path) {
+	const isBash = tool === "Bash";
+	if (!isBash && !["Write", "Edit", "MultiEdit"].includes(tool)) return null;
+	const runs = unfinishedRunsHere(root);
+	if (runs.length === 0) return null;
+	const actions = isBash ? openRunActions(String(input.command ?? "")) : null;
+	// Before the config is read: a broken config does not lift it (R1.10).
+	if (actions?.git.some(changesHead)) return openRunReason(runs);
+
+	// A target that starts with a variable is not readable here (requirements §5).
+	const targets = actions
+		? actions.targets
+				.filter((target) => !target.path.startsWith("$"))
+				.map((target) => ({
+					mkdir: target.mkdir,
+					path: canonicalPath(root, cwd, target.path.replace(/^~(?=\/|$)/, () => homedir())),
+				}))
+		: [{ mkdir: false, path }];
+	const inCheckout = targets.filter((target) => target.path !== null);
+	if (inCheckout.length === 0) return null;
+
+	let config;
+	try {
+		config = loadConfig(root);
+	} catch {
+		return inCheckout.some((target) => target.path !== CONFIG_FILE)
+			? `${CONFIG_FILE} is missing or invalid: only ${CONFIG_FILE} is written until it is repaired. ${openRunReason(runs)}`
+			: null;
+	}
+	const own = new Set(runs.filter((run) => run.spec !== null).map((run) => foldCase(run.spec)));
+	const unknownSpec = runs.some((run) => run.spec === null);
+	const foreign = inCheckout.some((target) => {
+		const rest = belowSpecs(target.path, config.specs.dir);
+		// A file directly under `specs.dir` is in no spec's directory.
+		if (!rest || rest.length === 0 || (rest.length === 1 && !target.mkdir)) return false;
+		return unknownSpec || !own.has(foldCase(rest[0]));
+	});
+	return foreign ? openRunReason(runs) : null;
+}
+
 // --- Decision ---------------------------------------------------------------
 
 export function decide(payload, { root }) {
+	// A Monitor command is a Bash command to every rule (spec 0002, R2.12).
+	const call =
+		payload.tool_name === "Monitor" && typeof payload.tool_input?.command === "string"
+			? { ...payload, tool_name: "Bash" }
+			: payload;
+	const verdict = decideCall(call, { root });
+	if (verdict || call.tool_name !== "Bash") return verdict;
+	// And it is read again with its continued lines joined, as the shell reads
+	// it (R2.9). The first reading stays, so joining never allows more.
+	const command = String(call.tool_input?.command ?? "");
+	const joined = joinContinuations(command);
+	return joined === command ? null : decideCall({ ...call, tool_input: { ...call.tool_input, command: joined } }, { root });
+}
+
+function decideCall(payload, { root }) {
 	const tool = payload.tool_name ?? "";
 	const input = payload.tool_input ?? {};
 	const cwd = payload.cwd || root;
@@ -753,12 +980,28 @@ export function decide(payload, { root }) {
 		}
 		const problem = subagentRunStateProblem(root, cwd, tool, input, path, payload.agent_type);
 		if (problem) return deny(problem);
+		// Pushes and releases are the main session's (spec 0002, R4.1).
+		if (tool === "Bash") {
+			const release = subagentReleaseProblem(command);
+			if (release) return deny(release);
+			if (runsAriaRelease(command, "plan")) return deny("aria release plan belongs to the main session");
+		}
+	} else {
+		// Ahead of the unreadable state denial, so that its reason is the one
+		// shown (spec 0028 R1.6).
+		const problem = openRunProblem(root, cwd, tool, input, path);
+		if (problem) return deny(problem);
 	}
 
 	const { tasks, unreadable } = activeTasks(root);
 	if (tasks.length === 0 && !unreadable) return null;
 	if (unreadable && (isWrite || tool === "Bash")) {
 		return deny("run state unreadable: writes are blocked until `aria run resume` revalidates it");
+	}
+
+	// Spec 0002, R4.2: no version is written under a running task.
+	if (payload.agent_id && tool === "Bash" && runsAriaRelease(command, "prepare")) {
+		return deny("aria release prepare is not run by a subagent while a task runs");
 	}
 
 	const config = loadConfig(root);
@@ -835,6 +1078,8 @@ function deny(reason) {
 // --- Entry ----------------------------------------------------------------
 
 function runHook() {
+	// No hook fetches a missing object by itself (spec 0002, R5.3).
+	process.env.GIT_NO_LAZY_FETCH = "1";
 	let payload;
 	try {
 		payload = JSON.parse(readFileSync(0, "utf8"));
@@ -860,8 +1105,10 @@ function runHook() {
 		} catch {
 			// Unreadable state counts as a run in progress.
 		}
+		// Nor does a failed check let a subagent publish (spec 0002, R4.1).
+		const publishes = payload.agent_id && /\b(git|gh|aria)\b/.test(String(payload.tool_input?.command ?? ""));
 		result =
-			running || WRITE_TOOLS.includes(payload.tool_name) ? deny(`internal error: ${error.message}`) : null;
+			running || publishes || WRITE_TOOLS.includes(payload.tool_name) ? deny(`internal error: ${error.message}`) : null;
 	}
 	if (result) process.stdout.write(JSON.stringify(result));
 }

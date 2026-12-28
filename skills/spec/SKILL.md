@@ -40,9 +40,35 @@ architecture, search the existing specs and ADRs for the topic, and list
 which specs say `Status: Implemented`. Cite the earlier spec instead of
 rewriting its decision.
 
+## Where a new spec is written
+
+Before writing a new spec, run `aria status` to check this worktree for an
+unfinished run: one whose state is not `cancelled`, `failed` or
+`ready_for_review`. It shows the most recent run; the tool guard counts every
+unfinished one. With no unfinished run, write the spec here. With one, never
+switch this checkout's branch or create the new spec's directory in it
+(spec 0028):
+
+1. `git fetch`, because the next two commands use the remote refs already
+   there.
+2. `aria spec next` prints the next free number.
+3. `aria spec worktree <NNNN-slug>` creates a worktree and the branch
+   `spec-<NNNN-slug>` from `origin/main` (`main` without it), and prints the
+   path. Pass `--base <ref>` when the spec builds on other work.
+4. Write the spec from a session opened in the new worktree. The tool guard
+   denies this session a write outside its checkout while a task runs.
+
+The command creates no spec directory, installs no dependencies and copies no
+untracked files. Later, push the new branch with `git push origin HEAD`. Leave
+out `-u` until no task is running: `git push -u` writes the shared
+`.git/config`, which can make the open run refuse its task (issue #127).
+
 ## Numbering and status
 
 - Four digits, sequential, **never reused**. Gaps are permanent.
+- `aria spec next` prints the next number: one above the highest used by a
+  spec directory in any worktree or by a local or remote-tracking
+  `spec-NNNN-…` branch.
 - A slug that names the subject, not the verb: `0013-partner-registration`.
 - The id never changes once created; commits and other specs cite it.
 

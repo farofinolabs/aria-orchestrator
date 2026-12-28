@@ -2,8 +2,8 @@
 // `PreToolUse`/`PostToolUse` hook for `AskUserQuestion`. Plan 0001 P4, ported
 // from bernardo-pet `scripts/agent-question-hook.mjs`.
 //
-// The only source of a plan approval: the owner clicks the yes option of a
-// question in the fixed template (lib/approval-template.mjs). Claude Code
+// The only source of a plan or release approval: the owner clicks the yes
+// option of a question in a fixed template (lib/approval-template.mjs). Claude Code
 // accepts an `answers` map filled in by the model without showing the
 // question, and it reaches `PostToolUse` exactly like a click. So:
 //
@@ -29,11 +29,22 @@ import {
 	APPROVAL_SOURCE,
 	appendApproval,
 	appendRejection,
+	appendReleaseApproval,
 	consumePreCheckMark,
 	createPreCheckMark,
 	resolveCommonDir,
+	scrubGitLocationEnv,
 } from "../lib/approval-registry.mjs";
-import { looksLikeApproval, matchApprovalTemplate, noLabel, yesLabel } from "../lib/approval-template.mjs";
+import {
+	looksLikeApproval,
+	matchApprovalTemplate,
+	matchReleaseTemplate,
+	noLabel,
+	releaseNoLabel,
+	releaseYesLabel,
+	yesLabel,
+} from "../lib/approval-template.mjs";
+import { releasableCommit } from "../lib/release.mjs";
 
 // The main session's payload shape. A key outside this list (`agent_id`,
 // `agent_type`, or anything new from the harness) never approves.
@@ -103,14 +114,15 @@ export function decidePre(payload, { commonDir }) {
 		return deny(`prefilled answers or a field that is not allowed (${extra.join(", ")}): only the owner answers`);
 	}
 	if (!commonDir || !looksLikeApproval(input)) return null;
-	if (payloadShapeProblem(payload) || matchApprovalTemplate(input) === null) return null;
+	if (payloadShapeProblem(payload)) return null;
+	if (matchApprovalTemplate(input) === null && matchReleaseTemplate(input) === null) return null;
 	createPreCheckMark(commonDir, String(payload.session_id), String(payload.tool_use_id));
 	return null;
 }
 
 // `PostToolUse`. Returns the line written (approval or rejection), or `null`
 // when the question was not an approval or the owner said no.
-export function decidePost(payload, { commonDir, entrypoint, hookDigest }) {
+export function decidePost(payload, { commonDir, entrypoint, hookDigest, root }) {
 	const input = payload.tool_input;
 	if (!commonDir || !looksLikeApproval(input)) return null;
 	const reject = (reason) => appendRejection(commonDir, { source: APPROVAL_SOURCE, reason });
@@ -132,16 +144,22 @@ export function decidePost(payload, { commonDir, entrypoint, hookDigest }) {
 	if (!isDeepStrictEqual(input.questions, response.questions)) {
 		return reject("unknown_payload_shape");
 	}
-	const template = matchApprovalTemplate(response);
+	const plan = matchApprovalTemplate(response);
+	const template = plan ?? matchReleaseTemplate(response);
 	if (!template) return reject("template_mismatch");
 	const answers = response.answers;
 	if (!keysWithin(answers, new Set([template.text])) || Object.keys(answers).length !== 1) {
 		return reject("unknown_payload_shape");
 	}
 	const chosen = answers[template.text];
-	if (chosen === noLabel(template.locale)) return null;
-	if (chosen !== yesLabel(template.prefix, template.locale)) return reject("label_mismatch");
-	return appendApproval(commonDir, { approves: template.prefix, runId: template.runId, hookDigest });
+	if (chosen === (plan ? noLabel : releaseNoLabel)(template.locale)) return null;
+	const yes = plan ? yesLabel(template.prefix, template.locale) : releaseYesLabel(template.version, template.locale);
+	if (chosen !== yes) return reject("label_mismatch");
+	if (plan) return appendApproval(commonDir, { approves: template.prefix, runId: template.runId, hookDigest });
+	// A release is held to `aria release plan`'s local checks, so a question
+	// asked without it records nothing (spec 0002, R1.3).
+	const commit = root ? releasableCommit(root, template) : null;
+	return commit ? appendReleaseApproval(commonDir, { version: template.version, commit, hookDigest }) : null;
 }
 
 function selfDigest() {
@@ -158,6 +176,7 @@ function runHook() {
 	if (payload?.tool_name !== "AskUserQuestion") return;
 	// Only `CLAUDE_PROJECT_DIR`, set by the harness; `payload.cwd` follows the
 	// model's `cd`.
+	scrubGitLocationEnv();
 	const commonDir = resolveCommonDir(process.env.CLAUDE_PROJECT_DIR);
 	if (payload.hook_event_name === "PreToolUse") {
 		const result = decidePre(payload, { commonDir });
@@ -169,6 +188,7 @@ function runHook() {
 			commonDir,
 			entrypoint: process.env.CLAUDE_CODE_ENTRYPOINT,
 			hookDigest: selfDigest(),
+			root: process.env.CLAUDE_PROJECT_DIR,
 		});
 	}
 }
@@ -176,6 +196,8 @@ function runHook() {
 // Acts as a hook only when run directly; imported (tests), it exposes the
 // functions without reading stdin or exiting.
 if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
+	// No hook fetches a missing object by itself (spec 0002, R5.3).
+	process.env.GIT_NO_LAZY_FETCH = "1";
 	try {
 		runHook();
 	} catch {

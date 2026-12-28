@@ -90,11 +90,11 @@ that are already closed keep validating clean.
 - **R4.1** The `spec` skill and `templates/spec/tasks.md` SHALL state
   that the version bump, the CHANGELOG section and the `Status:` lines
   are written by the Lead at close-out, after `aria run close`, and not
-  by a task. This is what CLAUDE.md (spec 0012) and specs 0020 to 0022
+  by a task. This is what AGENTS.md (spec 0012) and the specs since 0020
   do.
 - **R4.2** The `spec` skill SHALL state that every verification runs in
   a snapshot with no git repository, and that a check comparing against
-  a branch is a closing check (`run.closeChecks`, spec 0020, or the
+  a branch is a closing check (`run.closeChecks`, spec 0021, or the
   `aria-review` checks), not a task's verification.
 - **R4.3** `templates/spec/design.md` SHALL hold a CI pipeline checklist
   for a spec that adds or changes a file under `.github/workflows/`. It
@@ -134,7 +134,11 @@ that are already closed keep validating clean.
 
 1. Should R2 cover every `.github/**` path (the `ci-cd` impact rule) or
    only workflows? This draft says workflows: they are the files other
-   tests read. The owner decides.
+   tests read. The approval of the plan confirms it.
 2. Should R1 also flag the scripts a command runs that call `git`
    (`release-version.mjs check`)? That needs reading the script. This
-   draft flags only the arguments.
+   draft flags only the arguments. The approval of the plan confirms it.
+3. Should `aria validate graph` also report two tasks of one plan that may
+   write the same file? A later task that edits a file of an accepted task
+   voids its acceptance (SEC-0022-P28), which spec 0029 had to plan around.
+   This draft leaves it out.
