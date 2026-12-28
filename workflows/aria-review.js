@@ -31,6 +31,17 @@ const spent = () => {
 };
 const tokenReport = () => ({ tokens: spent(), turn_tokens: turnSpent() });
 
+// An outside string as the Lead reads it: at most 200 characters of it, quoted
+// once, on one line (spec 0029, R3.15). JSON.stringify leaves some control
+// characters and line breaks raw, so those are escaped after it.
+function quote(value) {
+	const source = typeof value === "string" ? value : JSON.stringify(value) ?? "undefined";
+	return JSON.stringify(source.slice(0, 200)).replace(
+		/[\u007f-\u009f\u2028\u2029]/g,
+		(c) => "\\u" + c.charCodeAt(0).toString(16).padStart(4, "0"),
+	);
+}
+
 // A raw step returns a command's stdout as one string and the script reads the
 // fields itself, so no model picks a value out of JSON (spec 0029, R3). Only
 // the whole text or one whole code fence is JSON. Workflows cannot import: the
@@ -45,12 +56,7 @@ function parseStdout(result, step) {
 	} catch {
 		// Reported below, with what was printed.
 	}
-	// JSON.stringify leaves these control characters and line breaks raw.
-	const quoted = JSON.stringify(raw.slice(0, 200)).replace(
-		/[\u007f-\u009f\u2028\u2029]/g,
-		(c) => "\\u" + c.charCodeAt(0).toString(16).padStart(4, "0"),
-	);
-	return { ok: false, problem: `the ${step} step printed no JSON object: ${quoted}` };
+	return { ok: false, problem: `the ${step} step printed no JSON object: ${quote(raw)}` };
 }
 
 const CONTROLLER = "aria-orchestrator:controller";
@@ -115,12 +121,13 @@ const SECURITY_SCHEMA = {
 	required: ["findings", "blocks_closing"],
 };
 
+// A step whose agent throws is a step with no result (R4.7).
 function rawStep(command, label, phaseName) {
 	return agent(
 		`Run exactly this command from the repository root and return in "stdout" everything it printed on stdout, complete and unchanged; do not edit any file and do not run anything else:
 ${command}`,
 		{ label, phase: phaseName, agentType: CONTROLLER, schema: STDOUT_SCHEMA },
-	);
+	).catch(() => null);
 }
 
 phase("Gates");
@@ -139,7 +146,7 @@ if (specProblem !== null) {
 	return { ok: false, run: runId, blocked: "could not resolve the run's spec", diagnosis: specProblem, specInfo, ...tokenReport() };
 }
 const spec = specInfo.spec;
-if (!SPEC.test(spec)) return { ok: false, run: runId, diagnosis: `invalid spec "${spec}" from the status step`, ...tokenReport() };
+if (!SPEC.test(spec)) return { ok: false, run: runId, diagnosis: `invalid spec ${quote(spec)} from the status step`, ...tokenReport() };
 
 // Sequential on purpose: a project's build and test commands often write the
 // same artifacts and must not race each other.
@@ -151,7 +158,7 @@ for (const command of GATES) {
 		`Run exactly this command line from the repository root. Report as exit_code the number printed after aria-exit-code= (null if the line could not run), and a one-paragraph summary of any failure. Do not edit files and do not retry with other commands.
 ${command}; echo "aria-exit-code=$?"`,
 		{ label: `gate:${command}`, phase: "Gates", agentType: CONTROLLER, schema: GATE_SCHEMA },
-	);
+	).catch(() => null);
 	gates.push(result ?? { command, exit_code: null, summary: "the agent returned no result" });
 }
 
@@ -166,7 +173,7 @@ const scope = await agent(
 3. git diff --name-only <base> <head>  -> "files", one entry per line
 4. git status --porcelain  -> "uncommitted", the path of each line (empty list when it prints nothing)`,
 	{ label: `scope:${runId}`, phase: "Security", agentType: CONTROLLER, schema: SCOPE_SCHEMA },
-);
+).catch(() => null);
 const SHA = /^[0-9a-f]{40}$/;
 const CHANGED_FILE = /^[^\0-\x1f]{1,300}$/;
 const scopeValid =
@@ -200,7 +207,7 @@ const scopeContext = scopeValid
 const security = await agent(
 	`Final independent security review (read-only) of the integrated change of spec ${spec}, run ${runId}: where approvals come from, territory, commands, attribution of the change, evidence, and the files that govern the orchestration. ${scopeContext} The full checklist of the security skill still applies; the context above only says where to start. Return findings with severity, and whether any Critical or High finding blocks closing.`,
 	{ label: `security:${spec}`, phase: "Security", agentType: SECURITY, schema: SECURITY_SCHEMA },
-);
+).catch(() => null);
 
 const gatesPassed = gates.every((gate) => gate.exit_code === 0);
 const securityOk = security !== null && security !== undefined && !security.blocks_closing;
@@ -219,6 +226,7 @@ if (gatesPassed && securityOk) {
 	else closed = step.value;
 }
 const closedOk = closeProblem === null && closed?.ok === true;
+const refusal = closed?.reason ?? closed?.error;
 return {
 	ok: gatesPassed && securityOk && closedOk,
 	closed,
@@ -237,6 +245,6 @@ return {
 		: !securityOk
 			? "security review missing or a Critical/High finding open: the owner decides"
 			: !closedOk
-				? `the run could not be closed: ${closed?.reason ?? closed?.error ?? closeProblem ?? "no result"}`
+				? `the run could not be closed: ${refusal === undefined ? closeProblem : quote(refusal)}`
 				: "closing condition met, run ready for review: the Lead updates the spec status and marks the draft pull request ready",
 };

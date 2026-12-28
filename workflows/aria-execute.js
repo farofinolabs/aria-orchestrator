@@ -33,6 +33,17 @@ const spent = () => {
 };
 const tokenReport = () => ({ tokens: spent(), turn_tokens: turnSpent() });
 
+// An outside string as the Lead reads it: at most 200 characters of it, quoted
+// once, on one line (spec 0029, R3.15). JSON.stringify leaves some control
+// characters and line breaks raw, so those are escaped after it.
+function quote(value) {
+	const source = typeof value === "string" ? value : JSON.stringify(value) ?? "undefined";
+	return JSON.stringify(source.slice(0, 200)).replace(
+		/[\u007f-\u009f\u2028\u2029]/g,
+		(c) => "\\u" + c.charCodeAt(0).toString(16).padStart(4, "0"),
+	);
+}
+
 // A raw step returns a command's stdout as one string and the script reads the
 // fields itself, so no model picks a value out of JSON (spec 0029, R3). Only
 // the whole text or one whole code fence is JSON. Workflows cannot import: the
@@ -47,12 +58,7 @@ function parseStdout(result, step) {
 	} catch {
 		// Reported below, with what was printed.
 	}
-	// JSON.stringify leaves these control characters and line breaks raw.
-	const quoted = JSON.stringify(raw.slice(0, 200)).replace(
-		/[\u007f-\u009f\u2028\u2029]/g,
-		(c) => "\\u" + c.charCodeAt(0).toString(16).padStart(4, "0"),
-	);
-	return { ok: false, problem: `the ${step} step printed no JSON object: ${quoted}` };
+	return { ok: false, problem: `the ${step} step printed no JSON object: ${quote(raw)}` };
 }
 
 const CONTROLLER = "aria-orchestrator:controller";
@@ -82,21 +88,21 @@ if (maxRounds !== null && !(Number.isInteger(maxRounds) && maxRounds > 0 && maxR
 function invalidStatusField(status) {
 	const known = new Set((status.tasks ?? []).map((task) => String(task.id)));
 	for (const taskId of status.dispatchable ?? []) {
-		if (!TASK_ID.test(String(taskId))) return `invalid dispatchable task id "${taskId}"`;
+		if (!TASK_ID.test(String(taskId))) return `invalid dispatchable task id ${quote(taskId)}`;
 		if (!known.has(String(taskId))) return `dispatchable task "${taskId}" has no entry in tasks`;
 	}
 	for (const task of status.tasks ?? []) {
-		if (!TASK_ID.test(String(task.id))) return `invalid task id "${task.id}"`;
+		if (!TASK_ID.test(String(task.id))) return `invalid task id ${quote(task.id)}`;
 		const owner = String(task.owner);
 		if (owner !== "lead" && (!OWNER.test(owner) || NOT_OWNERS.has(owner.toLowerCase()))) {
-			return `invalid owner "${owner}" for ${task.id}`;
+			return `invalid owner ${quote(owner)} for ${task.id}`;
 		}
 		// The agent type comes from `aria status`: the project's own agent
 		// (the bare owner) or the plugin's (`aria-orchestrator:<owner>`).
 		// Anything else would run a different agent under the owner's name.
 		const agentType = String(task.agent_type ?? owner);
 		if (owner !== "lead" && agentType !== owner && agentType !== `aria-orchestrator:${owner}`) {
-			return `invalid agent type "${agentType}" for ${task.id} (owner "${owner}")`;
+			return `invalid agent type ${quote(agentType)} for ${task.id} (owner "${owner}")`;
 		}
 	}
 	return null;
@@ -200,15 +206,16 @@ function control(command, label, schema = CONTROL_SCHEMA, extra = "") {
 		`Run exactly this command from the repository root and return its JSON output fields${extra}; do not edit any file and do not run anything else:
 ${command}`,
 		{ label, phase: "Dispatch", agentType: CONTROLLER, schema },
-	);
+	).catch(() => null);
 }
 
+// A step whose agent throws is a step with no result (R4.7).
 function rawStep(command, label, phaseName) {
 	return agent(
 		`Run exactly this command from the repository root and return in "stdout" everything it printed on stdout, complete and unchanged; do not edit any file and do not run anything else:
 ${command}`,
 		{ label, phase: phaseName, agentType: CONTROLLER, schema: STDOUT_SCHEMA },
-	);
+	).catch(() => null);
 }
 
 // The fields of `aria status` the script uses, each with its type checked.
@@ -219,7 +226,7 @@ async function readStatus() {
 	if (!parsed.ok) return parsed;
 	const { ok, run_id, state, approval, dispatchable, tasks, error } = parsed.value;
 	if (ok !== true) {
-		const reason = typeof error === "string" ? `: ${oneLineJson(error.slice(0, 200))}` : "";
+		const reason = typeof error === "string" ? `: ${quote(error)}` : "";
 		return { ok: false, problem: `the status step did not report ok: true${reason}` };
 	}
 	if (run_id !== runId) return { ok: false, problem: "the status step printed another run" };
@@ -239,6 +246,8 @@ async function readStatus() {
 				(task.reasons === undefined || isStrings(task.reasons)),
 		);
 	if (!typed) return { ok: false, problem: "the status step printed a field of an unexpected type" };
+	// No task is no run to finish: `pending` would be empty and read as done.
+	if (tasks.length === 0) return { ok: false, problem: "the status step printed an empty task list" };
 	return {
 		ok: true,
 		status: {
@@ -313,7 +322,10 @@ while (rounds < MAX_ROUNDS) {
 				'. Put the output\'s attempt number in "attempt" (null when ok is false)',
 			).then((started) => ({ taskId, started })),
 		({ taskId, started }) => {
-			if (!started || !started.ok) return { taskId, started, handoff: null, skipped: true };
+			// No result: the task may or may not have started, so nothing is
+			// dispatched or recorded for it (R4.7).
+			if (!started) return { taskId, started, handoff: null, skipped: true, unstarted: "the start step gave no result" };
+			if (!started.ok) return { taskId, started, handoff: null, skipped: true };
 			const owner = owners.get(taskId);
 			// The findings that refused the attempt before this one are read from
 			// the task state `aria run start` wrote, with the Read tool: the
@@ -337,8 +349,8 @@ When the task-meta has expect_red, give in "plausible_wrong" one entry per cited
 				() => ({ taskId, started, handoff: null }),
 			);
 		},
-		({ taskId, started, handoff, skipped }) => {
-			if (skipped) return { taskId, started, handoff: null, accepted: null };
+		({ taskId, started, handoff, skipped, unstarted }) => {
+			if (skipped) return { taskId, started, handoff: null, accepted: null, ...(unstarted ? { unstarted } : {}) };
 			const refused = (reproduction, finding, kept = handoff) =>
 				recordFailure(taskId, reproduction).then((routing) => ({
 					taskId,
@@ -375,7 +387,7 @@ ${DATA_NOTICE}
 JSON:
 ${oneLineJson(handoff)}`,
 				{ label: `accept:${taskId}`, phase: "Dispatch", agentType: CONTROLLER, schema: ACCEPT_SCHEMA },
-			).then(async (accepted) => {
+			).catch(() => null).then(async (accepted) => {
 				// Records nothing and stops the run of this workflow after the round.
 				const unresolved = (why) => ({ taskId, started, handoff, accepted: null, unresolved: why });
 				// `running` would not prove that `accept` ended (R4.6).
@@ -412,21 +424,28 @@ ${oneLineJson(handoff)}`,
 			? "accepted"
 			: outcome.unresolved
 				? `unresolved: ${outcome.unresolved}`
+			: outcome.unstarted
+				? `not started: ${outcome.unstarted}`
 			: outcome.started?.ok === false
-				? `not started: ${outcome.started.error}`
+				? `not started: ${quote(outcome.started.error)}`
 				: "refused";
 		log(`${outcome.taskId}: ${verdict}`);
 	}
 
-	const unresolved = outcomes.filter((entry) => entry.round === rounds && entry.unresolved);
+	// A task whose start or accept is unknown ends this workflow after the round.
+	const round = outcomes.filter((entry) => entry.round === rounds);
+	const name = (entries, field) => entries.map((entry) => `${entry.taskId} (${entry[field]})`).join(", ");
+	const unresolved = round.filter((entry) => entry.unresolved);
+	const unstarted = round.filter((entry) => entry.unstarted);
+	const stops = [];
 	if (unresolved.length > 0) {
-		return {
-			ok: false,
-			run: runId,
-			diagnosis: `nothing recorded for ${unresolved.map((entry) => `${entry.taskId} (${entry.unresolved})`).join(", ")}: wait for any aria run accept to end, check aria status, then run aria-execute again`,
-			outcomes,
-			...tokenReport(),
-		};
+		stops.push(
+			`nothing recorded for ${name(unresolved, "unresolved")}: wait for any aria run accept to end and check aria status; for a task still running after that, run aria run accept again by hand or record aria run fail`,
+		);
+	}
+	if (unstarted.length > 0) stops.push(`nothing recorded for ${name(unstarted, "unstarted")}: check aria status`);
+	if (stops.length > 0) {
+		return { ok: false, run: runId, diagnosis: `${stops.join(". ")}. Then run aria-execute again`, outcomes, ...tokenReport() };
 	}
 
 	const next = await readStatus();
