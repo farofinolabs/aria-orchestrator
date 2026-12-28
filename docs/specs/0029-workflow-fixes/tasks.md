@@ -177,4 +177,4 @@
 - [x] Every R#.# verified, or listed as unverified with the reason.
 - [x] `Status:` updated in requirements.md, design.md and tasks.md at
       close-out, by the Lead.
-- [ ] The pull request marked ready for review.
+- [x] The pull request marked ready for review.
