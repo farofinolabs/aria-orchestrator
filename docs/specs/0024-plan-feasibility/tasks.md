@@ -13,18 +13,22 @@
 
   Create `test/plan-feasibility.test.mjs`. Build fixture specs under
   `os.tmpdir()` (an `aria.config.json` and one spec, `Status: Draft`)
-  and run `aria validate spec` and `aria validate graph` on them in
-  process, as `test/validate.test.mjs` does. Cases:
+  and run the `validate spec` and `validate graph` commands of
+  `bin/aria.mjs` on them, as `test/cli.test.mjs` does, so the tests cover
+  what the owner sees and not internal function names. Cases:
   - **R1:** `check --base origin/main`, `git-ish refs/heads/x` and
     `HEAD~1` are each reported with the task, the command and the
-    argument; `publish-info /dev/null` and `npm test` are not reported.
+    argument, also in `expect_red` and through a `check:<layer>`; `publish-info /dev/null` and `npm test` are not reported.
   - **R2:** `.github/workflows/x.yml` with only `node --test ...` is
-    reported; the same task with `npm test` added is not.
+    reported, and so is `.github/**`; the same task with `npm test` added
+    is not.
   - **R3:** a `content` task with `docs/specs/<spec>/**` or
     `docs/specs/<spec>/tasks.md` is reported; with `docs/specs/<spec>/notes.md`
     it is not; a `lead` task with the glob is not.
   - The same fixtures with `Status: Implemented` put the texts in `info`,
     not in findings.
+  - `aria gate` refuses a changed `Draft` spec that breaks R1 or R2, as the
+    commands do.
 
   Create `test/authoring-rules.test.mjs` (R4): `skills/spec/SKILL.md`
   names the close-out rule and the snapshot rule;
@@ -36,6 +40,9 @@
   Create `test/traffic-report.test.mjs`: it runs `node --test
   test/traffic.test.mjs` as a child process and checks that the reported
   `tests` count equals the number of `test(` calls in the file (R5.1).
+  The child's environment drops `NODE_TEST_CONTEXT`, as
+  `test/release-gate.test.mjs` does; with it, a nested `node --test` does
+  not report as a run of its own.
 
   One file per implementing task (T2, T4, T3), so each task's
   verification runs only its own file. All three are red before their
@@ -60,8 +67,8 @@
 
 - [ ] **T2** Add the three validator rules (`engine`) → R1.1, R1.2, R2.1, R2.2, R3.1, R3.2
 
-  R1 in `lib/validate.mjs` and R2 and R3 in `lib/execution-graph.mjs`,
-  as in design.md §3. Then check that the rules would have caught spec
+  The rules in `lib/validate.mjs` and their callers in `bin/aria.mjs` and
+  `lib/push-gate.mjs`, as in design.md §3. Then check that the rules would have caught spec
   0023's first plan: on a copy of `docs/specs/0023-traffic-history/` at
   commit `5a51193` with `Status: Draft`, `aria validate spec` reports T5
   (R1) and `aria validate graph` reports T3 (R2) and T4 (R3). Record that
@@ -74,10 +81,13 @@
   depends_on: [T1]
   allowed_paths:
     - lib/validate.mjs
-    - lib/execution-graph.mjs
+    - bin/aria.mjs
+    - lib/push-gate.mjs
   verification:
     - node --test test/plan-feasibility.test.mjs
     - node --test test/validate.test.mjs
+    - node --test test/cli.test.mjs
+    - node --test test/push-gate.test.mjs
   ```
 
 - [ ] **T3** Report every test in spec 0023's traffic test (`test`) → R5.1, R5.2

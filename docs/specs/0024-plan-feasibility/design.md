@@ -28,28 +28,44 @@ clean (section 4 of requirements.md).
 | `test/authoring-rules.test.mjs` | `test` | Proves R4.1 to R4.4 on the skill and template text. |
 | `test/traffic-report.test.mjs` | `test` | Proves R5.1: runs `node --test test/traffic.test.mjs` as a child and compares the reported count with the `test(` calls. |
 | `test/traffic.test.mjs` | `test` | R5: `run()` captures `console.*` only. |
-| `lib/validate.mjs` | `engine` | R1 in the per-task loop that already calls `parseVerificationCommand`. |
-| `lib/execution-graph.mjs` | `engine` | R2 and R3 beside the territory check. |
+| `lib/validate.mjs` | `engine` | The three rules, as functions over the execution graph (§3). |
+| `bin/aria.mjs` | `engine` | `validate spec` reports R1; `validate graph` reports R2 and R3, with their `info`. |
+| `lib/push-gate.mjs` | `engine` | The gate applies the same rules as the two commands. |
 | `skills/spec/SKILL.md`, `skills/test/SKILL.md`, `templates/spec/tasks.md`, `templates/spec/design.md` | `content` | R4. |
 
 ## 3. Rules
 
-- **R1:** after `parseVerificationCommand(command)` succeeds, test each
+All three rules are functions in `lib/validate.mjs` that read the built
+execution graph and return `{ findings, info }`. `specFindings` and
+`graphFindings` keep their signatures and results: the first has no config
+to expand `check:<layer>`, and the second returns findings only.
+
+- **R1:** `snapshotFindings(graph, category)`. For each command of a node's
+  `verification` and `expect_red` (already expanded by
+  `buildExecutionGraph`) that `parseVerificationCommand` accepts, test each
   argument after the first against
   `/^(origin\/|refs\/)|^HEAD([~^].*)?$/`. The first match reports
   `T#: "<command>" names the git ref <arg>; checks run in a snapshot with
-  no git repository`.
-- **R2:** for each task, if some `allowed_paths` entry starts with
-  `.github/workflows/` (exact paths and globs alike) and no
-  `verification` entry equals `npm test` after trimming, report
+  no git repository`. A command that does not parse is already a finding of
+  `graphFindings`; this rule skips it.
+- **R2:** `planRuleFindings(graph, category, tasksPath)`. For each task, if
+  some `allowed_paths` entry can write under `.github/workflows/`
+  (`globsOverlap(entry, ".github/workflows/**")`, so `.github/**` counts)
+  and no `verification` entry equals `npm test` after trimming, report
   `T#: writes <entry> but its verification does not run npm test`.
-- **R3:** the spec's own `tasks.md` path is
-  `<specs.dir>/<spec>/tasks.md`. For each task whose owner does not fold
-  to `lead`, if `pathFitsTerritory(tasksPath, [entry])` holds for one of
-  its entries, report `T#: <entry> lets <owner> edit this spec's
-  tasks.md`.
-- The status comes from `requirements.md` through `spec-parsing.mjs`. A
-  status other than `Draft` or `Approved` sends the same text to `info`.
+- **R3:** same function. `tasksPath` is `<specs.dir>/<spec>/tasks.md`. For
+  each task whose owner is not `lead`, if `pathFitsTerritory` holds for
+  `tasksPath` against one of its entries together with the task's `!`
+  exclusions, both sides through `foldCase`, report `T#: <entry> lets
+  <owner> edit this spec's tasks.md`.
+- **Status:** `category` is `specCategory(specsDir, name)`, read from
+  `requirements.md`. For a category other than `Draft` or `Approved`, the
+  same text goes to `info`.
+- **Callers:** `validateSpec` in `bin/aria.mjs` adds R1 for each spec that
+  has a `tasks.md` and is not Superseded. `validateGraph` adds R2 and R3 and
+  passes their `info` to `report`. The push gate (`lib/push-gate.mjs`) adds
+  the same findings to its two checks, so `aria gate` and `aria validate`
+  never disagree.
 
 ## 4. Text (R4)
 
