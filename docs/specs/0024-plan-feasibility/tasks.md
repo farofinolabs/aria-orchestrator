@@ -1,7 +1,7 @@
 # Tasks: plan feasibility
 
 **Spec ID:** 0024
-**Status:** Draft
+**Status:** Implemented (run 20261228T152354Z-9b8239, which carried T4 from 20261228T143201Z-fb31a3; earlier work accepted in 20261228T134325Z-641cd5; release 0.2.26); every R#.# verified by npm test (1953/1953), and that T3 kept every assertion (R5.2) by reading its diff. Known issues (final security review, nothing Critical or High): SEC-0024-F7 (Low), `aria gate` prints spec text without escaping control characters; the gate's refusal of a closed spec whose graph cannot be built was run by hand and has no automated test. Accepted risks SEC-0024-P7 and F3 (design.md §6)
 
 <!-- The version bump, the CHANGELOG section and the Status: lines are the
      Lead's close-out after `aria run close` (R4.1, as in spec 0022), not a
@@ -9,7 +9,7 @@
 
 ## Tasks
 
-- [ ] **T1** Write the failing tests for the final review's findings (`test`) → R1.1, R2.1, R5.1, R5.2
+- [x] **T1** Write the failing tests for the final review's findings (`test`) → R1.1, R2.1, R5.1, R5.2
 
   The tests of this spec were written and accepted, each proven red, in
   runs `20261228T134325Z-641cd5` and `20261228T143201Z-fb31a3`. This task
@@ -49,7 +49,7 @@
     - node --check test/traffic-report.test.mjs
   ```
 
-- [ ] **T2** Add the three validator rules (`engine`) → R1.1, R1.2, R2.1, R2.2, R3.1, R3.2
+- [x] **T2** Add the three validator rules (`engine`) → R1.1, R1.2, R2.1, R2.2, R3.1, R3.2
 
   The rules and their callers were accepted in run
   `20261228T134325Z-641cd5`. This task fixes SEC-0024-F2, F4 and F6 in
@@ -72,7 +72,7 @@
     - node --test test/push-gate.test.mjs
   ```
 
-- [ ] **T3** Report every test in spec 0023's traffic test (`test`) → R5.1, R5.2
+- [x] **T3** Report every test in spec 0023's traffic test (`test`) → R5.1, R5.2
 
   Accepted in run `20261228T134325Z-641cd5`: `run()` in
   `test/traffic.test.mjs` no longer replaces `process.stdout.write` or
@@ -90,7 +90,7 @@
     - node --test test/traffic.test.mjs
   ```
 
-- [ ] **T4** Write the authoring rules in the skills and templates (`content`) → R4.1, R4.2, R4.3, R4.4
+- [x] **T4** Write the authoring rules in the skills and templates (`content`) → R4.1, R4.2, R4.3, R4.4
 
   As in design.md §4. Keep the existing text of each file; add, do not
   rewrite. Add the new rules to `## Unreleased` in `CHANGELOG.md`,
@@ -110,7 +110,7 @@
     - node bin/aria.mjs validate contracts
   ```
 
-- [ ] **T5** Run the full suite on the integrated change (`test`) → R1.1, R2.1, R3.1, R4.1, R5.1
+- [x] **T5** Run the full suite on the integrated change (`test`) → R1.1, R2.1, R3.1, R4.1, R5.1
 
   Reruns every test together once T2 to T4 are accepted; writes nothing.
   After `aria run close`, the Lead writes the close-out commit (version,
@@ -131,7 +131,7 @@
 
 ## Done criteria
 
-- [ ] Every R#.# verified, or listed as unverified with the reason.
-- [ ] `Status:` updated in requirements.md, design.md and tasks.md at
+- [x] Every R#.# verified, or listed as unverified with the reason.
+- [x] `Status:` updated in requirements.md, design.md and tasks.md at
       close-out, by the Lead.
-- [ ] The pull request marked ready for review.
+- [x] The pull request marked ready for review.

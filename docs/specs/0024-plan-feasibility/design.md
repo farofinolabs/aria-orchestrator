@@ -1,7 +1,7 @@
 # Design: plan feasibility
 
 **Spec ID:** 0024
-**Status:** Draft
+**Status:** Implemented (run 20261228T152354Z-9b8239, which carried T4 from 20261228T143201Z-fb31a3; earlier work accepted in 20261228T134325Z-641cd5; release 0.2.26); every R#.# verified by npm test (1953/1953), and that T3 kept every assertion (R5.2) by reading its diff. Known issues (final security review, nothing Critical or High): SEC-0024-F7 (Low), `aria gate` prints spec text without escaping control characters; the gate's refusal of a closed spec whose graph cannot be built was run by hand and has no automated test. Accepted risks SEC-0024-P7 and F3 (design.md §6)
 
 ## 1. Overview
 
@@ -98,8 +98,9 @@ ships and breaks R1 to R3 gets findings at its next `validate`. Today
 that is 0024 itself and specs 0030 to 0032, and their tasks follow the
 rules.
 In a project that uses the plugin, an `Approved` spec in mid-run that breaks
-a rule is refused at its next push after the upgrade, and correcting its
-`tasks.md` changes the approved plan. The CHANGELOG entry says so.
+a rule is refused, after the upgrade, at every push of a branch that changes
+its files compared with the default branch, and correcting its `tasks.md`
+changes the approved plan. The CHANGELOG entry says so.
 Rollback: revert the commit; the rules have no state.
 
 ## 6. Risks and alternatives considered
