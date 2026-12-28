@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+## 0.2.24 — 2026-12-27
+
+Ships spec 0003.
+
+### Added
+
+- `/aria-orchestrator:release` skill (spec 0003): the steps from the readiness check to a verified release, with you choosing the version and approving the publication. Only you can start it, and it pre-approves no command. It stops in a project whose CI publishes or that forbids releasing by hand.
+- `aria release verify <version>` (spec 0003): checks that the tag, the version files, the CHANGELOG and the GitHub release agree with the commit approved on this machine.
+
+### Changed
+
+- The `orchestrate` close-out reminds that a change consumers can observe needs a CHANGELOG entry under `## Unreleased`.
+- The README's install command is pinned to a release, and the install section says how to update and why ARIA is not in the Anthropic Directory.
+
 ## 0.2.23 — 2026-12-27
 
 Ships spec 0028.
