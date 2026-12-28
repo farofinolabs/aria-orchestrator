@@ -322,10 +322,10 @@ function How({ t }) {
 	);
 }
 
-function Made({ t, plugin }) {
+function Made({ locale, t, plugin, delivered }) {
 	const stats = [
-		["6", t.made.specs],
-		["0004", t.made.since],
+		[String(delivered.total), t.made.specs],
+		[String(delivered.elsewhere), t.made.elsewhere],
 		[t.made.click, t.made.clickLabel],
 		[String(plugin.hooks.length), t.made.hooks],
 	];
@@ -342,6 +342,7 @@ function Made({ t, plugin }) {
 					</div>
 				))}
 			</div>
+			<p className="stat-label indented">{t.made.counted.replace("{date}", formatDate(delivered.asOf, locale))}</p>
 			<p className="indented">
 				<a className="strong-link" href={`${REPO}/blob/main/docs/validation/0001.md`}>
 					{t.made.report}
@@ -428,13 +429,13 @@ function Releases({ t, locale, releases }) {
 	);
 }
 
-function Overview({ locale, t, releases, plugin }) {
+function Overview({ locale, t, releases, plugin, delivered }) {
 	return (
 		<>
 			<Hero t={t} releases={releases} />
 			<Why t={t} />
 			<How t={t} />
-			<Made t={t} plugin={plugin} />
+			<Made locale={locale} t={t} plugin={plugin} delivered={delivered} />
 			<Docs t={t} />
 			<Install t={t} releases={releases} />
 			<Releases t={t} locale={locale} releases={releases} />
@@ -651,14 +652,14 @@ function DocPage({ page, t, releases, content, plugin, headings }) {
 
 // headings: the `##` anchors of a doc page, for its section nav.
 // overviewPath: the Overview in the page's language (`/`, `/pt-br/`, `/es/`).
-export function Page({ page = PAGES[0], locale, locales, t, releases, content, plugin, headings = [], overviewPath = "/" }) {
+export function Page({ page = PAGES[0], locale, locales, t, releases, content, plugin, delivered, headings = [], overviewPath = "/" }) {
 	const overview = page.id === "overview";
 	return (
 		<>
 			<Header locales={locales} t={t} home={overviewPath} current={overview ? locale : null} />
 			<main id="top" className={overview ? "home" : "doc"}>
 				{overview ? (
-					<Overview locale={locale} t={t} releases={releases} plugin={plugin} />
+					<Overview locale={locale} t={t} releases={releases} plugin={plugin} delivered={delivered} />
 				) : (
 					<DocPage page={page} t={t} releases={releases} content={content} plugin={plugin} headings={headings} />
 				)}
