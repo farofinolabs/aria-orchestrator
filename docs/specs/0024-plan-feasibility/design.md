@@ -76,7 +76,9 @@ to expand `check:<layer>`, and the second returns findings only.
 ## 4. Text (R4)
 
 - `skills/spec/SKILL.md`, `tasks.md` section: the close-out rule (R4.1),
-  the snapshot rule (R4.2), and a pointer to the design template's CI
+  the snapshot rule (R4.2; `runCloseChecks` uses the same `runVerification`
+  snapshot as a task, so `run.closeChecks` is no place for a branch
+  comparison), and a pointer to the design template's CI
   checklist. The close-out rule is conditional, as in the `orchestrate`
   skill: where the project releases on every merge, the bump and the
   released CHANGELOG section are the Lead's. A task may still add an entry

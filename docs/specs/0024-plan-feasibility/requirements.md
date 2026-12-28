@@ -94,8 +94,9 @@ that are already closed keep validating clean.
   do.
 - **R4.2** The `spec` skill SHALL state that every verification runs in
   a snapshot with no git repository, and that a check comparing against
-  a branch is a closing check (`run.closeChecks`, spec 0021, or the
-  `aria-review` checks), not a task's verification.
+  a branch is neither a task's verification nor a `run.closeChecks`
+  command (spec 0021), which both run in that snapshot: it belongs in the
+  `aria-review` checks or in a CI job.
 - **R4.3** `templates/spec/design.md` SHALL hold a CI pipeline checklist
   for a spec that adds or changes a file under `.github/workflows/`. It
   lists the triggers, the job condition, `permissions`, an Environment

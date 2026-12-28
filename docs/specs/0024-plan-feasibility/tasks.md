@@ -9,72 +9,31 @@
 
 ## Tasks
 
-- [ ] **T1** Write the failing tests for the validator rules and the text (`test`) → R1.1, R1.2, R2.1, R2.2, R3.1, R3.2, R4.1, R4.2, R4.3, R4.4
+- [ ] **T1** Make the R4.2 test refuse the wrong advice (`test`) → R4.1, R4.2, R4.3, R4.4
 
-  Create `test/plan-feasibility.test.mjs`. Build fixture specs under
-  `os.tmpdir()` (an `aria.config.json` and one spec, `Status: Draft`)
-  and run the `validate spec` and `validate graph` commands of
-  `bin/aria.mjs` on them, as `test/cli.test.mjs` does, so the tests cover
-  what the owner sees and not internal function names. Cases:
-  - **R1:** `check --base origin/main`, `git-ish refs/heads/x` and
-    `HEAD~1` are each reported with the task, the command and the
-    argument by both commands, also in `expect_red` and through a
-    `check:<layer>`; `publish-info /dev/null` and `npm test` are not reported.
-  - **R2:** `.github/workflows/x.yml` with only `node --test ...` is
-    reported, and so is `.github/**`; the same task with `npm test` added
-    is not. `.GitHub/workflows/x.yml` is reported; `.github/**` with
-    `!.github/workflows/**` is not.
-  - **R3:** a `content` task with `docs/specs/<spec>/**` or
-    `docs/specs/<spec>/tasks.md` is reported; with `docs/specs/<spec>/notes.md`
-    it is not; a `lead` task with the glob is not. Also reported: a task
-    with no `allowed_paths` that inherits `docs/**`, a case variant of the
-    path, and a `specs.dir` of `./docs/specs`. A `!` exclusion that covers
-    `tasks.md` is not reported.
-  - `Approved` fixtures get the same findings as `Draft` ones.
-  - `verification: npm test` on one line makes `aria validate spec` report
-    a finding for that spec and still check the others.
-  - The same fixtures with `Status: Implemented` put the texts in `info`,
-    not in findings.
-  - `aria gate` refuses a changed `Draft` spec that breaks R1, R2 or R3, as the
-    commands do.
+  The failing tests of this spec were written and accepted, each proven
+  red, in run `20261228T134325Z-641cd5`: `test/plan-feasibility.test.mjs`
+  (the validator rules), `test/authoring-rules.test.mjs` (the text) and
+  `test/traffic-report.test.mjs` (the traffic report). That run was
+  replaced because R4.2 was wrong: it sent a branch comparison to
+  `run.closeChecks`, which runs in the same snapshot with no git
+  repository.
 
-  Create `test/authoring-rules.test.mjs` (R4): `skills/spec/SKILL.md`
-  names the close-out rule and the snapshot rule;
-  `templates/spec/tasks.md` names the close-out rule;
-  `templates/spec/design.md` has the CI pipeline checklist with
-  `persist-credentials: false` and an Environment; `skills/test/SKILL.md`
-  forbids replacing `process.stdout.write`.
-
-  Create `test/traffic-report.test.mjs`: it runs `node --test
-  test/traffic.test.mjs` as a child process and checks that the reported
-  `tests` count equals the number of `test(` calls in the file (R5.1).
-  It also checks that the 17 test names the file has today are all still
-  reported (R5.2), and that `.github/scripts/traffic.mjs` names neither
-  `process.stdout` nor `process.stderr`: the token test sees only
-  `console.*` after T3 (SEC-0024-P3).
-  The child's environment drops `NODE_TEST_CONTEXT`, as
-  `test/release-gate.test.mjs` does; with it, a nested `node --test` does
-  not report as a run of its own.
-
-  One file per implementing task (T2, T4, T3), so each task's
-  verification runs only its own file. All three are red before their
-  task: the rules, the text and the fix do not exist yet.
+  In `test/authoring-rules.test.mjs`, change only the R4.2 test: it fails
+  on a paragraph that offers `run.closeChecks` as the place for a branch
+  comparison, and passes on one that rules it out and names the
+  `aria-review` checks or a CI job. The other cases keep their
+  assertions. The file stays red until T4 writes the text.
 
   ```yaml task-meta
   id: T1
   depends_on: []
   allowed_paths:
-    - test/plan-feasibility.test.mjs
     - test/authoring-rules.test.mjs
-    - test/traffic-report.test.mjs
   expect_red:
-    - node --test test/plan-feasibility.test.mjs
     - node --test test/authoring-rules.test.mjs
-    - node --test test/traffic-report.test.mjs
   verification:
-    - node --check test/plan-feasibility.test.mjs
     - node --check test/authoring-rules.test.mjs
-    - node --check test/traffic-report.test.mjs
   ```
 
 - [ ] **T2** Add the three validator rules (`engine`) → R1.1, R1.2, R2.1, R2.2, R3.1, R3.2
