@@ -18,16 +18,24 @@
   what the owner sees and not internal function names. Cases:
   - **R1:** `check --base origin/main`, `git-ish refs/heads/x` and
     `HEAD~1` are each reported with the task, the command and the
-    argument, also in `expect_red` and through a `check:<layer>`; `publish-info /dev/null` and `npm test` are not reported.
+    argument by both commands, also in `expect_red` and through a
+    `check:<layer>`; `publish-info /dev/null` and `npm test` are not reported.
   - **R2:** `.github/workflows/x.yml` with only `node --test ...` is
     reported, and so is `.github/**`; the same task with `npm test` added
-    is not.
+    is not. `.GitHub/workflows/x.yml` is reported; `.github/**` with
+    `!.github/workflows/**` is not.
   - **R3:** a `content` task with `docs/specs/<spec>/**` or
     `docs/specs/<spec>/tasks.md` is reported; with `docs/specs/<spec>/notes.md`
-    it is not; a `lead` task with the glob is not.
+    it is not; a `lead` task with the glob is not. Also reported: a task
+    with no `allowed_paths` that inherits `docs/**`, a case variant of the
+    path, and a `specs.dir` of `./docs/specs`. A `!` exclusion that covers
+    `tasks.md` is not reported.
+  - `Approved` fixtures get the same findings as `Draft` ones.
+  - `verification: npm test` on one line makes `aria validate spec` report
+    a finding for that spec and still check the others.
   - The same fixtures with `Status: Implemented` put the texts in `info`,
     not in findings.
-  - `aria gate` refuses a changed `Draft` spec that breaks R1 or R2, as the
+  - `aria gate` refuses a changed `Draft` spec that breaks R1, R2 or R3, as the
     commands do.
 
   Create `test/authoring-rules.test.mjs` (R4): `skills/spec/SKILL.md`
@@ -40,6 +48,10 @@
   Create `test/traffic-report.test.mjs`: it runs `node --test
   test/traffic.test.mjs` as a child process and checks that the reported
   `tests` count equals the number of `test(` calls in the file (R5.1).
+  It also checks that the 17 test names the file has today are all still
+  reported (R5.2), and that `.github/scripts/traffic.mjs` names neither
+  `process.stdout` nor `process.stderr`: the token test sees only
+  `console.*` after T3 (SEC-0024-P3).
   The child's environment drops `NODE_TEST_CONTEXT`, as
   `test/release-gate.test.mjs` does; with it, a nested `node --test` does
   not report as a run of its own.
@@ -111,7 +123,8 @@
 - [ ] **T4** Write the authoring rules in the skills and templates (`content`) → R4.1, R4.2, R4.3, R4.4
 
   As in design.md §4. Keep the existing text of each file; add, do not
-  rewrite. Add the new rules to `## Unreleased` in `CHANGELOG.md`.
+  rewrite. Add the new rules to `## Unreleased` in `CHANGELOG.md`,
+  with the upgrade note of design.md §5.
 
   ```yaml task-meta
   id: T4

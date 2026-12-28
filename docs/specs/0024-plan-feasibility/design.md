@@ -29,7 +29,7 @@ clean (section 4 of requirements.md).
 | `test/traffic-report.test.mjs` | `test` | Proves R5.1: runs `node --test test/traffic.test.mjs` as a child and compares the reported count with the `test(` calls. |
 | `test/traffic.test.mjs` | `test` | R5: `run()` captures `console.*` only. |
 | `lib/validate.mjs` | `engine` | The three rules, as functions over the execution graph (§3). |
-| `bin/aria.mjs` | `engine` | `validate spec` reports R1; `validate graph` reports R2 and R3, with their `info`. |
+| `bin/aria.mjs` | `engine` | `validate spec` reports R1; `validate graph` reports R1, R2 and R3, with their `info`. |
 | `lib/push-gate.mjs` | `engine` | The gate applies the same rules as the two commands. |
 | `skills/spec/SKILL.md`, `skills/test/SKILL.md`, `templates/spec/tasks.md`, `templates/spec/design.md` | `content` | R4. |
 
@@ -42,18 +42,22 @@ to expand `check:<layer>`, and the second returns findings only.
 
 - **R1:** `snapshotFindings(graph, category)`. For each command of a node's
   `verification` and `expect_red` (already expanded by
-  `buildExecutionGraph`) that `parseVerificationCommand` accepts, test each
-  argument after the first against
+  `buildExecutionGraph`), split on whitespace and test each token after the
+  first against
   `/^(origin\/|refs\/)|^HEAD([~^].*)?$/`. The first match reports
   `T#: "<command>" names the git ref <arg>; checks run in a snapshot with
-  no git repository`. A command that does not parse is already a finding of
-  `graphFindings`; this rule skips it.
+  no git repository`. The rule does not depend on
+  `parseVerificationCommand`, which refuses `~` and `^` and would hide
+  `HEAD~1` from `validate spec` (SEC-0024-P1).
 - **R2:** `planRuleFindings(graph, category, tasksPath)`. For each task, if
   some `allowed_paths` entry can write under `.github/workflows/`
-  (`globsOverlap(entry, ".github/workflows/**")`, so `.github/**` counts)
+  (`globsOverlap(entry, ".github/workflows/**")`, so `.github/**` counts,
+  both sides through `foldCase`, unless a `!` exclusion of the task covers
+  all of `.github/workflows/**`)
   and no `verification` entry equals `npm test` after trimming, report
   `T#: writes <entry> but its verification does not run npm test`.
-- **R3:** same function. `tasksPath` is `<specs.dir>/<spec>/tasks.md`. For
+- **R3:** same function. `tasksPath` is `<specs.dir>/<spec>/tasks.md`,
+  normalised (a `specs.dir` of `./docs/specs` gives `docs/specs/...`). For
   each task whose owner is not `lead`, if `pathFitsTerritory` holds for
   `tasksPath` against one of its entries together with the task's `!`
   exclusions, both sides through `foldCase`, report `T#: <entry> lets
@@ -62,8 +66,10 @@ to expand `check:<layer>`, and the second returns findings only.
   `requirements.md`. For a category other than `Draft` or `Approved`, the
   same text goes to `info`.
 - **Callers:** `validateSpec` in `bin/aria.mjs` adds R1 for each spec that
-  has a `tasks.md` and is not Superseded. `validateGraph` adds R2 and R3 and
-  passes their `info` to `report`. The push gate (`lib/push-gate.mjs`) adds
+  has a `tasks.md` and is not Superseded; a graph that cannot be built is a
+  finding of that spec, not an exception (SEC-0024-P5). `validateGraph` adds
+  R1, R2 and R3 and passes their `info` to `report`: `aria-plan` runs only
+  `validate graph` before it creates a run (SEC-0024-P2). The push gate (`lib/push-gate.mjs`) adds
   the same findings to its two checks, so `aria gate` and `aria validate`
   never disagree.
 
@@ -71,9 +77,13 @@ to expand `check:<layer>`, and the second returns findings only.
 
 - `skills/spec/SKILL.md`, `tasks.md` section: the close-out rule (R4.1),
   the snapshot rule (R4.2), and a pointer to the design template's CI
-  checklist.
+  checklist. The close-out rule is conditional, as in the `orchestrate`
+  skill: where the project releases on every merge, the bump and the
+  released CHANGELOG section are the Lead's. A task may still add an entry
+  under `## Unreleased` (SEC-0024-P8).
 - `templates/spec/tasks.md`: a comment saying the bump, the CHANGELOG
-  and `Status:` belong to the Lead's close-out (R4.1).
+  and `Status:` belong to the Lead's close-out (R4.1), with the same
+  condition.
 - `templates/spec/design.md`: a "CI pipeline checklist" section (R4.3)
   with one line per item and a `Decision:` placeholder, drawn from
   SEC-0023-P1 to P14 and from `release.yml`.
@@ -85,6 +95,9 @@ Nothing stored changes. A spec that is `Draft` or `Approved` when this
 ships and breaks R1 to R3 gets findings at its next `validate`. Today
 that is 0024 itself and specs 0030 to 0032, and their tasks follow the
 rules.
+In a project that uses the plugin, an `Approved` spec in mid-run that breaks
+a rule is refused at its next push after the upgrade, and correcting its
+`tasks.md` changes the approved plan. The CHANGELOG entry says so.
 Rollback: revert the commit; the rules have no state.
 
 ## 6. Risks and alternatives considered
@@ -103,6 +116,9 @@ Rollback: revert the commit; the rules have no state.
 - **Forbid `docs/specs/**` to `content` in `aria.config.json`:** rejected.
   `content` writes other specs' docs on purpose, for example a README
   link. R3 forbids only the spec's own `tasks.md`.
+- **Accepted risk (SEC-0024-P7):** tasks added to a spec that still says
+  `Implemented` get R1 to R3 only as `info`, so such a plan can be approved.
+  The owner still sees its paths and commands before the click.
 - **Risk:** R2 makes a workflow task slower (the full suite takes about
   four minutes). That is the price of the T3 to T4 failure in spec 0023,
   which cost a cancelled run and a re-plan.
