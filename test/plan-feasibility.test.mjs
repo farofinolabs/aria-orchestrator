@@ -10,6 +10,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { escapeControl } from "../lib/terminal-text.mjs";
 import { git, writeFile } from "./helpers/workspace.mjs";
 
 const BIN = fileURLToPath(new URL("../bin/aria.mjs", import.meta.url));
@@ -261,6 +262,13 @@ for (const [label, paths] of [
 	});
 }
 
+// SEC-0024-F2: an exclusion without `**` names a file, so it excludes no
+// workflow.
+test("R2.1: validate graph reports .github/** with an exclusion that has no **", (t) => {
+	const root = fixture(t, { tasks: [ciTask([".github/**", "!.github/workflows/"])] });
+	assertWorkflowFinding(validate(root, "graph"), "!.github/workflows/");
+});
+
 // --- R3: a task that can write its own spec's tasks.md ---------------------------
 
 const contentTask = (paths) => ({ owner: "content", paths });
@@ -365,6 +373,59 @@ test("R1.1: a one-line verification is a finding of its spec, and the other spec
 		`expected the R1.1 finding of 0002-other (T7), got ${seen}`,
 	);
 });
+
+// SEC-0024-F4: the finding follows the status, as the rules do.
+for (const status of ["Draft", "Approved", "Implemented"]) {
+	test(`R1.1: a graph that cannot be built follows the status of an ${status} spec`, (t) => {
+		const result = validate(fixture(t, { tasks: [{ verification: "npm test" }], status }), "spec");
+		const closed = status === "Implemented";
+		const isIt = (line) => line.includes(SPEC) && /graph cannot be built/.test(line);
+		assert.ok(
+			(closed ? result.info : result.findings).some(isIt),
+			`${status}: expected the unbuildable graph in ${closed ? "info" : "findings"}, got ${observed(result)}`,
+		);
+		assert.ok(
+			!(closed ? result.findings : result.info).some(isIt),
+			`${status}: expected it in one list only, got ${observed(result)}`,
+		);
+		if (closed) assert.deepEqual(result.findings, [], `${status}: expected no finding, got ${observed(result)}`);
+		assert.equal(result.code, closed ? 0 : 1, `${status}: expected exit ${closed ? 0 : 1}, got ${result.code}`);
+	});
+}
+
+// --- Control characters in the text output ------------------------------------------
+
+// SEC-0024-F6: a C0, a C1 and a bidi control, none of them whitespace, written
+// here as escapes and raw only in the temporary fixture.
+const CONTROLS = /[\u001b\u009b\u202e]/;
+const UNSAFE_COMMAND = "node tools/check.mjs origin/main\u001b[2J\u009b\u202e";
+
+for (const what of ["spec", "graph"]) {
+	for (const [list, status, tag] of [
+		["findings", "Draft", "fail"],
+		["info", "Implemented", "info"],
+	]) {
+		test(`R1.1: validate ${what} escapes control characters of the ${list} in its text output`, (t) => {
+			const root = fixture(t, { tasks: [{ verification: [UNSAFE_COMMAND] }], status });
+			const run = aria(["validate", what, "0001", "--root", root], root);
+			const seen = JSON.stringify(run.stdout + run.stderr);
+			assert.ok(!CONTROLS.test(run.stdout + run.stderr), `expected no raw control character, got ${seen}`);
+			const readable = escapeControl(UNSAFE_COMMAND);
+			assert.ok(
+				run.stdout.split("\n").some((line) => line.startsWith(`  ${tag}  `) && R1.test(line) && line.includes(readable)),
+				`expected a "${tag}" line showing ${JSON.stringify(readable)}, got ${seen}`,
+			);
+		});
+	}
+
+	test(`R1.1: validate ${what} --json keeps the command as written`, (t) => {
+		const result = validate(fixture(t, { tasks: [{ verification: [UNSAFE_COMMAND] }] }), what);
+		assert.ok(
+			result.findings.some((line) => R1.test(line) && line.includes(UNSAFE_COMMAND)),
+			`expected the command unchanged in a finding, got ${observed(result)}`,
+		);
+	});
+}
 
 // --- The push gate -----------------------------------------------------------------
 
