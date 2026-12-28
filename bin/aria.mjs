@@ -77,8 +77,12 @@ import {
 	handoffShapeFindings,
 	listRunIds,
 	runFindings,
+	planPath,
+	planRuleFindings,
+	snapshotFindings,
 	specCategory,
 	specFindings,
+	specSnapshotFindings,
 } from "../lib/validate.mjs";
 
 const USAGE = `Usage: aria <command> [options]
@@ -270,9 +274,10 @@ function validateSpec(ctx, [arg]) {
 	const findings = [];
 	const info = [];
 	for (const name of names) {
-		const result = specFindings(specsDir, name);
-		findings.push(...result.findings);
-		info.push(...result.info);
+		for (const result of [specFindings(specsDir, name), specSnapshotFindings(specsDir, name, ctx.config())]) {
+			findings.push(...result.findings);
+			info.push(...result.info);
+		}
 	}
 	return report(ctx, { subject: plural(names.length, "spec"), findings, info, extra: { specs: names } });
 }
@@ -289,15 +294,19 @@ function deadlockFindings(graph) {
 function validateGraph(ctx, [arg]) {
 	const name = resolveSpecName(ctx, arg);
 	const specsDir = specsDirOf(ctx);
-	if (specCategory(specsDir, name) === "Superseded") {
+	const category = specCategory(specsDir, name);
+	if (category === "Superseded") {
 		const info = [`${name}: Status Superseded; graph not checked`];
 		return report(ctx, { subject: name, findings: [], info, extra: { spec: name, tasks: 0 } });
 	}
 	const graph = graphOf(ctx, name);
-	const findings = [...graphFindings(graph, ctx.config()), ...deadlockFindings(graph)];
+	const snapshot = snapshotFindings(graph, category);
+	const plan = planRuleFindings(graph, category, planPath(ctx.config(), name));
+	const findings = [...graphFindings(graph, ctx.config()), ...deadlockFindings(graph), ...snapshot.findings, ...plan.findings];
 	return report(ctx, {
 		subject: `${name}, ${plural(graph.tasks.length, "task")}`,
 		findings,
+		info: [...snapshot.info, ...plan.info],
 		extra: { spec: name, tasks: graph.tasks.length },
 	});
 }
