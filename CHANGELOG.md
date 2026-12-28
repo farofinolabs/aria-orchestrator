@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+### Added
+
+- `aria validate spec` and `aria validate graph` report a `verification` or `expect_red` command with an argument that names a git ref (it starts with `origin/` or `refs/`, or is `HEAD`, `HEAD~…` or `HEAD^…`), because checks run in a snapshot with no git repository.
+- `aria validate graph` reports a task that can write under `.github/workflows/` when none of its `verification` commands is exactly `npm test`.
+- `aria validate graph` reports a task not owned by `lead` whose `allowed_paths` cover the `tasks.md` of its own spec.
+- The push gate applies these three rules to the specs whose files a push changes. All three are findings for a `Draft` or `Approved` spec and only `info` for any other status; a `Superseded` spec is not checked.
+- Authoring rules: the `spec` skill and the tasks template say what the Lead writes at close-out; the `spec` skill says that checks run with no git repository and where a comparison with a branch belongs; the design template has a CI pipeline checklist; the `test` skill says not to replace `process.stdout.write` or `process.stderr.write` under `node:test`.
+
+### Upgrading
+
+- A `Draft` or `Approved` spec that breaks one of the three rules gets findings at its next `validate`. An `Approved` spec in mid-run is refused at the next push that changes its files, and correcting its `tasks.md` changes the approved plan, which then needs approval again.
+
 ## 0.2.25 — 2026-12-28
 
 Ships spec 0029.
