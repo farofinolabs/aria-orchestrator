@@ -104,8 +104,8 @@ text. Levels 5 to 8 of a shell string are now read instead of refused.
   when the real path is a `.git` directory, inside one, or inside the
   repository's git dir or common dir (which may have no `.git` component).
   A command is exempt when `auditorSegmentProblem` finds no problem in it:
-  that check already reads the flags that make `sort`, `uniq` and `git diff`
-  write.
+  that check reads the flags that make `uniq` and `git diff` write, and
+  `onlyReads` adds the `sort` flags it misses (F3, section 8).
 
 ## 6. Risks and alternatives considered
 
@@ -132,19 +132,28 @@ their running tasks are refused. Rollback: revert the commit.
 ## 8. Fixes after the final review
 
 - **F1 (R1.13):** `sensitiveSnapshot` gets one more string entry,
-  `.aria/runs`, with the sorted names in that directory. Recording the names
+  `.aria/runs`, with the sorted run ids in that directory. Recording the names
   alone is not enough: code run in one task could move a run's directory away
   and code run in the next could append the approval. So
   `sensitiveChanges`, when it has a context, reports the entry when a name of
   the start is missing now, and ignores new names. Without a context it
-  compares for equality. `isSiblingRun` refuses a run id that is in the
-  record of the start or present now. A record with no such entry is a
-  change, like any old shape (section 2).
-- **F8 (R1.14):** `createCommand` copies `registry_ignored` from the source
-  run's task state when it is an array.
+  compares for equality. `isSiblingRun` refuses a run id that is
+  present now or in the `.aria/runs` entry of `sensitive_before` in any task
+  state of this run (P28). A record with no such entry is a change, like any
+  old shape (section 2). Putting the directory back clears the finding on the
+  next attempt; otherwise cancel the run and create another with `--carry`
+  (P29). Known limit: a directory moved by a background process between two
+  tasks, or before the first start of the run, is not seen. A line appended
+  between two tasks was not seen before this spec either.
+- **F8 (R1.14):** `createCommand` copies into the new task state, and never
+  into the `carried` entries of the contract, the items of the source
+  state's `registry_ignored` that have exactly `event_id` and `run_id`, each
+  in its valid form (P32). Known limit: the list of a source task that is not
+  carried stays only in the source run, and the Lead reads it there before
+  cancelling.
 - **F9 (R1.15):** the collector compares the event id and the run id.
 - **F2 (R4.6):** the `uniq` check of `auditorSegmentProblem` counts operands
-  as `uniq` reads them.
+  as R4.6 says; it may count too many, never too few.
 - **Tests added for behaviour the review found untested:** the second
   comparison of R1.10, R1.16, and R2.1 during a differential check.
 
@@ -153,7 +162,7 @@ Left for a new spec, none of them weaker than before this spec, except F5:
 - **F3 (Medium):** `auditorSegmentProblem` allows `sort -ro x`,
   `sort --out=x` and `sort --compress-program` to read-only agents.
 - **F4 (Medium):** a word with many `*` makes the tool guard outlast its
-  time limit.
+  time limit. That a call proceeds when a hook times out was not verified.
 - **F5 (Low):** the new glob and operand checks have slow inputs of the same
   class as F4.
 - **F6 (Low):** a glob (`.gi?/x`), a `key=value` operand (`make OUT=.git/x`),

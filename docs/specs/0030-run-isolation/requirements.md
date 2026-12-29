@@ -92,15 +92,17 @@ closes the gaps left in the push gate (#133), in the tool guard (#70, items
 - **R1.12** WHEN the last registry line has no newline or a new consumed
   entry is empty, `accept` SHALL read it once more before it reports it.
 - **R1.13** The runs of this worktree SHALL be the ones with an entry in its
-  `.aria/runs/` when the task started or when `accept` compares. IF an entry
-  that was there when the task started is gone, THEN `accept` SHALL report
-  `.aria/runs`. A new entry is not a change (SEC-0030-F1).
+  `.aria/runs/` when any task of this run started, or when `accept`
+  compares. IF an entry whose name is a run id was there when the task
+  started and is gone, THEN `accept` SHALL report `.aria/runs` and name the
+  missing run ids. Other names do not count, and a new entry is not a change
+  (SEC-0030-F1, P28, P29).
 - **R1.14** WHEN `run create --carry` carries a task whose state has
   `registry_ignored`, the new run's state of that task SHALL keep the list,
   so that `aria status <run> --json` still shows it (SEC-0030-F8).
 - **R1.15** IF two ignored lines have the same event id and different run
   ids, THEN `registry_ignored` SHALL list both (SEC-0030-F9).
-- **R1.16** IF git cannot parse the common `config` file, `accept` MAY stop
+- **R1.16** As an exception to R1.3, IF git cannot parse the common `config` file, `accept` MAY stop
   with an error that names the file instead of a finding; it SHALL accept
   nothing.
 
@@ -171,10 +173,12 @@ closes the gaps left in the push gate (#133), in the tool guard (#70, items
   channel file, THEN the guard SHALL deny the call without reading any
   directory. Examples: `node h*/q*` and
   `node $CLAUDE_PLUGIN_ROOT/hooks/q*`.
-- **R4.6** The guard's check for read-only agents SHALL count a lone `-`,
-  and every word after `--`, as an operand of `uniq`, so that
-  `uniq - .git/x` and `uniq -- - .git/x` are refused as writes, by R4.2 and
-  for a read-only agent (SEC-0030-F2).
+- **R4.6** The guard's check for read-only agents SHALL count as an operand
+  of `uniq` a lone `-`, every word that does not start with `-`, and every
+  word after the first operand or after `--`. It SHALL NOT skip the value of
+  an option: `uniq -f 1 a` stays refused, as today. So `uniq - .git/x` and
+  `uniq -- - .git/x` are refused as writes, by R4.2 and for a read-only
+  agent (SEC-0030-F2, P31).
 
 ### R5. As the Lead, I want every stop of a workflow to say what to do, so that I do not repeat a step that is still running
 

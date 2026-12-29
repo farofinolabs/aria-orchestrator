@@ -19,14 +19,24 @@
   linked one:
   - **R1.13:** another run's entry moved away during the task, with an
     approval of that run appended, is refused; moved away with no approval is
-    refused too, and names `.aria/runs`; a run created during the task is not
-    a change, and an approval of that new run is refused.
+    refused too, and names `.aria/runs` and the missing run id; a run
+    created during the task is not a change, and an approval of that new run
+    is refused. With the entry moved away and an approval appended, the
+    findings name both `.aria/runs` and the registry, and `registry_ignored`
+    is empty; the same holds for a consumed entry of that run. Attempt 2
+    reports the missing entry again. A name that is not a run id may
+    disappear. A second task started while the entry is missing does not
+    ignore an approval of that run.
   - **R1.14:** a task carried to a new run keeps `registry_ignored` in
-    `aria status <run> --json`.
+    `aria status <run> --json`, also after a second carry; an item of
+    another shape is not copied, and the plan's `carried` entries hold no
+    such list.
   - **R1.15:** two appended lines with one event id and two sibling run ids
     are both listed.
   - These may be green from the start: a config change made after the last
-    verification is refused (R1.10); a config git cannot parse accepts
+    verification is refused (R1.10), where the case proves that the change was
+    made and expects a finding that starts with `sensitive set changed during
+    the task:`, not the one of the comparison around the verification; a config git cannot parse accepts
     nothing and the error names it (R1.16); an attempt superseded during a
     differential check writes no more evidence (R2.1).
 
@@ -34,6 +44,11 @@
   - **R4.6:** `uniq - .git/x`, `uniq -c - .git/x` and `uniq -- - .git/x` are
     denied to a subagent while a task runs, and `uniq - out` to a read-only
     agent; `uniq -c a`, `uniq -` and `sort a | uniq -c` stay allowed.
+    `uniq a -c`, `uniq -f1 a out` and `uniq -f 1 a` are denied to a read-only
+    agent.
+
+  The handoff lists each new case of R1.13, R1.14, R1.15 and R4.6 with the
+  failure observed before the implementation, or says that it was green.
 
   ```yaml task-meta
   id: T1
@@ -68,7 +83,7 @@
     - node --test test/e2e.test.mjs
   ```
 
-- [ ] **T3** Count the operands of `uniq` as it reads them (`engine`) → R3.1, R3.2, R3.3, R4.1, R4.2, R4.3, R4.4, R4.5, R4.6
+- [ ] **T3** Count every operand of `uniq` (`engine`) → R3.1, R3.2, R3.3, R4.1, R4.2, R4.3, R4.4, R4.5, R4.6
 
   Sections 4 and 5 of design.md were accepted in run
   `20261229T004621Z-f5dca2`. This task fixes SEC-0030-F2 as in section 8, and
