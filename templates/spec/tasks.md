@@ -13,6 +13,12 @@
        aria validate spec NNNN-slug
        aria validate graph NNNN-slug -->
 
+<!-- No task closes the spec. The Status: lines are always written by the
+     Lead at close-out, after `aria run close`, never by a task. Where the
+     project releases on every merge, the version bump and the released
+     CHANGELOG section are the Lead's too; a task may still add an entry
+     under `## Unreleased`. -->
+
 - [ ] **T1** Write the failing test for R1.1 and R1.2 (`test`) → R1.1, R1.2
 
   The test fails before T2 and passes after it. `expect_red` declares the

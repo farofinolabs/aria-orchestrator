@@ -217,6 +217,26 @@ again with a property test or an assertion (see the `test` skill).
   verification entry written `check:<layer>` runs the project's `checks`
   entries for that layer from `aria.config.json`.
 
+**Close-out is not a task.** The `Status:` lines of the spec's three files
+are always written by the Lead at close-out, after `aria run close`, never
+by a task. Where the project releases on every merge (a rule in its
+`CLAUDE.md` or `AGENTS.md`), the version bump and the released CHANGELOG
+section are the Lead's too, written at the same point and before the pull
+request is marked ready, so there the Lead marks it ready, not the last task.
+A task may still add an entry under `## Unreleased`. Without such a rule,
+leave versions and released CHANGELOG sections alone, as the `orchestrate`
+skill's close-out says.
+
+**Checks run without git.** Every verification, and every `expect_red`
+command, runs in a snapshot of the tree with no git repository, so a command
+that names a git ref such as `origin/main` or `HEAD~1` cannot work there. A
+check comparing against a branch is therefore neither a task's verification
+nor a `run.closeChecks` command, which both run in that snapshot: it belongs
+in the `aria-review` checks or in a CI job.
+
+A spec that adds or changes a file under `.github/workflows/` fills in the
+CI pipeline checklist of `templates/spec/design.md`.
+
 Check the result with `aria validate spec <spec>` and
 `aria validate graph <spec>`.
 

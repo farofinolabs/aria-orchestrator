@@ -219,6 +219,13 @@ criteria. A copy of the criterion's own text says nothing about the worker's
 reading. A misreading is a failure, routed to the task's owner, citing the
 criterion. A `handoff_incomplete` refusal goes back to the same worker, which
 only has to complete the handoff; it is not a code defect.
+An unchanged tree does not block it as "no progress": it is retried up to the
+third failure of the same defect.
+
+A handoff whose `status` is not `completed` is never given to
+`aria run accept`: record it with `aria run fail`, category `other` and
+reproduction `worker-returned-blocked`, `worker-returned-failed` or
+`worker-returned-no-status`, never text the worker wrote.
 
 Keep each handoff in `.aria/handoffs/<run-id>-<task>-a<attempt>.json` (the
 attempt `aria run start` returned), written with the Write tool (a heredoc
@@ -272,6 +279,11 @@ failure, on:
   is categorized `protected_test` too.
 
 ### 11. Spec verify
+
+`accept` ignores an approval recorded for a sibling worktree's run, and stores
+its event id and run id as `registry_ignored`. Read that list for each task in
+`aria status <run-id> --json`, and show it to the owner before `aria-review`
+or `aria run close`.
 
 Commit the accepted change first, on the spec's branch: the gates and the
 final security review read the committed diff. Then, before ready for
@@ -339,9 +351,10 @@ the opt-in the tool requires.
 | 11 | Commit the accepted change first: the review reads the committed diff, and `aria-review` stops when the tree has uncommitted changes. Then `Workflow({ name: "aria-orchestrator:aria-review", args: { run, checks } })` with the project's closing commands, then step 12 here. |
 
 Fall back to the manual protocol only on an **observed** missing
-capability: the Workflow tool is not offered, or a workflow returns
-`ok: false` with a `diagnosis`. Never because it seems simpler. The tool
-guard applies either way.
+capability: the Workflow tool is not offered, or the `diagnosis` of a
+workflow's `ok: false` names a missing capability of the runtime. For any
+other `diagnosis`, do what the text says. Never fall back because it seems
+simpler. The tool guard applies either way.
 
 Every workflow returns `tokens`, the output tokens it spent itself, and
 `turn_tokens`, the turn's total so far; report both to the owner with the

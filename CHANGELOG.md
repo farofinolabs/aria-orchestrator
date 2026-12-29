@@ -2,13 +2,92 @@
 
 ## Unreleased
 
-## 0.2.25 — 2026-12-28
+## 0.2.29 — 2026-12-29
 
 Ships spec 0033.
 
 ### Changed
 
 - The project page shows how many specs were delivered with ARIA, here and in other repositories, instead of the six sandbox specs (spec 0033). `site/scripts/count-delivered.mjs` counts the other repositories from local clones and stores only their names and totals.
+
+## 0.2.28 — 2026-12-29
+
+### Changed
+
+- This repository's `AGENTS.md` says to open every pull request with `farofino-pr`, never with `gh pr create`. Nothing changes in the plugin.
+
+## 0.2.27 — 2026-12-29
+
+Ships spec 0030.
+
+### Added
+
+- `aria run accept` returns, and stores in the task's state, the event id and run id of each approval of a sibling worktree's run that it ignored, as `registry_ignored`. `aria status <run> --json` lists them for each task, also after `aria run create --carry`, and the `orchestrate` skill tells the Lead to show the list to you before `aria-review` or `aria run close`.
+
+### Changed
+
+- `aria run accept` refuses a handoff whose `status` is not `completed` before any check, records nothing and names `aria run fail`.
+- `aria run accept` refuses a task when the directory of another run of this worktree disappeared from `.aria/runs/` since the task started, and names the run. Do not delete old runs while a task runs; putting the directory back clears the refusal.
+- `aria run start` refuses a task that is `running`, changes nothing and names `aria run fail`.
+- The push gate reads the command of a shell (`sh`, `bash`, `zsh`, `dash`, `ksh` or `fish`) that is an argument of a program it does not know, so a push or a release inside it is refused.
+- The push gate refuses a call that nests commands too deeply or holds too many of them, whatever its words, and says so.
+- The tool guard denies a shell glob that matches a file of the approval channel, however short its fixed text is, such as `node hooks/q*`, also after a `cd` or `pushd`. A name made of `*` and an optional extension stays allowed.
+- While a task runs, the tool guard denies a subagent's Bash operand or option value that leads into `.git` or the repository's git directory, unless the command only reads, and any redirection that writes there.
+- The `orchestrate` skill falls back to the manual protocol only when the Workflow tool is not offered or the `diagnosis` names a missing capability of the runtime. For any other `diagnosis`, the Lead does what it says.
+- `aria-plan` returns `ok: false` when the recorded pre-review blocks, even if the one it just ran does not.
+
+### Fixed
+
+- Ordinary work in a sibling worktree, such as a new branch, a push with `-u`, a rejected approval or the approval of one of its runs, no longer makes `aria run accept` refuse a task here (#127). Any other change to the shared git config or the approval registry is still reported.
+- An `aria run accept` that ends after another attempt took over the task, or after the task stopped running, writes nothing more and fails with `attempt superseded:`. `aria-execute` records no failure for it.
+- When a `start` step gives no result, the `aria-execute` diagnosis says that one of those tasks shown as `running` has no worker, and to record `aria run fail` before running the workflow again.
+- The tool guard's check for read-only commands counts a lone `-`, and every word after the first operand or after `--`, as an operand of `uniq`, so `uniq - <file>` is refused as a write.
+
+### Upgrading
+
+- Close or cancel open runs before you update. A task that is `running` during the update is refused by `accept` and has to be started in a new run.
+
+## 0.2.26 — 2026-12-28
+
+Ships spec 0024.
+
+### Added
+
+- `aria validate spec` and `aria validate graph` report a `verification` or `expect_red` command with an argument that names a git ref (it starts with `origin/` or `refs/`, or is `HEAD`, `HEAD~…` or `HEAD^…`), because checks run in a snapshot with no git repository.
+- `aria validate graph` reports a task that can write under `.github/workflows/` when none of its `verification` commands is exactly `npm test`.
+- `aria validate graph` reports a task not owned by `lead` whose `allowed_paths` cover the `tasks.md` of its own spec.
+- The push gate applies these three rules to the specs whose files the branch changes compared with the default branch. All three are findings for a `Draft` or `Approved` spec and only `info` for any other status; a `Superseded` spec is not checked.
+- Authoring rules: the `spec` skill and the tasks template say what the Lead writes at close-out; the `spec` skill says that checks run with no git repository and where a comparison with a branch belongs; the design template has a CI pipeline checklist; the `test` skill says not to replace `process.stdout.write` or `process.stderr.write` under `node:test`.
+
+### Changed
+
+- `aria validate spec` reports a spec whose execution graph cannot be built, for example one with `verification: npm test` on one line, and still checks the other specs. It is a finding for a `Draft` or `Approved` spec and `info` for a closed one. The push gate refuses such a spec with a message instead of an exception.
+- The text output of the `aria validate` commands escapes control characters. The `--json` output does not change.
+
+### Fixed
+
+- `node --test test/traffic.test.mjs` reports all 17 of its tests instead of one.
+
+### Upgrading
+
+- A `Draft` or `Approved` spec that breaks one of the three rules gets findings at its next `validate`. An `Approved` spec in mid-run is refused at every push of a branch that changes the spec's files compared with the default branch, and correcting its `tasks.md` changes the approved plan, which then needs approval again.
+
+## 0.2.25 — 2026-12-28
+
+Ships spec 0029.
+
+### Changed
+
+- A `handoff_incomplete` failure repeated with an unchanged tree no longer blocks the task or run as "no progress" (#131). It still counts toward the limits of three failures of one defect and five of one task.
+- `aria-execute` no longer gives `aria run accept` a handoff whose `status` is not `completed`: it records a failure instead. The `orchestrate` skill says to do the same by hand (#131).
+- `aria-plan` runs the graph check, `run create` and `run plan` as three separate control steps, which adds two small agent calls per plan, and the script itself now stops before creating a run when the graph check fails (#126).
+
+### Fixed
+
+- `aria-execute` asks a worker for `understood` and `plausible_wrong`, which `aria run accept` requires, so a write task can be accepted on its first attempt (#131).
+- The workflows now parse a command's JSON output themselves in their control steps, except those for `run start` and `run accept`, so the `controller` agent picking a wrong field no longer stops a run (#126). Output that cannot be parsed fails the step with a short quote of it; a failed `classify` counts as high impact.
+- When the `accept` step gives no decision, `aria-execute` reads `aria status` before recording a failure, so an accepted task is not marked as failed. If `accept` times out or the status cannot be read, it records nothing and stops (#126).
+- `aria-plan` keeps the security findings in its result and says so when the review could not be recorded (#126).
 
 ## 0.2.24 — 2026-12-27
 
