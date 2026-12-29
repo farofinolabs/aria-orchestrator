@@ -574,8 +574,10 @@ function runAccept(ctx, [runId, taskId, file]) {
 	}
 	return runCommand(ctx, () => acceptCommand(ctx.root, { runId, taskId, handoff }), (result) => {
 		const lines = [
-			...result.delta.map((path) => `  changed  ${path}`),
-			...result.findings.map((finding) => `  fail  ${finding}`),
+			// A file name reaches both: its control characters are shown, never run
+			// (spec 0031, R1.14). Escaping twice changes nothing.
+			...result.delta.map((path) => `  changed  ${escapeControl(path)}`),
+			...result.findings.map((finding) => `  fail  ${escapeControl(finding)}`),
 			...checkLines((result.verification?.results ?? []).filter((check) => !check.passed)),
 		];
 		if (result.ok) lines.push(`${taskId} accepted: ${plural(result.delta.length, "file")} changed.`);
@@ -674,8 +676,11 @@ function runClose(ctx, [runId]) {
 			result.ok
 				? [
 						`Run ${runId} is ready for review.`,
-						...(result.shortcuts.length > 0 ? ["Shortcuts added (listed, not refused):"] : []),
-						...result.shortcuts.map((entry) => `  ${entry.path}:${entry.line} ${entry.rule}`),
+						...(result.shortcuts === null
+							? [`The shortcut list is not available: ${escapeControl(result.shortcuts_error)}`]
+							: []),
+						...(result.shortcuts?.length > 0 ? ["Shortcuts added (listed, not refused):"] : []),
+						...(result.shortcuts ?? []).map((entry) => `  ${entry.path}:${entry.line} ${entry.rule}`),
 					]
 				: [
 						`Run ${runId} not closed: ${result.reason}.`,
