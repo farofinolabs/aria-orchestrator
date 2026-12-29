@@ -8,17 +8,34 @@
 
 ## Tasks
 
-- [ ] **T1** Write the failing tests (`test`) → R1.1, R1.2, R1.3, R1.4, R1.5, R1.6, R1.7, R2.1, R2.2, R2.3, R2.4, R2.5, R2.6, R3.1, R3.2, R3.3, R3.4, R3.5, R3.6
+- [ ] **T1** Write the failing tests (`test`) → R1.1, R1.2, R1.3, R1.4, R1.5, R1.6, R1.7, R1.8, R1.9, R1.10, R2.1, R2.2, R2.3, R2.4, R2.5, R2.6, R2.7, R2.8, R3.1, R3.2, R3.3, R3.4, R3.5, R3.6, R3.7, R3.8
 
-  - `test/shortcuts.test.mjs` (R1.1 to R1.6): each rule on an added, an old,
-    a moved and a removed line; `allows_shortcuts` in the plan and its
-    digest; `"off"`.
-  - `test/close-build.test.mjs` (R2.1 to R2.5): a build that writes `dist/`
-    and a check that reads it; a failed build; a check that edits a tracked
-    file; the config without `closeBuild`.
-  - `test/triage.test.mjs` (R3.1, R3.2).
-  - `test/quality-docs.test.mjs` (R1.7, R2.6, R3.3 to R3.6): the text of the
-    two skills.
+  - `test/shortcuts.test.mjs` (R1.1 to R1.6, R1.8 to R1.10, R2.8): each rule on
+    an added, an old, a moved and a removed line; one line removed and two
+    equal ones added; a rename; LF to CRLF; `allows_shortcuts` in the plan,
+    the plan digest and the node digest; `"off"`, also in the plan's output.
+    What must not hide a line: a `-diff` attribute, a NUL byte, an added line
+    `++ b/docs/x.md`, `color.ui=always` and `diff.noprefix=true` in the git
+    config, a replace ref, and a tab in the file name. Not reported:
+    `process.exit(`, `benefit(`, `model.fit(` and `noskip:`. A rename from
+    `notes.md` to a source file, and a submodule. A line of 1 MB; the limit of 50
+    findings; a control character in a file name; the same defect when the
+    line moves; a shortcut already in the tree at `start`, and one of a
+    carried task that is already committed, both listed at close.
+  - `test/close-build.test.mjs` (R2.1 to R2.5, R2.7, R2.8): a build that
+    writes `dist/` and a check that reads it; a first check that rewrites
+    `dist/` and `node_modules`, also through a relative link, and a second
+    one that sees the originals; a
+    failed build, twice in a row, with both records kept; a layer named
+    `build`; a build with no `closeChecks`; a build and a check that each edit
+    a tracked file; an `export-ignore` and an `eol=crlf` file that refuse
+    nothing; `HEAD` moved and the run cancelled during a check; an invalid
+    `closeBuild`; the config without it.
+  - `test/triage.test.mjs` (R3.1, R3.2, R3.8): each status; a criterion, a
+    file, a link, a path with `..` and an uncommitted file as the citation;
+    the schema and the prompt of `aria-execute`.
+  - `test/quality-docs.test.mjs` (R1.7, R1.8, R2.6, R2.8, R3.3 to R3.8): the text of
+    the skills.
 
   ```yaml task-meta
   id: T1
@@ -40,7 +57,7 @@
     - node --check test/quality-docs.test.mjs
   ```
 
-- [ ] **T2** Refuse added shortcuts, close on one build and check the buckets (`engine`) → R1.1, R1.2, R1.3, R1.4, R1.5, R1.6, R2.1, R2.2, R2.3, R2.4, R2.5, R3.1, R3.2
+- [ ] **T2** Refuse added shortcuts, close on one build and check the buckets (`engine`) → R1.1, R1.2, R1.3, R1.4, R1.5, R1.6, R1.8, R1.9, R1.10, R2.1, R2.2, R2.3, R2.4, R2.5, R2.7, R2.8, R3.1, R3.2, R3.8
 
   As in design.md sections 2, 3 and 4. One task, because the three parts
   change `lib/run-controller.mjs` and `lib/config.mjs`: a later task that
@@ -58,6 +75,8 @@
     - lib/validate.mjs
     - lib/config.mjs
     - schema/aria.config.schema.json
+    - bin/aria.mjs
+    - workflows/aria-execute.js
   verification:
     - node --test test/shortcuts.test.mjs
     - node --test test/close-build.test.mjs
@@ -68,9 +87,21 @@
     - node --test test/validate.test.mjs
     - node --test test/config.test.mjs
     - node --test test/config-schema.test.mjs
+    - node --test test/run-state.test.mjs
+    - node --test test/cli.test.mjs
+    - node --test test/workflow-fixes.test.mjs
+    - node --test test/workflow-fixes-docs.test.mjs
+    - node --test test/workflow-steps.test.mjs
+    - node --test test/workflow-stops.test.mjs
+    - node --test test/workflow-throws.test.mjs
+    - node --test test/workflows.test.mjs
   ```
 
-- [ ] **T3** Document the rules and the routing (`content`) → R1.4, R1.7, R2.6, R3.3, R3.4, R3.5, R3.6
+- [ ] **T3** Document the rules and the routing (`content`) → R1.4, R1.5, R1.7, R1.8, R2.1, R2.6, R2.8, R3.3, R3.4, R3.5, R3.6, R3.7, R3.8
+
+  The README documents `guardRails.shortcuts` and `run.closeBuild` next to
+  the other settings that control how checks run. The `spec` skill lists
+  `allows_shortcuts` with the other `task-meta` fields.
 
   ```yaml task-meta
   id: T3
@@ -78,13 +109,17 @@
   allowed_paths:
     - skills/orchestrate/SKILL.md
     - skills/setup/SKILL.md
+    - skills/spec/SKILL.md
     - templates/spec/tasks.md
+    - README.md
     - CHANGELOG.md
   verification:
     - node --test test/quality-docs.test.mjs
     - node --test test/orchestrate-skill.test.mjs
     - node --test test/setup-skill.test.mjs
     - node --test test/templates.test.mjs
+    - node --test test/spec-skill.test.mjs
+    - node --test test/authoring-rules.test.mjs
     - node bin/aria.mjs validate contracts
   ```
 
