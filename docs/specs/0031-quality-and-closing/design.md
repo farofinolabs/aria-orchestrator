@@ -1,7 +1,7 @@
 # Design: quality guard rails, production build and triage
 
 **Spec ID:** 0031
-**Status:** Draft
+**Status:** Implemented (run 20261229T205136Z-ea6d33, which carried T1 and T3 from 20261229T175418Z-695828, commits ea8a503 and 5f41f8e; release 0.2.30); every R#.# verified by npm test (2238/2238), except the 30-minute timeout of R2.2, which a build killed by a signal stands in for. The README text of R1.5 and R2.1 was checked by reading. Known issues (final security review, nothing Critical, High or Medium open): SEC-0031-F4, F6, F7, F8 and F9 (Low), in design.md section 7
 
 ## 1. Overview
 
@@ -157,3 +157,20 @@ worker's prompt.
 
 Three optional config or task keys, all documented in the schema. A project
 that sets none gets only R1's default. Rollback: revert the commit.
+
+## 7. Known issues after the final review
+
+All Low. None weakens a check that existed before this spec.
+
+- **SEC-0031-F4 (not verified):** a `filter` already in the git config, or a
+  `working-tree-encoding`, named in `.gitattributes`, can make git store
+  another content than the file on disk, and the rule reads what git stores.
+- **SEC-0031-F6:** `.skip.each(` and `.only.each(` are not matched.
+- **SEC-0031-F7:** the `orchestrate` skill does not say what to do when
+  `shortcuts` is `null`. The Lead should tell the owner that the list could
+  not be made, with `shortcuts_error`.
+- **SEC-0031-F8:** in a test file, a quoted word before a colon that is not a
+  key, as in `case "skip":`, is refused. `allows_shortcuts` is the way out.
+- **SEC-0031-F9 (older than this spec):** the output of a failed check, and
+  the uncommitted file names of `run close`, are printed without escaping
+  control characters.

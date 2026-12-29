@@ -1,7 +1,7 @@
 # Requirements: quality guard rails, production build and triage
 
 **Spec ID:** 0031
-**Status:** Draft
+**Status:** Implemented (run 20261229T205136Z-ea6d33, which carried T1 and T3 from 20261229T175418Z-695828, commits ea8a503 and 5f41f8e; release 0.2.30); every R#.# verified by npm test (2238/2238), except the 30-minute timeout of R2.2, which a build killed by a signal stands in for. The README text of R1.5 and R2.1 was checked by reading. Known issues (final security review, nothing Critical, High or Medium open): SEC-0031-F4, F6, F7, F8 and F9 (Low), in design.md section 7
 
 ## 1. Summary
 

@@ -1,14 +1,14 @@
 # Tasks: quality guard rails, production build and triage
 
 **Spec ID:** 0031
-**Status:** Draft
+**Status:** Implemented (run 20261229T205136Z-ea6d33, which carried T1 and T3 from 20261229T175418Z-695828, commits ea8a503 and 5f41f8e; release 0.2.30); every R#.# verified by npm test (2238/2238), except the 30-minute timeout of R2.2, which a build killed by a signal stands in for. The README text of R1.5 and R2.1 was checked by reading. Known issues (final security review, nothing Critical, High or Medium open): SEC-0031-F4, F6, F7, F8 and F9 (Low), in design.md section 7
 
 <!-- The version bump, the released CHANGELOG section and the Status: lines
      are the Lead's close-out after `aria run close`, not a task. -->
 
 ## Tasks
 
-- [ ] **T1** Write the failing tests (`test`) → R1.1, R1.2, R1.3, R1.4, R1.5, R1.6, R1.7, R1.8, R1.9, R1.10, R2.1, R2.2, R2.3, R2.4, R2.5, R2.6, R2.7, R2.8, R3.1, R3.2, R3.3, R3.4, R3.5, R3.6, R3.7, R3.8
+- [x] **T1** Write the failing tests (`test`) → R1.1, R1.2, R1.3, R1.4, R1.5, R1.6, R1.7, R1.8, R1.9, R1.10, R2.1, R2.2, R2.3, R2.4, R2.5, R2.6, R2.7, R2.8, R3.1, R3.2, R3.3, R3.4, R3.5, R3.6, R3.7, R3.8 (done: run 20261229T175418Z-695828, commit ea8a503)
 
   - `test/shortcuts.test.mjs` (R1.1 to R1.6, R1.8 to R1.10, R2.8): each rule on
     an added, an old, a moved and a removed line; one line removed and two
@@ -57,7 +57,7 @@
     - node --check test/quality-docs.test.mjs
   ```
 
-- [ ] **T5** Write the failing tests of the final review's findings (`test`) → R1.11, R1.12, R1.13, R1.14
+- [x] **T5** Write the failing tests of the final review's findings (`test`) → R1.11, R1.12, R1.13, R1.14 (done: run 20261229T205136Z-ea6d33, commit 5f41f8e)
 
   Added after the final review of run `20261229T175418Z-695828`. A new file,
   because an edit of a file of T1 would void its acceptance.
@@ -81,7 +81,7 @@
     - node --check test/shortcut-followups.test.mjs
   ```
 
-- [ ] **T2** Refuse added shortcuts, close on one build and check the buckets (`engine`) → R1.1, R1.2, R1.3, R1.4, R1.5, R1.6, R1.8, R1.9, R1.10, R1.11, R1.12, R1.13, R1.14, R2.1, R2.2, R2.3, R2.4, R2.5, R2.7, R2.8, R3.1, R3.2, R3.8
+- [x] **T2** Refuse added shortcuts, close on one build and check the buckets (`engine`) → R1.1, R1.2, R1.3, R1.4, R1.5, R1.6, R1.8, R1.9, R1.10, R1.11, R1.12, R1.13, R1.14, R2.1, R2.2, R2.3, R2.4, R2.5, R2.7, R2.8, R3.1, R3.2, R3.8 (done: run 20261229T205136Z-ea6d33, commits ea8a503 and 5f41f8e)
 
   As in design.md sections 2, 3 and 4. One task, because the three parts
   change `lib/run-controller.mjs` and `lib/config.mjs`: a later task that
@@ -125,7 +125,7 @@
     - node --test test/workflows.test.mjs
   ```
 
-- [ ] **T3** Document the rules and the routing (`content`) → R1.4, R1.5, R1.7, R1.8, R2.1, R2.6, R2.8, R3.3, R3.4, R3.5, R3.6, R3.7, R3.8
+- [x] **T3** Document the rules and the routing (`content`) → R1.4, R1.5, R1.7, R1.8, R2.1, R2.6, R2.8, R3.3, R3.4, R3.5, R3.6, R3.7, R3.8 (done: run 20261229T175418Z-695828, commit ea8a503)
 
   The README documents `guardRails.shortcuts` and `run.closeBuild` next to
   the other settings that control how checks run. The `spec` skill lists
@@ -151,7 +151,7 @@
     - node bin/aria.mjs validate contracts
   ```
 
-- [ ] **T4** Run the full suite on the integrated change (`test`) → R1.1, R2.1, R2.4, R3.1
+- [x] **T4** Run the full suite on the integrated change (`test`) → R1.1, R2.1, R2.4, R3.1 (done: run 20261229T205136Z-ea6d33, npm test 2238/2238)
 
   Writes nothing.
 
@@ -170,6 +170,6 @@
 
 ## Done criteria
 
-- [ ] Every R#.# verified, or listed as unverified with the reason.
-- [ ] No open Critical or High finding in the final `security` review.
-- [ ] `Status:` updated in the three files at close-out, by the Lead.
+- [x] Every R#.# verified, or listed as unverified with the reason.
+- [x] No open Critical or High finding in the final `security` review.
+- [x] `Status:` updated in the three files at close-out, by the Lead.
