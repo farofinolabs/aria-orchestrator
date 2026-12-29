@@ -447,3 +447,36 @@ test("R4.2: a worktree inside its bare common dir: its own paths are free, the c
 		{ actor: BACKEND },
 	);
 });
+
+// --- R4.6: a lone `-` is an operand of `uniq` ------------------------------------
+
+const AUDITOR = { agent_id: "a2", agent_type: "security" };
+
+test("R4.6: `uniq - .git/x` and its spellings are denied to a subagent while a task runs", () => {
+	assertDecisions(
+		runningRepo(),
+		["uniq - .git/x", "uniq -c - .git/x", "uniq -- - .git/x", "cat README.md | uniq - .git/x"],
+		true,
+		{ actor: BACKEND },
+	);
+});
+
+test("R4.6: a second operand of `uniq` is a write to a read-only agent: a lone `-`, a word after an operand or after `--`", () => {
+	// The read-only rules apply while a task runs.
+	assertDecisions(
+		runningRepo(),
+		["uniq - out", "uniq -c - out", "uniq -- - out", "uniq a -c", "uniq -- -a -b", "sort a | uniq - out"],
+		true,
+		{ actor: AUDITOR },
+	);
+});
+
+test("R4.6: the value of an option of `uniq` is not skipped", () => {
+	assertDecisions(runningRepo(), ["uniq -f1 a out", "uniq -f 1 a"], true, { actor: AUDITOR });
+});
+
+test("R4.6: `uniq` with one operand stays allowed", () => {
+	const allowed = ["uniq -c a", "uniq -", "uniq -c -", "uniq -- a", "sort a | uniq -c"];
+	assertDecisions(runningRepo(), allowed, false, { actor: AUDITOR });
+	assertDecisions(runningRepo(), [...allowed, "uniq -c .git/config", "cat .git/HEAD | uniq -c"], false, { actor: BACKEND });
+});

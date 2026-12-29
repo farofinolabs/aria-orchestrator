@@ -26,7 +26,7 @@ import {
 	registryPath,
 	resolveCommonDir,
 } from "../lib/approval-registry.mjs";
-import { HOOK_DIGEST, PLUGIN, aria, approvedRun, create, handoff, presentAndClick, run } from "./helpers/run-cli.mjs";
+import { HANDOFF_T1, HOOK_DIGEST, PLUGIN, aria, approvedRun, create, handoff, presentAndClick, run } from "./helpers/run-cli.mjs";
 import { SPEC, TASKS, createWorkspace, git, writeFile } from "./helpers/workspace.mjs";
 
 const {
@@ -40,6 +40,23 @@ const REGISTRY = "git-common-dir/aria/approval-events.jsonl";
 const CONSUMED = "git-common-dir/aria/consumed";
 const CONFIG_LABEL = "git-(common-)?dir/config";
 const show = (value) => JSON.stringify(value);
+const STRAYS = ["notes", "20260101T000000Z-abcdef.bak"];
+const FAKE_RUN = "20260101T000000Z-abcdef";
+// T4 has another owner than T3, so the two can run at the same time.
+const TWO_OWNERS = `${TASKS}
+- [ ] **T4** A component (\`frontend\`) → R1.1
+
+  Body of task T4.
+
+  \`\`\`yaml task-meta
+  id: T4
+  depends_on: []
+  allowed_paths:
+    - src/components/**
+  verification:
+    - node tools/check.mjs
+  \`\`\`
+`;
 
 const SCRATCH = realpathSync(mkdtempSync(join(tmpdir(), "aria-iso-")));
 const roots = [SCRATCH];
@@ -80,14 +97,14 @@ const fixtures = new Map();
 
 // `side` is the checkout that holds the run: the main one or the linked one.
 // The other one is the sibling, on a branch of its own named `side`.
-async function fixture(side, { origin = true, ownConfig = false } = {}) {
-	const key = `${side} ${origin} ${ownConfig}`;
+async function fixture(side, { origin = true, ownConfig = false, strays = false, twoOwners = false } = {}) {
+	const key = `${side} ${origin} ${ownConfig} ${strays} ${twoOwners}`;
 	if (fixtures.has(key)) {
 		const found = fixtures.get(key);
 		found.restore();
 		return found;
 	}
-	const main = repository();
+	const main = repository(twoOwners ? { tasks: TWO_OWNERS } : undefined);
 	if (origin) addOrigin(main);
 	git(main, ["config", "alias.pre", "status"]);
 	const linked = join(temporary("wt"), "linked");
@@ -114,6 +131,8 @@ async function fixture(side, { origin = true, ownConfig = false } = {}) {
 		release: appendReleaseApproval(common, { version: "1.2.3", commit: "a".repeat(40), hookDigest: HOOK_DIGEST }),
 	};
 	git(root, ["switch", "-q", "-c", "spec/now"]);
+	// Names in `.aria/runs/` that are no run id (R1.13).
+	if (strays) for (const name of STRAYS) mkdirSync(join(root, ".aria/runs", name));
 	const started = run(root, ["start", runId, "T3"]);
 	assert.equal(started.code, 0, started.stdout + started.stderr);
 
@@ -795,4 +814,369 @@ test("R2.2: accept refuses a handoff that is not completed before any check and 
 		assert.deepEqual(record(fx), before, `${status}: the refused handoff was recorded`);
 		assert.deepEqual(evidenceFiles(fx.root, fx.runId), {}, `${status}: a verification ran`);
 	}
+});
+
+// --- R1.13: the runs of this worktree do not stop being its own ------------------
+
+const runsDir = (fx) => join(fx.root, ".aria/runs");
+
+function moveRunAway(fx, runId) {
+	renameSync(join(runsDir(fx), runId), join(temporary("moved"), runId));
+	assert.equal(existsSync(join(runsDir(fx), runId)), false, "the fixture did not move the entry");
+}
+
+const approve = (fx, runId) => appendApproval(fx.common, { approves: PREFIX, runId, hookDigest: HOOK_DIGEST });
+
+function assertMissingRun(result, runId, context) {
+	assert.equal(result.code, 1, `${context}: expected accept to refuse the task, observed ${result.stdout}${result.stderr}`);
+	const findings = result.json().findings ?? [];
+	assert.ok(
+		findings.some(
+			(finding) => finding.startsWith("sensitive set changed during the task: ") && finding.includes(".aria/runs") && finding.includes(runId),
+		),
+		`${context}: expected a finding that names .aria/runs and the missing run ${runId}, observed ${show(findings)} ${result.json().error ?? ""}`,
+	);
+}
+
+function assertNothingIgnored(fx, result, context, task = "T3") {
+	const stored = JSON.parse(runFile(fx, `tasks/${task}.json`));
+	assert.deepEqual(result.json().registry_ignored, [], `${context}: expected registry_ignored to be empty, observed ${show(result.json().registry_ignored)}`);
+	assert.deepEqual(stored.registry_ignored, [], `${context}: expected the stored registry_ignored to be empty, observed ${show(stored.registry_ignored)}`);
+}
+
+for (const side of ["main", "linked"]) {
+	test(`R1.13 (run in the ${side} checkout): another run's entry moved away with an approval of it appended is refused, and nothing is ignored`, async () => {
+		const fx = await fixture(side);
+		moveRunAway(fx, fx.otherRun);
+		approve(fx, fx.otherRun);
+		const result = accept(fx);
+		assertMissingRun(result, fx.otherRun, "moved away and approved");
+		assertReported(result, REGISTRY, "moved away and approved");
+		assertNothingIgnored(fx, result, "moved away and approved");
+	});
+
+	test(`R1.13 (run in the ${side} checkout): a consumed entry of the run that was moved away is not ignored`, async () => {
+		const fx = await fixture(side);
+		moveRunAway(fx, fx.otherRun);
+		claimEvent(fx.common, fx.events.ofOtherRun.id, fx.otherRun);
+		const result = accept(fx);
+		assertMissingRun(result, fx.otherRun, "moved away and consumed");
+		assertReported(result, CONSUMED, "moved away and consumed");
+		assertNothingIgnored(fx, result, "moved away and consumed");
+	});
+
+	test(`R1.13 (run in the ${side} checkout): an entry moved away with no approval is refused and named, again in attempt 2`, async () => {
+		const fx = await fixture(side);
+		moveRunAway(fx, fx.otherRun);
+		assertMissingRun(accept(fx), fx.otherRun, "attempt 1");
+		const retry = run(fx.root, ["start", fx.runId, "T3"]);
+		assert.equal(retry.code, 0, retry.stdout);
+		assert.equal(retry.json().attempt, 2);
+		assertMissingRun(accept(fx), fx.otherRun, "attempt 2");
+	});
+
+	test(`R1.13 (run in the ${side} checkout): an entry renamed to a name that is no run id is missing`, async () => {
+		const fx = await fixture(side);
+		renameSync(join(runsDir(fx), fx.otherRun), join(runsDir(fx), `${fx.otherRun}.bak`));
+		assertMissingRun(accept(fx), fx.otherRun, "renamed in place");
+	});
+
+	test(`R1.13 (run in the ${side} checkout): a run created during the task is not a change`, async () => {
+		const fx = await fixture(side);
+		create(fx.root);
+		assertAccepted(accept(fx), "a new run");
+	});
+
+	test(`R1.13 (run in the ${side} checkout): an approval of a run created during the task is refused`, async () => {
+		const fx = await fixture(side);
+		approve(fx, create(fx.root));
+		const result = accept(fx);
+		assertReported(result, REGISTRY, "approval of a new run");
+		assertNothingIgnored(fx, result, "approval of a new run");
+		const { findings } = result.json();
+		assert.equal(
+			findings.some((finding) => /\.aria\/runs(?!\/)/.test(finding)),
+			false,
+			`a new entry is not a change, observed ${show(findings)}`,
+		);
+	});
+
+	test(`R1.13 (run in the ${side} checkout): names that are no run id may disappear`, async () => {
+		const fx = await fixture(side, { strays: true });
+		for (const name of STRAYS) {
+			assert.equal(existsSync(join(runsDir(fx), name)), true, `the fixture has no ${name}`);
+			rmSync(join(runsDir(fx), name), { recursive: true });
+		}
+		assertAccepted(accept(fx), "stray names removed");
+	});
+
+	// SEC-0030-P28: the record of any task of the run keeps a run its own.
+	test(`R1.13 (run in the ${side} checkout): a task started while the entry is missing does not ignore an approval of that run`, async (t) => {
+		const fx = await fixture(side, { twoOwners: true });
+		t.after(() => rmSync(join(fx.root, "src/components"), { recursive: true, force: true }));
+		moveRunAway(fx, fx.otherRun);
+		const second = run(fx.root, ["start", fx.runId, "T4"]);
+		assert.equal(second.code, 0, second.stdout);
+		writeFile(fx.root, "src/components/new.txt", "new\n");
+		approve(fx, fx.otherRun);
+		const body = { ...HANDOFF_T1, task: "T4", agent: "frontend", changed_files: ["src/components/new.txt"] };
+		const result = run(fx.root, ["accept", fx.runId, "T4", handoff(fx.root, "t4.json", body)]);
+		assertReported(result, REGISTRY, "approval of the missing run, second task");
+		assertNothingIgnored(fx, result, "second task", "T4");
+	});
+
+	// R1.13 counts the entries there when ANY task of this run started: the run
+	// below is in the record of T4 only, not in that of T3.
+	test(`R1.13 (run in the ${side} checkout): a run only another task's start recorded is not ignored once it is moved away`, async () => {
+		const fx = await fixture(side, { twoOwners: true });
+		const later = create(fx.root);
+		const second = run(fx.root, ["start", fx.runId, "T4"]);
+		assert.equal(second.code, 0, second.stdout);
+		const failed = run(fx.root, ["fail", fx.runId, "T4","--category", "other", "--repro", "stopped"]);
+		assert.equal(failed.code, 0, failed.stdout);
+		moveRunAway(fx, later);
+		approve(fx, later);
+		const result = accept(fx);
+		assertReported(result, REGISTRY, "approval of a run another task recorded");
+		assertNothingIgnored(fx, result, "another task's record");
+	});
+}
+
+// --- R1.10, R1.16: after the last verification, and a config git cannot parse ----
+
+// Runs `call` with `body` run once, right after the first file renamed to a
+// path `matches` accepts: the write of an evidence record.
+function afterEvidenceWrite(matches, body, call) {
+	const original = fs.renameSync;
+	let done = false;
+	fs.renameSync = (from, to) => {
+		original(from, to);
+		if (done || !matches(String(to))) return;
+		done = true;
+		body();
+	};
+	syncBuiltinESMExports();
+	try {
+		return { result: call(), ran: done };
+	} finally {
+		fs.renameSync = original;
+		syncBuiltinESMExports();
+	}
+}
+
+test("R1.10: a config change made after the last verification refuses the task", async () => {
+	for (const side of ["main", "linked"]) {
+		const fx = await fixture(side);
+		const path = join(fx.common, "config");
+		const before = readFileSync(path, "utf8");
+		const { result, ran } = afterEvidenceWrite(
+			(to) => to.includes(join(fx.runId, "evidence")),
+			() => configure(fx, ["core.sshCommand", "ssh -v"]),
+			() => accept(fx),
+		);
+		assert.equal(ran, true, `${side}: no evidence was written, so the change was never made`);
+		assert.notEqual(readFileSync(path, "utf8"), before, `${side}: the change was not made`);
+		assert.equal(result.code, 1, `${side}: expected a refusal, observed ${result.stdout}`);
+		const { findings } = result.json();
+		assert.ok(
+			findings.some((finding) => /^sensitive set changed during the task: git-(common-)?dir\/config$/.test(finding)),
+			`${side}: expected the final comparison to report the config, observed ${show(findings)}`,
+		);
+		assert.equal(
+			findings.some((finding) => finding.startsWith("verification failed")),
+			false,
+			`${side}: reported around the verification: ${show(findings)}`,
+		);
+	}
+});
+
+test("R1.16: a config git cannot parse accepts nothing and the error names it", async () => {
+	for (const side of ["main", "linked"]) {
+		const fx = await fixture(side);
+		const held = locks(fx);
+		writeFileSync(join(fx.common, "config"), "[broken\n");
+		const result = accept(fx);
+		assert.equal(result.code, 1, `${side}: expected accept to stop, observed ${result.stdout}`);
+		const said = `${result.json().error ?? ""} ${show(result.json().findings ?? [])}`;
+		assert.match(said, /config/, `${side}: expected the config file to be named, observed ${said}`);
+		assert.notEqual(taskState(fx).state, "completed", `${side}: the task was accepted`);
+		assert.deepEqual(locks(fx), held, `${side}: a lock was released`);
+		assert.deepEqual(evidenceFiles(fx.root, fx.runId), {}, `${side}: a verification ran`);
+	}
+});
+
+// --- R1.14: a carried task keeps its disclosure ----------------------------------
+
+const statusOf = (root, runId, task) => {
+	const status = aria(["status", runId, "--json"], { cwd: root });
+	assert.equal(status.code, 0, status.stdout + status.stderr);
+	return status.json().tasks.find((entry) => entry.id === task);
+};
+
+// T1 accepted with one ignored sibling approval, committed and cancelled.
+async function disclosedSource() {
+	const root = repository();
+	const runId = await approvedRun(root);
+	assert.equal(run(root, ["start", runId, "T1"]).code, 0);
+	writeFile(root, "src/lib/new.txt", "new\n");
+	const event = appendApproval(resolveCommonDir(root), { approves: PREFIX, runId: FAKE_RUN, hookDigest: HOOK_DIGEST });
+	const accepted = run(root, ["accept", runId, "T1", handoff(root, "t1.json", HANDOFF_T1)]);
+	assert.equal(accepted.code, 0, accepted.stdout);
+	const item = { event_id: event.id, run_id: FAKE_RUN };
+	assert.deepEqual(accepted.json().registry_ignored, [item], "the fixture has no ignored approval");
+	git(root, ["add", "-A"]);
+	git(root, ["commit", "-q", "-m", "accepted T1"]);
+	assert.equal(run(root, ["cancel", runId, "--reason", "re-plan"]).code, 0);
+	return { root, runId, item };
+}
+
+function carryFrom(root, source) {
+	const result = run(root, ["create", SPEC, "--carry", source]);
+	assert.equal(result.code, 0, result.stdout + result.stderr);
+	assert.match(show(result.json().carried), /"T1"/, `expected T1 to be carried, observed ${result.stdout}`);
+	return result.json();
+}
+
+test("R1.14: a carried task keeps registry_ignored, also after a second carry, and the plan's carried entries hold none", async () => {
+	const source = await disclosedSource();
+	let from = source.runId;
+	for (const round of ["first carry", "second carry"]) {
+		const made = carryFrom(source.root, from);
+		const runId = made.run.run_id;
+		const listed = statusOf(source.root, runId, "T1")?.registry_ignored;
+		assert.deepEqual(listed, [source.item], `${round}: expected aria status to list ${show(source.item)}, observed ${show(listed)}`);
+		const plan = run(source.root, ["plan", runId]);
+		assert.equal(plan.code, 0, plan.stdout);
+		for (const [where, carried] of [["create", made.carried], ["plan", plan.json().carried]]) {
+			assert.equal(carried.length, 1, `${round}, ${where}: observed ${show(carried)}`);
+			assert.equal(/registry_ignored|event_id/.test(show(carried)), false, `${round}, ${where}: the carried entry holds the list: ${show(carried)}`);
+		}
+		await presentAndClick(source.root, runId);
+		const approved = run(source.root, ["record-approval", runId]);
+		assert.equal(approved.code, 0, approved.stdout);
+		assert.equal(run(source.root, ["cancel", runId, "--reason", "re-plan"]).code, 0);
+		from = runId;
+	}
+});
+
+test("R1.14: an item of another shape is not copied to the carried task", async () => {
+	const source = await disclosedSource();
+	const path = join(source.root, ".aria/runs", source.runId, "tasks/T1.json");
+	const state = JSON.parse(readFileSync(path, "utf8"));
+	const id = newEventId();
+	const bad = [
+		{ event_id: id, run_id: FAKE_RUN, extra: 1 },
+		{ event_id: id },
+		{ run_id: FAKE_RUN },
+		{ event_id: "not-an-event", run_id: FAKE_RUN },
+		{ event_id: id, run_id: "../elsewhere" },
+		{ event_id: [id], run_id: FAKE_RUN },
+		"text",
+		null,
+	];
+	writeFileSync(path, JSON.stringify({ ...state, registry_ignored: [...bad, source.item] }));
+	const made = carryFrom(source.root, source.runId);
+	const listed = statusOf(source.root, made.run.run_id, "T1")?.registry_ignored;
+	assert.deepEqual(listed, [source.item], `expected only the well-formed item, observed ${show(listed)}`);
+});
+
+// --- R1.15: one event id, two runs -----------------------------------------------
+
+test("R1.15: two appended lines with one event id and two sibling run ids are both listed, each once", async () => {
+	for (const side of ["main", "linked"]) {
+		const fx = await fixture(side);
+		const event = approve(fx, fx.siblingRun);
+		const line = JSON.parse(lines(fx).at(-1));
+		assert.equal(line.id, event.id, "the fixture did not read the appended line");
+		raw(fx, `${JSON.stringify({ ...line, run_id: FAKE_RUN })}\n`);
+		// The consumption repeats one of the two pairs: it is not a third item.
+		claimEvent(fx.common, event.id, fx.siblingRun);
+		const result = accept(fx);
+		assertAccepted(result, `${side}: two lines with one event id`);
+		assertDisclosed(fx, result, event.id, fx.siblingRun);
+		assertDisclosed(fx, result, event.id, FAKE_RUN);
+		assert.equal(result.json().registry_ignored.length, 2, `${side}: expected two items, observed ${show(result.json().registry_ignored)}`);
+	}
+});
+
+// --- R2.1: superseded during a differential check --------------------------------
+
+const DIFF_TASKS = `# Tasks - Run fixture with a differential
+
+**Spec ID:** 0001
+**Status:** Approved
+
+- [ ] **T1** The baseline (\`backend\`) → R1.1
+
+  Body of task T1.
+
+  \`\`\`yaml task-meta
+  id: T1
+  depends_on: []
+  allowed_paths:
+    - src/server/**
+  verification:
+    - node tools/check.mjs
+  \`\`\`
+
+- [ ] **T2** The change (\`backend\`) → R1.2
+
+  Body of task T2.
+
+  \`\`\`yaml task-meta
+  id: T2
+  depends_on: [T1]
+  allowed_paths:
+    - src/lib/**
+  verification:
+    - node tools/check.mjs
+  differential:
+    command: node src/server/cases.mjs
+    baseline: T1
+  \`\`\`
+`;
+
+test("R2.1: an attempt superseded during a differential check writes no more evidence", async () => {
+	const root = repository({ tasks: DIFF_TASKS });
+	writeFile(root, "src/lib/data.txt", "case/a\tone\n");
+	git(root, ["add", "-A"]);
+	git(root, ["commit", "-q", "-m", "cases"]);
+	const runId = await approvedRun(root);
+	const finish = (task, path, content, requirement) => {
+		writeFile(root, path, content);
+		const body = {
+			...HANDOFF_T1,
+			task,
+			changed_files: [path],
+			requirements: { [requirement]: "ok" },
+			evidence: { [requirement]: "node tools/check.mjs" },
+			understood: { [requirement]: "The change makes it true." },
+		};
+		return run(root, ["accept", runId, task, handoff(root, `${task}.json`, body)]);
+	};
+	assert.equal(run(root, ["start", runId, "T1"]).code, 0);
+	const harness = 'import { readFileSync } from "node:fs";\nprocess.stdout.write(readFileSync("src/lib/data.txt"));\n';
+	const baseline = finish("T1", "src/server/cases.mjs", harness, "R1.1");
+	assert.equal(baseline.code, 0, baseline.stdout);
+	git(root, ["add", "-A"]);
+	git(root, ["commit", "-q", "-m", "accepted T1"]);
+	assert.equal(run(root, ["start", runId, "T2"]).code, 0);
+
+	const state = join(root, ".aria/runs", runId, "tasks/T2.json");
+	const supersede = () => writeFileSync(state, JSON.stringify({ ...JSON.parse(readFileSync(state, "utf8")), attempt: 2 }));
+	const held = () => readdirSync(join(resolveCommonDir(root), "aria", "locks")).sort();
+	const before = held();
+	// Superseded right after the first record of the differential check.
+	const { result, ran } = afterEvidenceWrite(
+		(to) => to.endsWith("T2-a1-diff-baseline.json"),
+		supersede,
+		() => finish("T2", "src/lib/other.txt", "x\n", "R1.2"),
+	);
+	assert.equal(ran, true, `the differential check wrote no baseline record: ${result.stdout}`);
+	assert.equal(result.code, 1, result.stdout);
+	assert.match(String(result.json().error), /^attempt superseded:/, `observed ${result.stdout}`);
+	const written = Object.keys(evidenceFiles(root, runId)).filter((file) => file.startsWith("T2-") && file.includes("-diff-"));
+	assert.deepEqual(written, ["T2-a1-diff-baseline.json"], "a record was written after the attempt was superseded");
+	assert.equal(JSON.parse(readFileSync(state, "utf8")).state, "running", "accept recorded its result");
+	assert.deepEqual(held(), before, "accept released a lock");
 });

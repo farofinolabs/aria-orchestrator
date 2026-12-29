@@ -747,7 +747,13 @@ function auditorSegmentProblem(tokens) {
 	// sed has `w`, `W`, `e`, `r` and `R` inside its script: no cheap proof of a
 	// pure read. Auditors read ranges with the Read tool.
 	if (command === "sed") return "sed is not in the read allow list (use Read)";
-	if (command === "uniq" && rest.filter((arg) => !arg.startsWith("-")).length > 1) return "uniq with an output file";
+	// The second operand of `uniq` is a file it writes. A lone `-` is an operand,
+	// and every word after the first one or after `--` counts (spec 0030, R4.6).
+	if (command === "uniq") {
+		const first = rest.findIndex((arg) => arg === "-" || arg === "--" || !arg.startsWith("-"));
+		const operands = first === -1 ? 0 : rest.length - first - (rest[first] === "--" ? 1 : 0);
+		if (operands > 1) return "uniq with an output file";
+	}
 	if (command === "find") {
 		return rest.some((arg) => /^-(exec|execdir|ok|okdir|delete|fprint|fprintf|fls)/.test(arg))
 			? "find with an action that runs or writes"
