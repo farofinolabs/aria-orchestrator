@@ -160,7 +160,22 @@ const HANDOFF_SCHEMA = {
 				required: ["command", "status"],
 			},
 		},
-		findings: { type: "array" },
+		// What each finding means, and what backs an intended difference (spec
+		// 0031, R3.8).
+		findings: {
+			type: "array",
+			items: {
+				properties: {
+					requirement: { type: "string" },
+					owner: { type: "string" },
+					expected: { type: "string" },
+					observed: { type: "string" },
+					reproduction: { type: "string" },
+					bucket: { type: "string", enum: ["BUG", "SPEC", "INTENDED", "UPSTREAM"] },
+					citation: { type: "string" },
+				},
+			},
+		},
 		blocked_by: { type: "array" },
 		next: { type: "array" },
 		// Required, or a worker leaves them out and `accept` refuses every write
@@ -342,6 +357,7 @@ Before you start, read .aria/runs/${runId}/tasks/${taskId}.json with the Read to
 			return agent(
 				`You are the ${owner} agent executing task ${taskId} of run ${runId}. Read the task in the spec's tasks.md: its task-meta allowed_paths are your ONLY writable territory. Implement it and run the task's verification. Do not commit. Return the handoff JSON with "agent": "${owner}" and "task": "${taskId}": list in changed_files exactly every file you created, edited, renamed or deleted, and for each requirement marked "ok" give the evidence in "evidence": one key per requirement, each key the exact R#.# string of the task (for example {"R1.1": "...", "R1.2": "..."}); ranges, groups and wildcards are refused.
 Before your first edit, write "understood": for each R#.# the task cites, and for no other, one sentence in your own words saying what the task will make true. If your reading conflicts with the spec's text or examples, stop with status "blocked", name the criterion in "blocked_by" and edit nothing.
+Give each entry of "findings" a "bucket": "BUG" (the code does not do what a criterion says), "SPEC" (the spec is wrong or does not say), "INTENDED" (the difference is intended) or "UPSTREAM" (the cause is outside this repository). An "INTENDED" finding needs a "citation": the criterion that says so ("R#.#", or "NNNN R#.#" for another spec) or a committed file, by its path from the repository root.
 When the task-meta has expect_red, give in "plausible_wrong" one entry per cited R#.#: "requirement" (the R#.#), "implementation" (a wrong one that would look right) and "caught_by" (the test that fails for it). Otherwise return an empty list [] there.${previousBlock}`,
 				{ label: `work:${taskId}`, phase: "Dispatch", agentType: agentTypes.get(taskId), schema: HANDOFF_SCHEMA },
 			).then(

@@ -72,6 +72,7 @@ import {
 	writeJsonAtomic,
 } from "../lib/run-state.mjs";
 import {
+	citationFindings,
 	graphFindings,
 	handoffOwnershipFindings,
 	handoffShapeFindings,
@@ -311,6 +312,18 @@ function validateGraph(ctx, [arg]) {
 	});
 }
 
+// The tree of `--base` when given, else of `HEAD`; null in a repository with no
+// commit.
+function readTree(ctx) {
+	const { base } = ctx.options;
+	try {
+		return hardenedGit(ctx.root, ["rev-parse", "--verify", `${base ?? "HEAD"}^{tree}`]).trim();
+	} catch {
+		if (base) throw new UsageError(`--base "${base}" is not a commit or tree`);
+		return null;
+	}
+}
+
 function validateHandoff(ctx, [arg, file]) {
 	const name = resolveSpecName(ctx, arg);
 	const handoff = readJsonFile(resolve(file), "handoff");
@@ -320,14 +333,13 @@ function validateHandoff(ctx, [arg, file]) {
 		findings.push(...handoffOwnershipFindings(handoff, graph));
 		const task = graph.tasks.find((candidate) => candidate.id === handoff.task);
 		if (ctx.options.base && task) {
-			let baseTree;
-			try {
-				baseTree = hardenedGit(ctx.root, ["rev-parse", "--verify", `${ctx.options.base}^{tree}`]).trim();
-			} catch {
-				throw new UsageError(`--base "${ctx.options.base}" is not a commit or tree`);
-			}
-			const delta = treeDelta(ctx.root, baseTree, snapshotTree(ctx.root));
+			const delta = treeDelta(ctx.root, readTree(ctx), snapshotTree(ctx.root));
 			findings.push(...compareHandoffToDelta(handoff, delta, task));
+		}
+		// Spec 0031 (R3.2): whatever the status.
+		if (Array.isArray(handoff.findings) && handoff.findings.some((item) => item?.bucket === "INTENDED")) {
+			const read = { tree: readTree(ctx), specsDir: ctx.config().specs.dir, spec: name };
+			findings.push(...citationFindings(ctx.root, handoff, read));
 		}
 	}
 	return report(ctx, { subject: file, findings, extra: { spec: name, task: handoff?.task ?? null } });
@@ -478,6 +490,21 @@ function runCreate(ctx, [arg]) {
 	]);
 }
 
+// What the owner must see of the guard rails before approving (spec 0031).
+function guardRailLines(plan) {
+	const exempt = plan.tasks.filter((task) => task.allows_shortcuts);
+	return [
+		...(exempt.length > 0
+			? [
+					"Shortcuts allowed (accept refuses none in these paths):",
+					...exempt.map((task) => `  ${task.id}: ${escapeControl(task.allows_shortcuts.join(", "))}`),
+				]
+			: []),
+		...(plan.shortcuts === "off" ? ["guardRails.shortcuts: off"] : []),
+		...(plan.close_build !== undefined ? [`run.closeBuild: ${escapeControl(plan.close_build)}`] : []),
+	];
+}
+
 function runPlan(ctx, [runId]) {
 	return runCommand(ctx, () => planCommand(ctx.root, { runId }), (plan) => [
 		...plan.tasks.map(
@@ -485,6 +512,7 @@ function runPlan(ctx, [runId]) {
 				`  ${task.id}  ${task.owner}  depends on: ${list(task.depends_on)}  paths: ${list(task.allowed_paths)}`,
 		),
 		...plan.carried.map((entry) => `  carried ${entry.task} from run ${entry.source_run} (tree ${entry.end_tree})`),
+		...guardRailLines(plan),
 		`Run ${runId} (${plan.spec}): ${plan.state}, approval prefix ${plan.approval_prefix}.`,
 		`Ask the owner with AskUserQuestion, exactly: header "${plan.approval_question.header}", question "${plan.approval_question.question}", options ${plan.approval_question.options.map((option) => `"${option.label}" (${option.description})`).join(" and ")}. Use --json for the exact object.`,
 		`Only their click approves; then run "aria run record-approval ${runId}".`,
@@ -644,10 +672,18 @@ function runClose(ctx, [runId]) {
 		() => closeCommand(ctx.root, { runId }),
 		(result) =>
 			result.ok
-				? [`Run ${runId} is ready for review.`]
+				? [
+						`Run ${runId} is ready for review.`,
+						...(result.shortcuts.length > 0 ? ["Shortcuts added (listed, not refused):"] : []),
+						...result.shortcuts.map((entry) => `  ${entry.path}:${entry.line} ${entry.rule}`),
+					]
 				: [
 						`Run ${runId} not closed: ${result.reason}.`,
 						...(result.uncommitted ?? []).map((path) => `  uncommitted: ${path}`),
+						...(result.findings ?? []).map((finding) => `  fail  ${escapeControl(finding)}`),
+						...(result.failed ?? []).map((check) =>
+							escapeControl(`  failed  ${check.layer}: ${check.command ?? "no command"} (exit ${check.exit_code ?? "none"})`),
+						),
 					],
 	);
 }

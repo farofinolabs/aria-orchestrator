@@ -216,6 +216,10 @@ again with a property test or an assertion (see the `test` skill).
   `repeat` runs a check several times so a flaky one is refused; a
   verification entry written `check:<layer>` runs the project's `checks`
   entries for that layer from `aria.config.json`.
+- `allows_shortcuts` lists exact file paths, inside the task's
+  `allowed_paths`, where `aria run accept` refuses no added shortcut: a line
+  that focuses or skips a test, or silences a check. Use it only for a line
+  the spec needs; the owner sees the paths before approving the plan.
 
 **Close-out is not a task.** The `Status:` lines of the spec's three files
 are always written by the Lead at close-out, after `aria run close`, never

@@ -80,11 +80,27 @@
           "maximum": 1440,
           "default": 30
         },
+        "closeBuild": {
+          "description": "The command that builds the project. aria run close runs it once on the committed tree (HEAD), and runs run.closeChecks in that same snapshot, restored to its state after the build before each check. Plain tokens of npm, node or npx, as a verification.",
+          "type": "string",
+          "pattern": "^\\s*(npm|node|npx)(\\s+[A-Za-z0-9_./:@=+,-]+)*\\s*$"
+        },
         "closeChecks": {
           "description": "Names of layers of checks that aria run close runs once on the committed tree (HEAD) and that must pass for the run to close. Each name must be a layer defined in checks.",
           "type": "array",
           "items": { "$ref": "#/$defs/layerName" },
           "default": []
+        }
+      }
+    },
+    "guardRails": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "shortcuts": {
+          "description": "Whether aria run accept refuses a task that adds a line which focuses or skips a test, or silences a check, and aria run close lists such lines. A task exempts exact paths with allows_shortcuts.",
+          "enum": ["refuse", "off"],
+          "default": "refuse"
         }
       }
     },

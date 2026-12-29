@@ -124,6 +124,24 @@ record the failure (`aria run fail` with `--category stalled`), keep waiting
 or, after an interrupted session, resume the run. `aria status` shows how long
 each running task has gone without progress.
 
+`guardRails.shortcuts` (`"refuse"`, the default, or `"off"`, spec 0031) says
+what happens to a line a task adds that focuses or skips a test (`.only(`,
+`.skip(`, a `skip:` key and the like, in test files) or silences a check
+(`eslint-disable`, `@ts-ignore`, `# noqa`, `--no-verify` and the like, in any
+file but `*.md`). With `"refuse"`, `aria run accept` refuses the task and names
+the file, the line and the rule, and `aria run close` lists such lines in the
+whole change without refusing. A task exempts exact files inside its
+`allowed_paths` with `allows_shortcuts` in its `task-meta`. It is a text rule:
+a shortcut inside a string counts, and a rule turned off in a lint config is
+not noticed.
+
+`run.closeBuild` (spec 0031) is one command, held to the same rules as a
+verification (`npm`, `node` or `npx`, no shell). `aria run close` then builds
+the committed `HEAD` tree once and runs every `run.closeChecks` command on
+that build, restored before each check. A failed build, or a build or check
+that changes a file git tracks, refuses the close. `aria run plan` shows this
+command, and `guardRails.shortcuts` when it is `"off"`, before you approve.
+
 ## Command line
 
 `node bin/aria.mjs --help` lists every command. All of them take `--root`
@@ -136,8 +154,8 @@ checks below are read-only.
 | `init [--dry-run] [--from <file>]` | Proposes and writes `aria.config.json`, the `.aria/` ignore line and agent files; `--dry-run` writes nothing |
 | `validate config` | `aria.config.json` |
 | `validate spec [<spec>]` | Spec IDs and status agree; every task cites requirements that exist; every requirement is covered |
-| `validate graph <spec>` | Owners, dependencies, cycles, territories, and parallel tasks that write the same paths |
-| `validate handoff <spec> <file> [--base <ref>]` | A worker's handoff: shape, owner, territory, and with `--base`, the real change |
+| `validate graph <spec>` | Owners, dependencies, cycles, territories, `allows_shortcuts` entries, and parallel tasks that write the same paths |
+| `validate handoff <spec> <file> [--base <ref>]` | A worker's handoff: shape, owner, territory, each finding's `bucket` and an `INTENDED` finding's `citation`, and with `--base`, the real change |
 | `validate run [<run-id>]` | A run's manifest, events and approval provenance |
 | `validate contracts` | Agents, skills, `CLAUDE.md` and `AGENTS.md`: skill anatomy, the model policy, read-only agents' tools, preloaded skills, paths that do not exist, and the project's `contracts.forbidden` rules |
 | `validate workflows` | The plugin's workflows and the repository's `.claude/workflows/`, against the rules of the workflow runtime; every `agent()` names its model |
@@ -194,19 +212,19 @@ dir, so every worktree sees them.
 | Command | Does |
 |---|---|
 | `run create <spec>` | Creates a run from the spec's plan; an invalid graph refuses it |
-| `run plan <run-id>` | Presents the plan and gives the prefix the owner approves |
+| `run plan <run-id>` | Presents the plan, with the paths that allow shortcuts and the guard-rail settings, and gives the prefix the owner approves |
 | `run status <run-id>` | State, plan digests and whether the approval still holds |
 | `run record-review <run-id> --file <path>` | Records the plan's `security` pre-review, which a plan with a `lead` task needs before approval |
 | `run record-approval <run-id> [--event <id>]` | Records the owner's click on the plan |
 | `run start <run-id> <task>` | Dispatches a task whose dependencies are accepted |
 | `run verify <run-id> <task>` | Runs the task's checks on a snapshot of the current tree |
-| `run accept <run-id> <task> <handoff.json>` | Compares the handoff with the real change, runs the checks, accepts or routes a defect |
+| `run accept <run-id> <task> <handoff.json>` | Compares the handoff with the real change, refuses added shortcuts, runs the checks, accepts or routes a defect |
 | `run ready <run-id>` | Each task's state and which can be dispatched now |
 | `run fail <run-id> <task> --category <c> --repro <case>` | Records a failure; the third of the same defect, or a task's fifth failure, blocks the run |
 | `run resume <run-id>` | Revalidates every task after an interruption |
 | `run recover-lock <key>` | Frees a lock only when its holder provably stopped using it |
 | `run cancel <run-id> --reason <text>` | Ends a superseded run and releases its locks |
-| `run close <run-id>` | Every task accepted and its change committed: `ready_for_review`, locks released |
+| `run close <run-id>` | Every task accepted, its change committed and the close checks green (on one build with `run.closeBuild`): `ready_for_review`, locks released, added shortcuts listed |
 | `run select <run-id> [--pr <n>]` | Names the run `/loop` follows |
 | `run observe [--checks <text>] [--head <sha>]` | One loop tick: `work`, `idle` or `stop`, with the reason |
 
