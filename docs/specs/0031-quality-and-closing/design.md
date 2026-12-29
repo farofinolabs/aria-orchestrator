@@ -65,6 +65,12 @@ aria validate handoff  ── R3  bucket and citation → routing in the skill
   in the tree when its task started, and leaves out what a merge of `main`
   brought. It refuses nothing, because it can hold lines of earlier work on
   the branch.
+- **After the final review:** a key matches as `["']only["']` or as a bare
+  name with no letter, digit, `_`, `$`, `.`, `-` or quote before it, followed
+  by `\s*:` (R1.11). The `state_changed` event of the close holds
+  `shortcuts` (the first 50) and `shortcuts_total`, or `shortcuts_error`
+  (R1.12, R1.13). An error of the list is caught around `closeShortcuts`
+  only: every other check of the close still refuses.
 
 ## 3. One build for the closing checks (R2)
 
@@ -135,9 +141,17 @@ worker's prompt.
   what the copy of `node_modules` costs today, plus the build output.
 - **Known limits of R1:** a rule turned off in a lint config, a shortcut form
   that R1.1 and R1.2 do not list, and an unchanged `eslint-disable-next-line`
-  moved onto other code of the same file (SEC-0031-P12, P18).
-- **Known limit of R2:** the commands run with the user's rights. A detached
+  moved onto other code of the same file (SEC-0031-P12, P18). Also
+  `.skip.each(` and `.only.each(` (F6), a UTF-16 file, and content that git
+  stores in another form than the file on disk, through a `filter` already in
+  the git config or a `working-tree-encoding` in `.gitattributes` (F4, not
+  verified). A changed blob over about 512 MB makes `accept` fail.
+- **Known limit of R1.8:** it starts from the local ref of the default branch,
+  which the sensitive set does not cover.
+- **Known limits of R2:** the commands run with the user's rights. A detached
   process, or one that writes to a sibling directory, can still interfere.
+  R2.5 does not look inside submodules, and a build that fails does not list
+  the tracked files it changed.
 
 ## 6. Migrations and rollout
 

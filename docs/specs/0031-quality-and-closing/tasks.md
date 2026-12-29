@@ -57,15 +57,42 @@
     - node --check test/quality-docs.test.mjs
   ```
 
-- [ ] **T2** Refuse added shortcuts, close on one build and check the buckets (`engine`) → R1.1, R1.2, R1.3, R1.4, R1.5, R1.6, R1.8, R1.9, R1.10, R2.1, R2.2, R2.3, R2.4, R2.5, R2.7, R2.8, R3.1, R3.2, R3.8
+- [ ] **T5** Write the failing tests of the final review's findings (`test`) → R1.11, R1.12, R1.13, R1.14
+
+  Added after the final review of run `20261229T175418Z-695828`. A new file,
+  because an edit of a file of T1 would void its acceptance.
+
+  - R1.11: `"a flag only":`, `'k-skip':`, `read-only:` and `"left todo":` are
+    not reported; the bare and the quoted form of each of the three keys are.
+  - R1.12: the event of the close holds the entries and the total, also with
+    more than 50.
+  - R1.13: a run whose list cannot be made closes, with `null`, the reason and
+    a text that is not the one of an empty list.
+  - R1.14: a changed file with a control character in its name.
+
+  ```yaml task-meta
+  id: T5
+  depends_on: []
+  allowed_paths:
+    - test/shortcut-followups.test.mjs
+  expect_red:
+    - node --test test/shortcut-followups.test.mjs
+  verification:
+    - node --check test/shortcut-followups.test.mjs
+  ```
+
+- [ ] **T2** Refuse added shortcuts, close on one build and check the buckets (`engine`) → R1.1, R1.2, R1.3, R1.4, R1.5, R1.6, R1.8, R1.9, R1.10, R1.11, R1.12, R1.13, R1.14, R2.1, R2.2, R2.3, R2.4, R2.5, R2.7, R2.8, R3.1, R3.2, R3.8
 
   As in design.md sections 2, 3 and 4. One task, because the three parts
   change `lib/run-controller.mjs` and `lib/config.mjs`: a later task that
   edits a file of an accepted task voids its acceptance.
 
+  The first run accepted this task without R1.11 to R1.14 (run
+  `20261229T175418Z-695828`). What is left is those four criteria.
+
   ```yaml task-meta
   id: T2
-  depends_on: [T1]
+  depends_on: [T1, T5]
   allowed_paths:
     - lib/shortcuts.mjs
     - lib/run-controller.mjs
@@ -78,6 +105,7 @@
     - bin/aria.mjs
     - workflows/aria-execute.js
   verification:
+    - node --test test/shortcut-followups.test.mjs
     - node --test test/shortcuts.test.mjs
     - node --test test/close-build.test.mjs
     - node --test test/triage.test.mjs

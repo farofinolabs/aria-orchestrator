@@ -70,6 +70,19 @@ of the committed tree (#78), and every finding has one of four meanings
 - **R1.10** A name of R1.1 that is only the end of a longer name or a method
   of another object, as in `process.exit(`, `benefit(`, `model.fit(` and
   `noskip:`, SHALL NOT be reported (SEC-0031-P19).
+- **R1.11** A key of R1.1 SHALL count only when it is the whole key, bare
+  (`only:`) or between quotes (`"only":`). A longer label that ends in the
+  same word, as in `"a flag only":`, `"k-skip":` and `read-only:`, SHALL NOT
+  be reported (SEC-0031-F1).
+- **R1.12** WHEN a run closes, `run close` SHALL store the list of R1.8 in the
+  run's events, at most 50 entries and the total, so that it can be read
+  after the command ends (SEC-0031-F2).
+- **R1.13** IF the list of R1.8 cannot be made, THEN `run close` SHALL still
+  close the run, return `shortcuts` as `null` with the reason in
+  `shortcuts_error`, and say in its text output that the list is not
+  available. It SHALL never show that case as an empty list (SEC-0031-F3).
+- **R1.14** The text output of `aria run accept` SHALL escape the control
+  characters of the changed file names it prints (SEC-0031-F5).
 
 ### R2. As the owner, I want the closing checks to run on the production build, so that they prove what ships
 
@@ -142,3 +155,7 @@ None. The owner decided on 2026-12-29:
    plugin, because only added lines count.
 2. `.todo(` counts as a shortcut (R1.1).
 3. The README documents `guardRails.shortcuts` and `run.closeBuild` (T3).
+
+On the same day, after the final review of run `20261229T175418Z-695828`, the
+owner decided to fix SEC-0031-F1 before the release, with F2, F3 and F5
+(R1.11 to R1.14), in a second run.
