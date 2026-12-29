@@ -4,11 +4,11 @@
 
 ## 0.2.25 — 2026-12-28
 
-Ships spec 0030.
+Ships spec 0033.
 
 ### Changed
 
-- The project page shows how many specs were delivered with ARIA, here and in other repositories, instead of the six sandbox specs (spec 0030). `site/scripts/count-delivered.mjs` counts the other repositories from local clones and stores only their names and totals.
+- The project page shows how many specs were delivered with ARIA, here and in other repositories, instead of the six sandbox specs (spec 0033). `site/scripts/count-delivered.mjs` counts the other repositories from local clones and stores only their names and totals.
 
 ## 0.2.24 — 2026-12-27
 

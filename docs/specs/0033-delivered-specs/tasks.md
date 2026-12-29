@@ -1,6 +1,6 @@
 # Tasks: count the specs delivered with ARIA
 
-**Spec ID:** 0030
+**Spec ID:** 0033
 **Status:** Approved (asked for by the owner on 2026-12-27). Built directly, without an ARIA run, so by its own rule it does not count as delivered.
 
 ## Tasks

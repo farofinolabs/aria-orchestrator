@@ -1,4 +1,4 @@
-// How many specs were delivered with ARIA (spec 0030). A spec counts when its
+// How many specs were delivered with ARIA (spec 0033). A spec counts when its
 // requirements.md says `Implemented` and one of its documents cites an ARIA
 // run id. Everything here runs in Node; nothing reaches the browser.
 

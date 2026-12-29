@@ -1,4 +1,4 @@
-// Counts the specs delivered with ARIA in other repositories (spec 0030):
+// Counts the specs delivered with ARIA in other repositories (spec 0033):
 //
 //   node site/scripts/count-delivered.mjs [--write] <clone> [<clone>…]
 //
