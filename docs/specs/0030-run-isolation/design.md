@@ -1,7 +1,7 @@
 # Design: run isolation and guards
 
 **Spec ID:** 0030
-**Status:** Draft
+**Status:** Implemented (run 20261229T140836Z-70d78b, which carried T4 and T5 from 20261229T004621Z-f5dca2, commits 80f3be3 and c47ae6e; release 0.2.27); every R#.# verified by npm test (2161/2161). Not verified yet: one push from a second worktree while a task runs in the first, by hand, after the release. Known issues (final security reviews, nothing Critical or High): SEC-0030-F3 and F4 (Medium, already on main), F5, F6, F7, F11 and F12 (Low), in design.md section 8; the first five go to a new spec
 
 ## 1. Overview
 
@@ -144,13 +144,20 @@ their running tasks are refused. Rollback: revert the commit.
   next attempt; otherwise cancel the run and create another with `--carry`
   (P29). Known limit: a directory moved by a background process between two
   tasks, or before the first start of the run, is not seen. A line appended
-  between two tasks was not seen before this spec either.
+  between two tasks was not seen before this spec either. Known limit (F11,
+  Low): the record lives in the task states of the run, and only the states
+  of a task's dependencies are in its sensitive set. Code that edits, deletes
+  or corrupts a task state can remove a run from the record, or make the next
+  start take a new one. A line it then appends for that run is ignored and
+  listed. Before this spec the same edit, made to the running task's own
+  record, already hid such a line without listing it.
 - **F8 (R1.14):** `createCommand` copies into the new task state, and never
   into the `carried` entries of the contract, the items of the source
   state's `registry_ignored` that have exactly `event_id` and `run_id`, each
   in its valid form (P32). Known limit: the list of a source task that is not
   carried stays only in the source run, and the Lead reads it there before
-  cancelling.
+  cancelling. The same holds for a carried task that has to run again because
+  its files changed: its new state starts with no list (F12, Low).
 - **F9 (R1.15):** the collector compares the event id and the run id.
 - **F2 (R4.6):** the `uniq` check of `auditorSegmentProblem` counts operands
   as R4.6 says; it may count too many, never too few.

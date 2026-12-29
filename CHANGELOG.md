@@ -2,13 +2,18 @@
 
 ## Unreleased
 
+## 0.2.27 — 2026-12-29
+
+Ships spec 0030.
+
 ### Added
 
-- `aria run accept` returns, and stores in the task's state, the event id and run id of each approval of a sibling worktree's run that it ignored, as `registry_ignored`. `aria status <run> --json` lists them for each task, and the `orchestrate` skill tells the Lead to show the list to you before `aria-review` or `aria run close`.
+- `aria run accept` returns, and stores in the task's state, the event id and run id of each approval of a sibling worktree's run that it ignored, as `registry_ignored`. `aria status <run> --json` lists them for each task, also after `aria run create --carry`, and the `orchestrate` skill tells the Lead to show the list to you before `aria-review` or `aria run close`.
 
 ### Changed
 
 - `aria run accept` refuses a handoff whose `status` is not `completed` before any check, records nothing and names `aria run fail`.
+- `aria run accept` refuses a task when the directory of another run of this worktree disappeared from `.aria/runs/` since the task started, and names the run. Do not delete old runs while a task runs; putting the directory back clears the refusal.
 - `aria run start` refuses a task that is `running`, changes nothing and names `aria run fail`.
 - The push gate reads the command of a shell (`sh`, `bash`, `zsh`, `dash`, `ksh` or `fish`) that is an argument of a program it does not know, so a push or a release inside it is refused.
 - The push gate refuses a call that nests commands too deeply or holds too many of them, whatever its words, and says so.
@@ -22,14 +27,11 @@
 - Ordinary work in a sibling worktree, such as a new branch, a push with `-u`, a rejected approval or the approval of one of its runs, no longer makes `aria run accept` refuse a task here (#127). Any other change to the shared git config or the approval registry is still reported.
 - An `aria run accept` that ends after another attempt took over the task, or after the task stopped running, writes nothing more and fails with `attempt superseded:`. `aria-execute` records no failure for it.
 - When a `start` step gives no result, the `aria-execute` diagnosis says that one of those tasks shown as `running` has no worker, and to record `aria run fail` before running the workflow again.
+- The tool guard's check for read-only commands counts a lone `-`, and every word after the first operand or after `--`, as an operand of `uniq`, so `uniq - <file>` is refused as a write.
 
 ### Upgrading
 
 - Close or cancel open runs before you update. A task that is `running` during the update is refused by `accept` and has to be started in a new run.
-
-## 0.2.27 — 2026-12-29
-
-Ships spec 0030.
 
 ## 0.2.26 — 2026-12-28
 

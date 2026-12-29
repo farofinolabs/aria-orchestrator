@@ -1,14 +1,14 @@
 # Tasks: run isolation and guards
 
 **Spec ID:** 0030
-**Status:** Draft
+**Status:** Implemented (run 20261229T140836Z-70d78b, which carried T4 and T5 from 20261229T004621Z-f5dca2, commits 80f3be3 and c47ae6e; release 0.2.27); every R#.# verified by npm test (2161/2161). Not verified yet: one push from a second worktree while a task runs in the first, by hand, after the release. Known issues (final security reviews, nothing Critical or High): SEC-0030-F3 and F4 (Medium, already on main), F5, F6, F7, F11 and F12 (Low), in design.md section 8; the first five go to a new spec
 
 <!-- The version bump, the released CHANGELOG section and the Status: lines
      are the Lead's close-out after `aria run close`, not a task. -->
 
 ## Tasks
 
-- [ ] **T1** Write the failing tests for the final review's findings (`test`) → R1.10, R1.13, R1.14, R1.15, R1.16, R2.1, R4.6
+- [x] **T1** Write the failing tests for the final review's findings (`test`) → R1.10, R1.13, R1.14, R1.15, R1.16, R2.1, R4.6
 
   The tests of every other criterion were written and accepted, each proven
   red, in run `20261229T004621Z-f5dca2` (commit `80f3be3`). This task adds
@@ -64,7 +64,7 @@
     - node --check test/guard-followups.test.mjs
   ```
 
-- [ ] **T2** Keep this worktree's runs own, and the disclosure whole (`engine`) → R1.1, R1.2, R1.3, R1.4, R1.5, R1.6, R1.7, R1.8, R1.9, R1.10, R1.11, R1.12, R1.13, R1.14, R1.15, R1.16, R2.1, R2.2
+- [x] **T2** Keep this worktree's runs own, and the disclosure whole (`engine`) → R1.1, R1.2, R1.3, R1.4, R1.5, R1.6, R1.7, R1.8, R1.9, R1.10, R1.11, R1.12, R1.13, R1.14, R1.15, R1.16, R2.1, R2.2
 
   Sections 2 and 3 of design.md were accepted in run
   `20261229T004621Z-f5dca2`. This task fixes SEC-0030-F1, F8 and F9 as in
@@ -83,7 +83,7 @@
     - node --test test/e2e.test.mjs
   ```
 
-- [ ] **T3** Count every operand of `uniq` (`engine`) → R3.1, R3.2, R3.3, R4.1, R4.2, R4.3, R4.4, R4.5, R4.6
+- [x] **T3** Count every operand of `uniq` (`engine`) → R3.1, R3.2, R3.3, R4.1, R4.2, R4.3, R4.4, R4.5, R4.6
 
   Sections 4 and 5 of design.md were accepted in run
   `20261229T004621Z-f5dca2`. This task fixes SEC-0030-F2 as in section 8, and
@@ -101,7 +101,7 @@
     - node --test test/release-gate.test.mjs
   ```
 
-- [ ] **T4** Say what to do after a stop, in the skill and the CHANGELOG (`content`) → R1.10, R5.2
+- [x] **T4** Say what to do after a stop, in the skill and the CHANGELOG (`content`) → R1.10, R5.2
 
   ```yaml task-meta
   id: T4
@@ -115,7 +115,7 @@
     - node bin/aria.mjs validate contracts
   ```
 
-- [ ] **T5** Correct the workflow results (`engine`) → R2.3, R5.1, R5.3
+- [x] **T5** Correct the workflow results (`engine`) → R2.3, R5.1, R5.3
 
   ```yaml task-meta
   id: T5
@@ -130,7 +130,7 @@
     - node bin/aria.mjs validate workflows
   ```
 
-- [ ] **T6** Run the full suite on the integrated change (`test`) → R1.1, R1.5, R2.1, R3.1, R4.1, R5.1
+- [x] **T6** Run the full suite on the integrated change (`test`) → R1.1, R1.5, R2.1, R3.1, R4.1, R5.1
 
   Writes nothing.
 
@@ -150,6 +150,6 @@
 
 ## Done criteria
 
-- [ ] Every R#.# verified, or listed as unverified with the reason.
-- [ ] No open Critical or High finding in the final `security` review.
-- [ ] `Status:` updated in the three files at close-out, by the Lead.
+- [x] Every R#.# verified, or listed as unverified with the reason.
+- [x] No open Critical or High finding in the final `security` review.
+- [x] `Status:` updated in the three files at close-out, by the Lead.
