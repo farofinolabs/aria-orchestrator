@@ -9,7 +9,8 @@
 // Rules:
 // - always, with or without a run, for any actor: nobody writes the approval
 //   registry (`<git-common-dir>/aria/`), any `.git`, or a worktree pointer,
-//   and nobody calls the approval hooks or the registry library through Bash;
+//   and nobody calls the approval hooks or the registry library through Bash,
+//   by name or by a glob that matches one of their files (spec 0030);
 // - always, for a subagent: no write to run state (`.aria/`, except
 //   `.aria/handoffs/`), no lead-only run command, no `aria spec worktree`, no
 //   opaque `node`, no `git push`, `gh release` (but `view` and `list`) or
@@ -23,13 +24,14 @@
 //   sensitive set; `mcp__*` and `NotebookEdit` denied; read-only agents run
 //   only allow-listed read commands, with allowed flags per command; the
 //   `pr` agent only publishes and reads with `gh`; no subagent runs
-//   `aria release prepare`.
+//   `aria release prepare`, or a command with an operand in a `.git` or in the
+//   repository's git dir unless it only reads (spec 0030).
 //
 // Usage: node hooks/tool-guard.mjs   (hook: the event's JSON on stdin)
 // Registered with `|| exit 2`, so a crash, including a module that fails to
 // load, blocks the tool.
 
-import { existsSync, lstatSync, readdirSync, readFileSync, readlinkSync, realpathSync } from "node:fs";
+import { existsSync, lstatSync, readdirSync, readFileSync, readlinkSync, realpathSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join, posix, relative, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -40,9 +42,11 @@ import {
 	isOneCommand,
 	joinContinuations,
 	prApiAllowed,
+	simpleCommands,
 	startsAnotherCommand,
 	subagentReleaseProblem,
 } from "../lib/push-gate.mjs";
+import { hardenedGit } from "../lib/run-evidence.mjs";
 import { approvedRunPlan, unfinishedRunsHere } from "../lib/run-state.mjs";
 import { feedsInterpreterHeredoc, shellTokens, withoutHeredocBodies } from "../lib/shell-tokens.mjs";
 
@@ -322,7 +326,241 @@ const CHANNEL_STEM = /prompt-hook|question-hook|approval-registry|approval-event
 const TEST_SUFFIX = ".test.mjs";
 const SHELL_REWRITE = /[$`{}|;&<>()\n]/;
 
-export function namesApprovalChannel(command) {
+// --- Globs of the channel's files (spec 0030, R4.1, R4.3 to R4.5) ------------
+
+const VARIABLE = /\$\{[^}]*\}|\$[A-Za-z_][A-Za-z0-9_]*|\$[0-9@*#?$!-]/g;
+const GLOB = /[*?]|\[[^\]]+\]/;
+// `*` with an optional extension stays allowed, as in spec 0009 R3.3.
+const ANY_NAME = /^\*+(\.[A-Za-z0-9]+)?$/;
+const BRACE_LIMIT = 256;
+
+const fold = (text) => text.toUpperCase().toLowerCase();
+
+// The first brace of a word a shell expands: its bounds and alternatives.
+function findBrace(word) {
+	for (let start = word.indexOf("{"); start >= 0; start = word.indexOf("{", start + 1)) {
+		if (word[start - 1] === "$") continue;
+		let depth = 0;
+		let from = start + 1;
+		const alternatives = [];
+		for (let at = start; at < word.length; at += 1) {
+			if (word[at] === "{") depth += 1;
+			else if (word[at] === "," && depth === 1) {
+				alternatives.push(word.slice(from, at));
+				from = at + 1;
+			} else if (word[at] === "}") {
+				depth -= 1;
+				if (depth > 0) continue;
+				const last = word.slice(from, at);
+				if (alternatives.length > 0) return { start, end: at + 1, alternatives: [...alternatives, last] };
+				const range = /^(?:(-?\d+)\.\.(-?\d+)|([A-Za-z])\.\.([A-Za-z]))(?:\.\.-?\d+)?$/.exec(last);
+				if (!range) break;
+				const [first, final] = range[1] === undefined ? [range[3], range[4]].map((c) => c.charCodeAt(0)) : [range[1], range[2]].map(Number);
+				const size = Math.abs(final - first) + 1;
+				const step = Math.sign(final - first);
+				// A step only leaves some of these out.
+				const values = Array.from({ length: Math.min(size, BRACE_LIMIT + 1) }, (_, index) => {
+					const value = first + step * index;
+					return range[1] === undefined ? String.fromCharCode(value) : String(value);
+				});
+				return { start, end: at + 1, alternatives: values };
+			}
+		}
+	}
+	return null;
+}
+
+// The words a shell makes of a word's braces; `null` when there are too many.
+function braceWords(word) {
+	// The search for a brace grows with the square of the word.
+	if (word.length > 4096 && word.includes("{")) return null;
+	const queue = [word];
+	const done = [];
+	while (queue.length > 0) {
+		const current = queue.pop();
+		const brace = findBrace(current);
+		if (!brace) {
+			done.push(current);
+			continue;
+		}
+		for (const alternative of brace.alternatives) queue.push(current.slice(0, brace.start) + alternative + current.slice(brace.end));
+		if (queue.length + done.length > BRACE_LIMIT) return null;
+	}
+	return done;
+}
+
+// `[…]` without its brackets, as a test of one character. A POSIX class takes
+// any.
+function classTest(body) {
+	if (body.includes("[")) return () => true;
+	const negated = /^[!^]/.test(body);
+	const set = negated ? body.slice(1) : body;
+	return (char) => {
+		let found = false;
+		for (let at = 0; at < set.length; at += 1) {
+			if (set[at + 1] === "-" && at + 2 < set.length) {
+				found ||= char >= set[at] && char <= set[at + 2];
+				at += 2;
+			} else found ||= char === set[at];
+		}
+		return found !== negated;
+	};
+}
+
+// A shell glob held against one name. No regular expression: many `*` would
+// make one backtrack for ever.
+function globMatches(pattern, name) {
+	const bracket = /\[[!^]?\]?(?:\[[:.=][^\]]*\]|[^\]])*\]/y;
+	let ends = new Set([0]);
+	for (let at = 0; at < pattern.length && ends.size > 0; at += 1) {
+		const char = pattern[at];
+		if (char === "*") {
+			const first = Math.min(...ends);
+			ends = new Set(Array.from({ length: name.length - first + 1 }, (_, index) => first + index));
+			continue;
+		}
+		let test = char === "?" ? () => true : (other) => other === char;
+		bracket.lastIndex = at;
+		const found = char === "[" ? bracket.exec(pattern) : null;
+		if (found) {
+			test = classTest(found[0].slice(1, -1));
+			at += found[0].length - 1;
+		}
+		ends = new Set([...ends].filter((end) => end < name.length && test(name[end])).map((end) => end + 1));
+	}
+	return ends.has(name.length);
+}
+
+// As the shell matches it, or as a file system that folds case would.
+const matchesName = (pattern, name) => globMatches(pattern, name) || globMatches(fold(pattern), fold(name));
+
+// Only names are read. A directory that is not there holds none; `null` is one
+// that cannot be read (R4.3).
+function namesIn(directory) {
+	try {
+		return readdirSync(directory);
+	} catch (error) {
+		return error.code === "ENOENT" || error.code === "ENOTDIR" ? [] : null;
+	}
+}
+
+// Whether a word holds a glob of a channel file. `dirs` are the directories it
+// may be read from; `unknown` says one of them cannot be told (R4.5).
+function globNamesChannel(piece, { dirs, unknown }) {
+	if (!/[*?[{]/.test(piece)) return false;
+	const expanded = braceWords(piece);
+	// Too many to expand: any name, and none of them is exempt.
+	const words = expanded ?? [`${piece.slice(0, piece.indexOf("{"))}*${piece.slice((piece.lastIndexOf("}") + 1) || piece.length)}`];
+	const braced = !expanded || expanded.length > 1 || expanded[0] !== piece;
+	return words.some((word) => {
+		const parts = word.split("/");
+		return parts.some((part, index) => {
+			if (part === "" || (!braced && !GLOB.test(part.replace(VARIABLE, "")))) return false;
+			if (expanded && ANY_NAME.test(part)) return false;
+			const pattern = part.replace(VARIABLE, "*");
+			if (!APPROVAL_CHANNEL_FILES.some((name) => matchesName(pattern, name))) return false;
+			const prefix = parts.slice(0, index).map((entry) => `${entry}/`).join("");
+			if (/[$`*?{]|\[[^\]]+\]/.test(prefix) || prefix.startsWith("~")) return true;
+			if (unknown && !isAbsolute(prefix)) return true;
+			return (isAbsolute(prefix) ? [prefix] : dirs.map((dir) => `${dir}/${prefix}`)).some((directory) => {
+				const names = namesIn(directory);
+				return names === null || names.some((name) => APPROVAL_CHANNEL_FILES.includes(fold(name)) && matchesName(pattern, name));
+			});
+		});
+	});
+}
+
+function isDirectory(path) {
+	try {
+		return statSync(path).isDirectory();
+	} catch {
+		return false;
+	}
+}
+
+// Reads the command's words in order, following `cd` and `pushd` (R4.5). A move
+// that may not happen keeps the directory it left as well.
+function globsApprovalChannel(command, cwd) {
+	// Substitutions are expansions of the word that holds them; what they run
+	// is read after the rest.
+	const inner = [];
+	let text = command.replace(QUOTING, "").replace(/\$\{[^}]*\}/g, "$_");
+	for (let round = 0; round < 16; round += 1) {
+		const next = text.replace(/\$\(([^()]*)\)|`([^`]*)`|[<>]\(([^()]*)\)/g, (_, dollar, tick, process) => {
+			inner.push(dollar ?? tick ?? process);
+			return "$_";
+		});
+		if (next === text) break;
+		text = next;
+	}
+	const seen = new Set([cwd]);
+	let dirs = [cwd];
+	let unknown = false;
+
+	const read = (source) => {
+		// A redirection starts no command, and `[[:alpha:]]` is not cut at `:`.
+		const parts = source
+			.replace(/\d*>&(\d+|-)?|&>>?/g, " > ")
+			.replace(/\[[!^]?(?:[^\][\s/]*\[:[a-z]+:\])+[^\][\s/]*\]/g, "?")
+			.split(/(\|\||&&|;|\||&|\n|\(|\))/);
+		let grouped = 0;
+		let conditional = false;
+		for (let at = 0; at < parts.length; at += 2) {
+			const before = parts[at - 1] ?? "";
+			const after = parts[at + 1] ?? "";
+			if (before === "(") grouped += 1;
+			if (before === ")") grouped -= 1;
+			if (before === ";" || before === "\n") conditional = false;
+			const words = parts[at].split(/[\s<>]+/).filter(Boolean);
+			const head = words.findIndex((word) => !/^\w+=/.test(word) && !SHELL_LEAD_WORDS.has(word) && word !== "{" && word !== "command");
+			for (const [index, word] of words.entries()) {
+				if (word.split(/[=:]/).some((piece) => globNamesChannel(piece, { dirs, unknown }))) return true;
+				if (word !== "cd" && word !== "pushd" && word !== "popd") continue;
+				const target = words.slice(index + 1).find((entry) => !entry.startsWith("-") || entry === "-");
+				// Run here for sure: the command's own `cd`, outside a group or a
+				// pipe, after nothing that may skip it.
+				const sure =
+					index === head &&
+					grouped <= 0 &&
+					before !== "(" &&
+					before !== "|" &&
+					after !== "|" &&
+					after !== "&" &&
+					before !== "||" &&
+					(before !== "&&" || !conditional);
+				if (word === "popd" || target === "-" || (word === "pushd" && target === undefined)) {
+					dirs = [...seen].slice(0, 16);
+					// Too many places to follow.
+					unknown ||= seen.size > 16;
+				} else if (target === undefined || /[$`*?[{]/.test(target) || target.startsWith("~")) {
+					unknown = true;
+				} else {
+					const moved = dirs.map((dir) => resolve(dir, target));
+					for (const dir of moved) seen.add(dir);
+					if (sure && moved.every(isDirectory)) {
+						dirs = moved;
+						if (isAbsolute(target)) unknown = false;
+					} else dirs = [...new Set([...dirs, ...moved])];
+					// Too many places to follow.
+					if (dirs.length > 16) {
+						dirs = [cwd];
+						unknown = true;
+					}
+				}
+			}
+			if (head >= 0 && !["cd", "pushd"].includes(words[head])) conditional = true;
+		}
+		return false;
+	};
+
+	if (read(text)) return true;
+	if (inner.length === 0) return false;
+	dirs = [...seen].slice(0, 16);
+	unknown ||= seen.size > 16;
+	return inner.some(read);
+}
+
+export function namesApprovalChannel(command, cwd = process.cwd()) {
 	// Lower case: on a case-insensitive file system (macOS by default)
 	// `PROMPT-HOOK.MJS` opens the same file. Upper case first, so the long s
 	// (U+017F), which APFS folds to `s`, becomes `s` too. Quotes and
@@ -349,7 +587,9 @@ export function namesApprovalChannel(command) {
 			if (naming && APPROVAL_CHANNEL_NAMES.some((name) => pattern.test(name))) return true;
 		}
 	}
-	return false;
+	// R4.1 (spec 0030): a glob, however short, read against the directory. The
+	// original text: a directory keeps its case.
+	return globsApprovalChannel(command, cwd);
 }
 
 // Code opaque to the guard, denied to a subagent in any state: `node` as a
@@ -742,6 +982,83 @@ function subagentRunStateProblem(root, cwd, tool, input, path, agentType) {
 	return null;
 }
 
+// --- Operands in the git dir (spec 0030, R4.2) -------------------------------
+
+const WRITING_REDIRECTIONS = new Set([">", ">>", ">|", "&>", "&>>", "<>", ">&"]);
+// `sort` writes with its `-o` or `-T` inside a cluster or a shortened long
+// option too, which the auditors' check does not read.
+const SORT_WRITES = /^-[A-Za-z]*[oT]|^--(o|t|co)/;
+
+const onlyReads = (tokens) =>
+	auditorSegmentProblem(tokens) === null &&
+	!(tokens[0]?.replace(/^\/usr\/bin\//, "") === "sort" && tokens.some((token) => SORT_WRITES.test(token)));
+
+// The paths a word of a command may hand over: itself, or the value attached
+// to an option (`--log-file=.git/x`, `-o.git/x`).
+function operandPaths(word, optionsEnded) {
+	if (!word.startsWith("-")) return [word];
+	const paths = optionsEnded ? [word] : [];
+	const equals = word.indexOf("=");
+	if (equals > 0) paths.push(word.slice(equals + 1));
+	if (!word.startsWith("--")) {
+		for (let at = 2; at < Math.min(word.length, 32) && /[A-Za-z0-9]/.test(word[at - 1]); at += 1) paths.push(word.slice(at));
+	}
+	return paths;
+}
+
+function gitDirProblem(root, cwd, command) {
+	const realRoot = realTarget(root, root) ?? resolve(root);
+	const rootPath = foldCase(realRoot);
+	// Asked of git, not of `resolveCommonDir`: that one gives no answer for a
+	// separate git dir. A failure here denies the call.
+	let found;
+	const gitDirs = () =>
+		(found ??= hardenedGit(realRoot, ["rev-parse", "--path-format=absolute", "--git-dir", "--git-common-dir"], {
+			env: { GIT_DIR: undefined, GIT_COMMON_DIR: undefined, GIT_WORK_TREE: undefined },
+		})
+			.split("\n")
+			.filter(Boolean)
+			.map((dir) => foldCase(realTarget(realRoot, dir) ?? dir)));
+
+	// Symbolic links resolved. What cannot be resolved counts as inside.
+	const reaches = (base, path) =>
+		(braceWords(path) ?? [path]).some((word) => {
+			if (word === "") return false;
+			const real = realTarget(base, word.replace(/^~(?=\/|$)/, () => homedir()));
+			if (real === null) return true;
+			const target = foldCase(real);
+			const local = inside(target, rootPath);
+			// A worktree inside its common dir: its own paths are not in it.
+			if (gitDirs().some((dir) => inside(target, dir) && !(local && inside(rootPath, dir)))) return true;
+			return (local ? relative(rootPath, target) : target).split(sep).includes(".git");
+		});
+	const problem = (path) =>
+		`${path} is in a \`.git\` directory or in the repository's git dir: only a command that reads goes there`;
+
+	let base = cwd;
+	for (const { words, redirects, grouped } of simpleCommands(command)) {
+		for (const { op, target } of redirects) {
+			if (!target || !WRITING_REDIRECTIONS.has(op) || (op === ">&" && /^(\d+|-)$/.test(target.value))) continue;
+			if (reaches(base, target.value)) return problem(target.value);
+		}
+		let at = 0;
+		while (at < words.length && (SHELL_LEAD_WORDS.has(words[at].value) || words[at].value === "{")) at += 1;
+		const tokens = words.slice(at).map((word) => word.value);
+		if (!onlyReads(tokens)) {
+			let optionsEnded = false;
+			for (const token of tokens.slice(1)) {
+				const found = operandPaths(token, optionsEnded).find((path) => reaches(base, path));
+				if (found !== undefined) return problem(found);
+				optionsEnded ||= token === "--";
+			}
+		}
+		if (tokens[0] !== "cd" && tokens[0] !== "pushd") continue;
+		const target = tokens.slice(1).find((token) => !token.startsWith("-"));
+		if (!grouped && target !== undefined && isDirectory(resolve(base, target))) base = resolve(base, target);
+	}
+	return null;
+}
+
 // --- A run open in this worktree (spec 0028) --------------------------------
 
 // The options `git` takes before its subcommand that have a value of their own.
@@ -959,7 +1276,7 @@ function decideCall(payload, { root }) {
 	const path = isWrite ? canonicalPath(root, cwd, input.file_path ?? input.notebook_path) : null;
 
 	// In any state, for any actor.
-	if (tool === "Bash" && namesApprovalChannel(command)) {
+	if (tool === "Bash" && namesApprovalChannel(command, cwd)) {
 		return deny("the approval channel is not called through Bash");
 	}
 	const protectedTargets = isWrite
@@ -1020,6 +1337,11 @@ function decideCall(payload, { root }) {
 	}
 
 	if (tool === "Bash") {
+		// Spec 0030, R4.2: every subagent, whatever it may write.
+		if (payload.agent_id) {
+			const problem = gitDirProblem(root, cwd, command);
+			if (problem) return deny(problem);
+		}
 		if (actor === "pr") {
 			const problem = prCommandProblem(command);
 			return problem ? deny(`pr: ${problem}`) : null;

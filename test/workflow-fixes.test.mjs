@@ -810,7 +810,8 @@ test("R3.11: a printed blocks_dispatch that differs from the security result is 
 		assert.equal(callsOf(planned, "record-review").length, 1, context);
 		assert.deepEqual(planned.result.security?.findings, FINDINGS, context);
 		assert.equal(planned.result.security.blocks_dispatch, reviewed, context);
-		assert.equal(planned.result.ok, !reviewed, context);
+		// R5.3 (spec 0030): a blocking record keeps `ok` false.
+		assert.equal(planned.result.ok, !reviewed && printed !== true, context);
 		assert.match(planned.result.next, /not recorded/, context);
 	}
 	const same = await planWith({

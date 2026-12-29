@@ -392,6 +392,11 @@ ${oneLineJson(handoff)}`,
 				const unresolved = (why) => ({ taskId, started, handoff, accepted: null, unresolved: why });
 				// `running` would not prove that `accept` ended (R4.6).
 				if (accepted?.timed_out === true) return unresolved("aria run accept did not finish in the foreground");
+				// The controller's own fixed start, never a match inside the text: what
+				// a worker wrote cannot trigger it (spec 0030, R2.3).
+				if (accepted?.ok !== true && typeof accepted?.error === "string" && accepted.error.startsWith("attempt superseded:")) {
+					return { ...unresolved("another attempt owns the task"), superseded: true };
+				}
 				// A refusal (findings) is already a failure on record.
 				const decided = accepted && (accepted.ok === true || (Array.isArray(accepted.findings) && accepted.findings.length > 0));
 				if (decided) return { taskId, started, handoff, accepted };
@@ -435,7 +440,8 @@ ${oneLineJson(handoff)}`,
 	// A task whose start or accept is unknown ends this workflow after the round.
 	const round = outcomes.filter((entry) => entry.round === rounds);
 	const name = (entries, field) => entries.map((entry) => `${entry.taskId} (${entry[field]})`).join(", ");
-	const unresolved = round.filter((entry) => entry.unresolved);
+	const unresolved = round.filter((entry) => entry.unresolved && !entry.superseded);
+	const superseded = round.filter((entry) => entry.superseded);
 	const unstarted = round.filter((entry) => entry.unstarted);
 	const stops = [];
 	if (unresolved.length > 0) {
@@ -443,7 +449,14 @@ ${oneLineJson(handoff)}`,
 			`nothing recorded for ${name(unresolved, "unresolved")}: wait for any aria run accept to end and check aria status; for a task still running after that, run aria run accept again by hand or record aria run fail`,
 		);
 	}
-	if (unstarted.length > 0) stops.push(`nothing recorded for ${name(unstarted, "unstarted")}: check aria status`);
+	if (superseded.length > 0) {
+		stops.push(`nothing recorded for ${name(superseded, "unresolved")}: check aria status and record nothing for it`);
+	}
+	if (unstarted.length > 0) {
+		stops.push(
+			`nothing recorded for ${name(unstarted, "unstarted")}: check aria status; one of these shown as running has no worker, and aria run fail has to be recorded for it before the next run of aria-execute`,
+		);
+	}
 	if (stops.length > 0) {
 		return { ok: false, run: runId, diagnosis: `${stops.join(". ")}. Then run aria-execute again`, outcomes, ...tokenReport() };
 	}
