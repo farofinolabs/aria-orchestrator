@@ -128,3 +128,35 @@ text. Levels 5 to 8 of a shell string are now read instead of refused.
 
 No stored file is rewritten. Close or cancel open runs before the update, or
 their running tasks are refused. Rollback: revert the commit.
+
+## 8. Fixes after the final review
+
+- **F1 (R1.13):** `sensitiveSnapshot` gets one more string entry,
+  `.aria/runs`, with the sorted names in that directory. Recording the names
+  alone is not enough: code run in one task could move a run's directory away
+  and code run in the next could append the approval. So
+  `sensitiveChanges`, when it has a context, reports the entry when a name of
+  the start is missing now, and ignores new names. Without a context it
+  compares for equality. `isSiblingRun` refuses a run id that is in the
+  record of the start or present now. A record with no such entry is a
+  change, like any old shape (section 2).
+- **F8 (R1.14):** `createCommand` copies `registry_ignored` from the source
+  run's task state when it is an array.
+- **F9 (R1.15):** the collector compares the event id and the run id.
+- **F2 (R4.6):** the `uniq` check of `auditorSegmentProblem` counts operands
+  as `uniq` reads them.
+- **Tests added for behaviour the review found untested:** the second
+  comparison of R1.10, R1.16, and R2.1 during a differential check.
+
+Left for a new spec, none of them weaker than before this spec, except F5:
+
+- **F3 (Medium):** `auditorSegmentProblem` allows `sort -ro x`,
+  `sort --out=x` and `sort --compress-program` to read-only agents.
+- **F4 (Medium):** a word with many `*` makes the tool guard outlast its
+  time limit.
+- **F5 (Low):** the new glob and operand checks have slow inputs of the same
+  class as F4.
+- **F6 (Low):** a glob (`.gi?/x`), a `key=value` operand (`make OUT=.git/x`),
+  `bash -lc`, a variable or a substitution reaches `.git` past R4.2.
+- **F7 (Low):** zsh glob groups, `env -C`, `CDPATH` and `find -exec` reach a
+  channel file past R4.1.

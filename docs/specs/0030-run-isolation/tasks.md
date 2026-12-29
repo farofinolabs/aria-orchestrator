@@ -8,29 +8,32 @@
 
 ## Tasks
 
-- [ ] **T1** Write the failing tests (`test`) → R1.1, R1.2, R1.3, R1.4, R1.5, R1.6, R1.7, R1.8, R1.9, R1.10, R1.11, R1.12, R2.1, R2.2, R2.3, R3.1, R3.2, R3.3, R4.1, R4.2, R4.3, R4.4, R4.5, R5.1, R5.2, R5.3
+- [ ] **T1** Write the failing tests for the final review's findings (`test`) → R1.10, R1.13, R1.14, R1.15, R1.16, R2.1, R4.6
 
-  One file per implementing task, on repositories built under `os.tmpdir()`:
-  - `test/run-isolation.test.mjs` (R1, R2.1, R2.2): two worktrees of one
-    repository, each case from the main checkout and from the linked one.
-    These do not refuse the task: a branch, a push with `-u`, a rejection
-    and a sibling run's event, which is then in the result and in the task
-    state. These do: each key family of R1.3, a config replaced by a
-    symlink, each kind of own branch, an edited old event, an event of this
-    run, of another run of this worktree and of each release type, a
-    mismatched consumed entry and a cut line. A retry still reports a change
-    made in attempt 1, and a second `start` is refused. For R2.1, the state
-    changes while the verification runs. The registry lines and consumed
-    entries are made with the functions of `lib/approval-registry.mjs` or
-    the real commands, never by hand, except the malformed ones.
-  - `test/guard-followups.test.mjs` (R3, R4): both sides of each criterion,
-    with every example of the text, a fixture that has a `hooks/` directory
-    and the time limit of R3.3.
-  - `test/skill-stops.test.mjs` (R5.2 and the skill sentence of R1.10).
-  - `test/workflow-stops.test.mjs` (R2.3, R5.1, R5.3).
+  The tests of every other criterion were written and accepted, each proven
+  red, in run `20261229T004621Z-f5dca2` (commit `80f3be3`). This task adds
+  the cases below (design.md section 8). Every existing case keeps its
+  assertions.
 
-  In `test/workflow-fixes.test.mjs`, only the `ok` assertion of the case
-  where the recorded review blocks and this one does not may change (R5.3).
+  In `test/run-isolation.test.mjs`, from the main checkout and from the
+  linked one:
+  - **R1.13:** another run's entry moved away during the task, with an
+    approval of that run appended, is refused; moved away with no approval is
+    refused too, and names `.aria/runs`; a run created during the task is not
+    a change, and an approval of that new run is refused.
+  - **R1.14:** a task carried to a new run keeps `registry_ignored` in
+    `aria status <run> --json`.
+  - **R1.15:** two appended lines with one event id and two sibling run ids
+    are both listed.
+  - These may be green from the start: a config change made after the last
+    verification is refused (R1.10); a config git cannot parse accepts
+    nothing and the error names it (R1.16); an attempt superseded during a
+    differential check writes no more evidence (R2.1).
+
+  In `test/guard-followups.test.mjs`:
+  - **R4.6:** `uniq - .git/x`, `uniq -c - .git/x` and `uniq -- - .git/x` are
+    denied to a subagent while a task runs, and `uniq - out` to a read-only
+    agent; `uniq -c a`, `uniq -` and `sort a | uniq -c` stay allowed.
 
   ```yaml task-meta
   id: T1
@@ -38,25 +41,19 @@
   allowed_paths:
     - test/run-isolation.test.mjs
     - test/guard-followups.test.mjs
-    - test/skill-stops.test.mjs
-    - test/workflow-stops.test.mjs
-    - test/workflow-fixes.test.mjs
   expect_red:
     - node --test test/run-isolation.test.mjs
     - node --test test/guard-followups.test.mjs
-    - node --test test/skill-stops.test.mjs
-    - node --test test/workflow-stops.test.mjs
   verification:
     - node --check test/run-isolation.test.mjs
     - node --check test/guard-followups.test.mjs
-    - node --check test/skill-stops.test.mjs
-    - node --check test/workflow-stops.test.mjs
-    - node --check test/workflow-fixes.test.mjs
   ```
 
-- [ ] **T2** Compare the shared git files by content and recheck the attempt (`engine`) → R1.1, R1.2, R1.3, R1.4, R1.5, R1.6, R1.7, R1.8, R1.9, R1.10, R1.11, R1.12, R2.1, R2.2
+- [ ] **T2** Keep this worktree's runs own, and the disclosure whole (`engine`) → R1.1, R1.2, R1.3, R1.4, R1.5, R1.6, R1.7, R1.8, R1.9, R1.10, R1.11, R1.12, R1.13, R1.14, R1.15, R1.16, R2.1, R2.2
 
-  As in design.md sections 2 and 3.
+  Sections 2 and 3 of design.md were accepted in run
+  `20261229T004621Z-f5dca2`. This task fixes SEC-0030-F1, F8 and F9 as in
+  section 8. R1.16 needs no change in the code.
 
   ```yaml task-meta
   id: T2
@@ -71,15 +68,16 @@
     - node --test test/e2e.test.mjs
   ```
 
-- [ ] **T3** Close the push gate and tool guard gaps (`engine`) → R3.1, R3.2, R3.3, R4.1, R4.2, R4.3, R4.4, R4.5
+- [ ] **T3** Count the operands of `uniq` as it reads them (`engine`) → R3.1, R3.2, R3.3, R4.1, R4.2, R4.3, R4.4, R4.5, R4.6
 
-  As in design.md sections 4 and 5.
+  Sections 4 and 5 of design.md were accepted in run
+  `20261229T004621Z-f5dca2`. This task fixes SEC-0030-F2 as in section 8, and
+  nothing else in the guard.
 
   ```yaml task-meta
   id: T3
   depends_on: [T1, T2]
   allowed_paths:
-    - lib/push-gate.mjs
     - hooks/tool-guard.mjs
   verification:
     - node --test test/guard-followups.test.mjs

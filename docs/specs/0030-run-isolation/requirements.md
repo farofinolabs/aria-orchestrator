@@ -91,6 +91,18 @@ closes the gaps left in the push gate (#133), in the tool guard (#70, items
   the `config` file SHALL be reported.
 - **R1.12** WHEN the last registry line has no newline or a new consumed
   entry is empty, `accept` SHALL read it once more before it reports it.
+- **R1.13** The runs of this worktree SHALL be the ones with an entry in its
+  `.aria/runs/` when the task started or when `accept` compares. IF an entry
+  that was there when the task started is gone, THEN `accept` SHALL report
+  `.aria/runs`. A new entry is not a change (SEC-0030-F1).
+- **R1.14** WHEN `run create --carry` carries a task whose state has
+  `registry_ignored`, the new run's state of that task SHALL keep the list,
+  so that `aria status <run> --json` still shows it (SEC-0030-F8).
+- **R1.15** IF two ignored lines have the same event id and different run
+  ids, THEN `registry_ignored` SHALL list both (SEC-0030-F9).
+- **R1.16** IF git cannot parse the common `config` file, `accept` MAY stop
+  with an error that names the file instead of a finding; it SHALL accept
+  nothing.
 
 ### R2. As the Lead, I want `accept` to decide only for the attempt it checked, so that a late answer changes nothing
 
@@ -159,6 +171,10 @@ closes the gaps left in the push gate (#133), in the tool guard (#70, items
   channel file, THEN the guard SHALL deny the call without reading any
   directory. Examples: `node h*/q*` and
   `node $CLAUDE_PLUGIN_ROOT/hooks/q*`.
+- **R4.6** The guard's check for read-only agents SHALL count a lone `-`,
+  and every word after `--`, as an operand of `uniq`, so that
+  `uniq - .git/x` and `uniq -- - .git/x` are refused as writes, by R4.2 and
+  for a read-only agent (SEC-0030-F2).
 
 ### R5. As the Lead, I want every stop of a workflow to say what to do, so that I do not repeat a step that is still running
 
@@ -193,3 +209,7 @@ None. The owner decided on 2026-12-28:
 4. P57 (`git` with no visible subcommand after an unknown program), P58 (an
    alias that runs a push), P60 (zsh's `=(…)`) and P61 (two false refusals)
    stay known risks.
+
+On 2026-12-29, after the final review of run `20261229T004621Z-f5dca2`, the
+owner decided to fix SEC-0030-F1, F2, F8 and F9 before the merge (R1.13 to
+R1.15, R4.6). F3 to F7 go to a new spec (design.md section 8).
