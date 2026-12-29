@@ -24,9 +24,12 @@ does; `aria.config.json` holds this repository's own agents and paths.
 - **Pull requests are opened by the `farofino-bot` GitHub App, never by a
   personal account.** `main` needs the approval of the code owner
   (`.github/CODEOWNERS`), and nobody can approve their own pull request.
-- Before you open one, check which account you would use (`gh auth status`).
-  If you do not have the bot's token, stop and ask the owner. Do not open it
-  with a personal account, and do not look for the token yourself.
+- Open every pull request with `farofino-pr` (see `farofinolabs/pr-bot`),
+  never with `gh pr create`. Push the branch first. It opens a draft;
+  `--ready` opens it ready for review.
+- If the command is missing or fails, stop and ask the owner. Do not open the
+  pull request with a personal account, and do not look for the bot's key or
+  token yourself.
 - GitHub cannot change a pull request's author. One opened by the wrong
   account is closed and opened again by the bot, from the same branch.
 - The owner approves and merges. An agent never does, and never pushes to

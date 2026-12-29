@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 0.2.28 — 2026-12-29
+
+### Changed
+
+- This repository's `AGENTS.md` says to open every pull request with `farofino-pr`, never with `gh pr create`. Nothing changes in the plugin.
+
 ## 0.2.27 — 2026-12-29
 
 Ships spec 0030.
