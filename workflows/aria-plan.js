@@ -301,7 +301,7 @@ function nextText() {
 }
 
 return {
-	ok: !securityMissing && !(security && security.blocks_dispatch),
+	ok: !securityMissing && !(security && security.blocks_dispatch) && recordedBlocks !== true,
 	spec,
 	reality,
 	plan,
