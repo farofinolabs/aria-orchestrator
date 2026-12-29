@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+## 0.2.29 — 2026-12-29
+
+Ships spec 0033.
+
+### Changed
+
+- The project page shows how many specs were delivered with ARIA, here and in other repositories, instead of the six sandbox specs (spec 0033). `site/scripts/count-delivered.mjs` counts the other repositories from local clones and stores only their names and totals.
+
 ## 0.2.28 — 2026-12-29
 
 ### Changed

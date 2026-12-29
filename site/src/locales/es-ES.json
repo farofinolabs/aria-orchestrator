@@ -44,9 +44,10 @@
   "made": {
     "label": "Origen",
     "title": "Construido consigo mismo.",
-    "text": "Extraído del orquestador que construye bernardo-pet y validado con seis specs reales en un sandbox. Desde la spec 0004, cada spec de ARIA pasó por su propio plan, aprobación y aceptación basada en evidencia.",
-    "specs": "specs reales validadas",
-    "since": "construido consigo mismo desde la spec",
+    "text": "Extraído del orquestador que construye bernardo-pet y validado primero con seis specs reales en un sandbox. ARIA se construye consigo mismo desde la spec 0004 y ahora también entrega las specs de bernardo-pet.",
+    "specs": "specs entregadas con ARIA",
+    "elsewhere": "de ellas fuera del repositorio del propio ARIA",
+    "counted": "Una spec cuenta cuando está implementada en la rama por defecto y cita su run de ARIA. Otros repositorios contados el {date}.",
     "click": "1 clic",
     "clickLabel": "para aprobar un plan",
     "hooks": "hooks vigilan cada llamada a herramienta",
