@@ -101,10 +101,11 @@ gate refuse the usual ways around it.
 
 ## 6. Open questions
 
+Decided by the owner on 2026-12-29: this repository sets the option to
+`farofino-pr` in the same release, as a close-out step of the Lead, because no
+agent owns `aria.config.json`. Spec 0035 is implemented before this one.
+
 For the owner, before the plan:
 
-1. Should this repository set the option to `farofino-pr` in the same release?
-   Proposed: yes, as a close-out step of the Lead, because no agent owns
-   `aria.config.json`.
-2. Should R3 also stop the owner's own `gh pr create` typed with `!` in the
+1. Should R3 also stop the owner's own `gh pr create` typed with `!` in the
    prompt? Proposed: no. The gate only sees the calls of agents.
