@@ -2,6 +2,24 @@
 
 ## Unreleased
 
+### Added
+
+- A QA loop (spec 0032). A `yaml qa-meta` block in `tasks.md` gives a plan a QA driver: the app's steps, the browser tools, the hosts and the scenarios, all shown before you approve.
+- The `qa` agent explores the running app against the approved criteria and only reports.
+- `aria run qa start`, `drive`, `record` and `route` run the rounds. Findings inside the approved criteria open a batch of one test task and the owners' fix tasks, with no new click. A `SPEC` finding, a path no fix task covers, `qa.maxRounds`, `qa.tokenLimit` or a third repeat stops the loop.
+- `qa.cleanRounds`, `qa.maxRounds` and `qa.tokenLimit` in `aria.config.json`.
+
+### Changed
+
+- With a QA driver, `aria run close` refuses until the last `qa.cleanRounds` rounds are clean on the committed `HEAD`. Without one it behaves as before and says that no QA round ran. A round is the agent's judgement, not a check.
+- A new `PreToolUse` hook on `*` runs the tool guard on every tool call. It limits only the plugin's `qa` agent, with `SubagentHandback` as the one exception.
+- The `follow-run` and `orchestrate` skills run the QA loop, and `journeys` writes each driving command as a code span.
+- `aria cleanup` does not list a project hook as a duplicate because of a plugin hook for every tool.
+
+### Upgrading
+
+- The new hook starts one short process for each tool call of every session. A guard that cannot load blocks every tool, reads included, in every session.
+
 ## 0.2.30 — 2026-12-29
 
 Ships spec 0031.
