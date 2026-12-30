@@ -105,24 +105,35 @@
     - node --test test/config-schema.test.mjs
   ```
 
-- [ ] **T6** Write the failing test of the hand-back tool (`test`) → R1.14
+- [ ] **T6** Write the failing tests of the hand-back tool and of the second pre-review's findings (`test`) → R1.11, R1.14, R3.6, R3.7, R3.9
 
   `test/qa-handback.test.mjs`, through the hook itself: `SubagentHandback` is
-  allowed to `aria-orchestrator:qa` with no run, with an open round, and with
-  a malformed `open.json`, manifest or `aria.config.json`. In each state the
-  same test requires that `subagenthandback`, `SubagentHandback2`,
-  `mcp__x__SubagentHandback` and Workflow are refused, so it is red while the
-  guard has no rule for `qa`.
+  allowed to `aria-orchestrator:qa` with no run, with an open round, with a
+  task running, and with a malformed `open.json`, manifest or
+  `aria.config.json`. In each state the same test requires that
+  `subagenthandback`, `SubagentHandback2`, `mcp__x__SubagentHandback` and
+  Workflow are refused, so it is red while the guard has no rule for `qa`.
+
+  `test/qa-integrity.test.mjs`: two fixes of one batch accepted at the same
+  time never leave the batch without its verification of the other tasks
+  (SEC-0032-R2-1); a change that no task of the batch made, before the test
+  task or between two tasks, is refused by its path, the deletion of an
+  existing test included (R2-2); a file accepted in an earlier batch and
+  edited later by no task keeps the run from closing (R2-3); and the globs
+  `[{],.env,x.js`, `{x,.env,y.js` and `?env.json` are refused to `qa` (R2-4).
 
   ```yaml task-meta
   id: T6
   depends_on: [T2]
   allowed_paths:
     - test/qa-handback.test.mjs
+    - test/qa-integrity.test.mjs
   expect_red:
     - node --test test/qa-handback.test.mjs
+    - node --test test/qa-integrity.test.mjs
   verification:
     - node --check test/qa-handback.test.mjs
+    - node --check test/qa-integrity.test.mjs
   ```
 
 - [ ] **T3** Add the rounds, the batches, the guard and the closing rule (`engine`) → R1.1, R1.2, R1.4, R1.5, R1.6, R1.7, R1.8, R1.9, R1.10, R1.11, R1.12, R1.13, R1.14, R2.1, R2.2, R2.3, R2.4, R2.5, R3.1, R3.2, R3.3, R3.4, R3.5, R3.6, R3.7, R3.8, R3.9, R4.1, R4.2, R4.3, R4.4, R4.5
@@ -144,6 +155,7 @@
   verification:
     - node --test test/qa-guard.test.mjs
     - node --test test/qa-handback.test.mjs
+    - node --test test/qa-integrity.test.mjs
     - node --test test/qa-rounds.test.mjs
     - node --test test/qa-batches.test.mjs
     - node --test test/qa-close.test.mjs
