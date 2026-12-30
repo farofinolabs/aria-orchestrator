@@ -63,9 +63,11 @@ fix_tasks: [T9, T10]
   plan of the one run of this worktree with an open round; with none, or more
   than one, every MCP tool and `drive` are refused. Bash is held to the
   auditors' read list, plus `aria run qa drive <run> <step>` as one plain
-  command. The hook's matcher gains the web and agent tools, which the guard
-  refuses to `qa` too, so that the list in the agent file is not the only
-  barrier.
+  command. A new `PreToolUse` entry after the existing ones runs
+  the guard for `WebFetch|WebSearch|Agent|Task|Skill` and refuses them to
+  `qa`, so that the list in the agent file is not the only barrier. The
+  existing matchers do not change, because tests pin them and `aria cleanup`
+  compares project hooks with them. The README's Hooks table gains the row.
 
 ## 3. Reports (R2)
 
@@ -105,7 +107,7 @@ fix_tasks: [T9, T10]
 
 ## 5. Closing (R4)
 
-`closeRunCommand` reads the last rounds, checks their digests and their tree
+`closeCommand` reads the last rounds, checks their digests and their tree
 against `HEAD`, and applies R4.2 itself. It never trusts a "clean" field from
 a report. The citations of `INTENDED` go through `citationFindings`.
 

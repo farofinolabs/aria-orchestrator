@@ -145,4 +145,5 @@ It depends on spec 0031, for the buckets and the production build.
    each batch would need a new click.
 2. 2026-12-30, the owner: the agent has the plan's commands and the browser
    tools the plan names (R1.7). A back-end project names no browser tool.
-3. Open: whether this ships in 3.0 or 3.1 (roadmap #139).
+3. Whether this ships in 3.0 or 3.1 (roadmap #139) is the owner's choice at
+   the close-out. It changes nothing in the plan.

@@ -82,7 +82,8 @@
 
 - [ ] **T3** Add the rounds, the batches, the guard and the closing rule (`engine`) → R1.1, R1.2, R1.4, R1.5, R1.7, R1.8, R2.1, R2.2, R2.3, R2.4, R2.5, R3.1, R3.2, R3.3, R3.4, R3.5, R3.6, R3.7, R3.8, R4.1, R4.2, R4.3, R4.4
 
-  As in design.md sections 2 to 5.
+  As in design.md sections 2 to 5. The new `hooks.json` entry goes after the
+  existing ones, whose matchers stay as they are.
 
   ```yaml task-meta
   id: T3
@@ -101,6 +102,7 @@
     - node --test test/qa-close.test.mjs
     - node --test test/tool-guard.test.mjs
     - node --test test/hooks-wiring.test.mjs
+    - node --test test/cleanup-monitor.test.mjs
     - node --test test/run-cli.test.mjs
     - node --test test/close-build.test.mjs
     - node --test test/loop.test.mjs
@@ -108,6 +110,9 @@
   ```
 
 - [ ] **T4** Write the agent, the loop and the documentation (`content`) → R1.1, R1.6, R3.1, R3.2, R3.5
+
+  The README's Hooks table gets the row of T3's new `hooks.json` entry, and
+  the count of entries above it.
 
   ```yaml task-meta
   id: T4
@@ -127,6 +132,7 @@
     - node --test test/journeys-skill.test.mjs
     - node --test test/orchestrate-skill.test.mjs
     - node --test test/templates.test.mjs
+    - node --test test/hooks-disclosure.test.mjs
     - node bin/aria.mjs validate contracts
   ```
 
