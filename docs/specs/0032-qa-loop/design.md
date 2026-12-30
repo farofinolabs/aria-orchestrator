@@ -1,7 +1,7 @@
 # Design: QA loop
 
 **Spec ID:** 0032
-**Status:** Draft
+**Status:** Implemented (run 20261230T170809Z-73391a, which carried T1 and T2 from 20261230T115354Z-ee0e4e, commits cf9681c, 8c66edf, a06bbc8, 53c801c and e9fa55b; release 0.2.31); every R#.# verified by npm test (2401/2401) on fixtures. Not verified: one loop on a real project with a web app. Known issues (final security review, nothing Critical or High): SEC-0032-F2 (Medium) and F1 (Low), accepted by the owner, and F3, F4, F6 and F7 (Low), in design.md section 8
 
 ## 1. Overview
 

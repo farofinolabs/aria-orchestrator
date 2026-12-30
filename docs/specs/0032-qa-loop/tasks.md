@@ -1,7 +1,7 @@
 # Tasks: QA loop
 
 **Spec ID:** 0032
-**Status:** Draft
+**Status:** Implemented (run 20261230T170809Z-73391a, which carried T1 and T2 from 20261230T115354Z-ee0e4e, commits cf9681c, 8c66edf, a06bbc8, 53c801c and e9fa55b; release 0.2.31); every R#.# verified by npm test (2401/2401) on fixtures. Not verified: one loop on a real project with a web app. Known issues (final security review, nothing Critical or High): SEC-0032-F2 (Medium) and F1 (Low), accepted by the owner, and F3, F4, F6 and F7 (Low), in design.md section 8
 
 <!-- The version bump, the released CHANGELOG section and the Status: lines
      are the Lead's close-out after `aria run close`, not a task. -->
@@ -11,7 +11,7 @@
 
 ## Tasks
 
-- [ ] **T1** Write the failing tests (`test`) → R1.1, R1.2, R1.3, R1.4, R1.5, R1.6, R1.7, R1.8, R1.9, R1.10, R1.11, R1.12, R1.13, R2.1, R2.2, R2.3, R2.4, R2.5, R3.1, R3.2, R3.3, R3.4, R3.5, R3.6, R3.7, R3.8, R3.9, R4.1, R4.2, R4.3, R4.4, R4.5
+- [x] **T1** Write the failing tests (`test`) → R1.1, R1.2, R1.3, R1.4, R1.5, R1.6, R1.7, R1.8, R1.9, R1.10, R1.11, R1.12, R1.13, R2.1, R2.2, R2.3, R2.4, R2.5, R3.1, R3.2, R3.3, R3.4, R3.5, R3.6, R3.7, R3.8, R3.9, R4.1, R4.2, R4.3, R4.4, R4.5
 
   - `test/qa-plan.test.mjs` (R1.2, R1.3, R1.7, R1.10, R3.6, and the config of
     R3.3 and R4.1): the block, each malformed line, the registry's commands, the
@@ -78,7 +78,7 @@
     - node --check test/qa-cleanup.test.mjs
   ```
 
-- [ ] **T2** Add the driver to the plan and the config (`engine`) → R1.2, R1.3, R1.7, R1.10, R3.3, R3.6, R4.1
+- [x] **T2** Add the driver to the plan and the config (`engine`) → R1.2, R1.3, R1.7, R1.10, R3.3, R3.6, R4.1
 
   The parser, the validation, the contract and the config keys of design.md
   section 2, the model policy of the new agent, and, in `lib/run-state.mjs`,
@@ -105,7 +105,7 @@
     - node --test test/config-schema.test.mjs
   ```
 
-- [ ] **T6** Write the failing tests of the hand-back tool and of the second pre-review's findings (`test`) → R1.11, R1.14, R3.6, R3.7, R3.9
+- [x] **T6** Write the failing tests of the hand-back tool and of the second pre-review's findings (`test`) → R1.11, R1.14, R3.6, R3.7, R3.9
 
   `test/qa-handback.test.mjs`, through the hook itself: `SubagentHandback` is
   allowed to `aria-orchestrator:qa` with no run, with an open round, with a
@@ -136,7 +136,7 @@
     - node --check test/qa-integrity.test.mjs
   ```
 
-- [ ] **T3** Add the rounds, the batches, the guard and the closing rule (`engine`) → R1.1, R1.2, R1.4, R1.5, R1.6, R1.7, R1.8, R1.9, R1.10, R1.11, R1.12, R1.13, R1.14, R2.1, R2.2, R2.3, R2.4, R2.5, R3.1, R3.2, R3.3, R3.4, R3.5, R3.6, R3.7, R3.8, R3.9, R4.1, R4.2, R4.3, R4.4, R4.5
+- [x] **T3** Add the rounds, the batches, the guard and the closing rule (`engine`) → R1.1, R1.2, R1.4, R1.5, R1.6, R1.7, R1.8, R1.9, R1.10, R1.11, R1.12, R1.13, R1.14, R2.1, R2.2, R2.3, R2.4, R2.5, R3.1, R3.2, R3.3, R3.4, R3.5, R3.6, R3.7, R3.8, R3.9, R4.1, R4.2, R4.3, R4.4, R4.5
 
   As in design.md sections 2 to 5. The new `hooks.json` entry goes after the
   existing ones, whose matchers stay as they are.
@@ -174,7 +174,7 @@
     - node --test test/run-isolation.test.mjs
   ```
 
-- [ ] **T4** Write the agent, the loop and the documentation (`content`) → R1.1, R1.6, R1.11, R3.1, R3.2, R3.5
+- [x] **T4** Write the agent, the loop and the documentation (`content`) → R1.1, R1.6, R1.11, R3.1, R3.2, R3.5
 
   The README's Hooks table gets the row of T3's new `hooks.json` entry, and
   the count of entries above it. The template and the orchestrate skill say to
@@ -202,7 +202,7 @@
     - node bin/aria.mjs validate contracts
   ```
 
-- [ ] **T5** Run the full suite on the integrated change (`test`) → R1.1, R2.1, R3.1, R4.1
+- [x] **T5** Run the full suite on the integrated change (`test`) → R1.1, R2.1, R3.1, R4.1
 
   Writes nothing.
 
@@ -222,6 +222,6 @@
 
 ## Done criteria
 
-- [ ] Every R#.# verified, or listed as unverified with the reason.
-- [ ] No open Critical or High finding in the final `security` review.
-- [ ] `Status:` updated in the three files at close-out, by the Lead.
+- [x] Every R#.# verified, or listed as unverified with the reason.
+- [x] No open Critical or High finding in the final `security` review.
+- [x] `Status:` updated in the three files at close-out, by the Lead.

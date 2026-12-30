@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.2.31 — 2026-12-30
+
+Ships spec 0032.
+
 ### Added
 
 - A QA loop (spec 0032). A `yaml qa-meta` block in `tasks.md` gives a plan a QA driver: the app's steps, the browser tools, the hosts and the scenarios, all shown before you approve.
@@ -19,6 +23,11 @@
 ### Upgrading
 
 - The new hook starts one short process for each tool call of every session. A guard that cannot load blocks every tool, reads included, in every session.
+
+### Known limits
+
+- While a QA batch is open, an edit made outside its tasks, to a file that another fix of the same batch wrote, is not caught, and the run can close with it (SEC-0032-F2). Edit nothing outside the batch's tasks, and run one QA fix at a time. A follow-up spec fixes it.
+- With a QA driver, commit or set aside local edits of tracked files before `aria run qa route`: otherwise the QA test task is refused and the run is blocked (SEC-0032-F3).
 
 ## 0.2.30 — 2026-12-29
 
