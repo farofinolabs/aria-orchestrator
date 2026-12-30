@@ -2,6 +2,30 @@
 
 ## Unreleased
 
+## 0.2.30 — 2026-12-29
+
+Ships spec 0031.
+
+### Added
+
+- `aria run accept` refuses a task that adds a line which focuses or skips a test, or silences a check, and names the file, line and rule as a `shortcut_added` defect (spec 0031, #79). `allows_shortcuts` in a `task-meta` exempts exact files, and `aria run plan` shows them before the approval. `aria run close` lists such lines in the whole change without refusing, and stores the first 50 and the total in the run's events.
+- `run.closeBuild`: `aria run close` builds the committed `HEAD` tree once and runs every `run.closeChecks` command on that build (spec 0031, #78). `aria run plan` shows the setting.
+- A handoff finding may have a `bucket` (`BUG`, `SPEC`, `INTENDED` or `UPSTREAM`) and a `citation` (spec 0031, #75). `aria validate handoff` reports an invalid bucket, and treats an `INTENDED` finding whose citation does not resolve as `BUG`.
+
+### Changed
+
+- The `orchestrate` skill routes findings by bucket, runs `aria validate handoff` on every handoff with findings, and shows you the shortcuts that `aria run close` lists. `aria-execute` asks workers for `bucket` and `citation`.
+- The `setup` skill says when the lint config has no import-boundary rule, and proposes `run.closeBuild` and a `checks` layer for a project with a build script or an end-to-end config.
+
+### Fixed
+
+- The text output of `aria run accept` escapes control characters in the names of changed files and in its findings.
+- A run cancelled while `aria run close` runs its checks stays cancelled.
+
+### Upgrading
+
+- `aria run accept` now refuses added shortcuts by default, also in a project that already uses ARIA. To exempt a file, list it in `allows_shortcuts` of the task before you approve the plan. To turn the rule off, set `"guardRails": { "shortcuts": "off" }` in `aria.config.json`.
+
 ## 0.2.29 — 2026-12-29
 
 Ships spec 0033.

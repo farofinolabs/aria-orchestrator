@@ -61,6 +61,15 @@
              reason: "half-up rounding replaces banker's rounding"
 -->
 
+<!-- `aria run accept` refuses a task that adds a line which focuses or skips
+     a test, or silences a check. A task that needs such a line names the
+     exact files, inside its allowed_paths, in its task-meta; the owner sees
+     them before approving:
+
+       allows_shortcuts:
+         - src/lib/legacy.ts
+-->
+
 ## Done criteria
 
 - [ ] Every R#.# verified, or listed as unverified with the reason.

@@ -37,6 +37,31 @@ impact rules added, removed and changed, with the before and after value of
 every changed field. Show every warning; a warning about a write agent whose
 paths cover governance files matters most.
 
+### Guard rails the proposal does not cover
+
+`aria init` proposes neither of these, so look in the repository before you
+ask.
+
+- **Import boundaries.** Read the project's lint config. When it has no
+  import-boundary rule (such as `import/no-restricted-paths`,
+  `no-restricted-imports` or `eslint-plugin-boundaries`), or there is no lint
+  config, say so to the owner and change nothing: writing that rule is the
+  project's choice.
+- **Production build.** When the repository has a build script or an
+  end-to-end (e2e) config (Playwright, Cypress and the like), and the config
+  does not set `run.closeBuild` yet, propose `run.closeBuild` (the build
+  command) and a `checks` layer (the end-to-end command) listed in
+  `run.closeChecks`, so `aria run close` tests what it built. Each command is
+  plain `npm`, `node` or `npx`. Write them only after the owner approves the
+  config that holds them.
+
+To propose them, add the keys to a copy of the output's `config` in a
+temporary file outside the repository (`mktemp`), keep the `checks` and
+`run` entries it already has, and show
+`aria init --from <file> --dry-run --json`. Name both commands in the
+description of the Write or Replace option. On Write, pass that file with
+`--from`; on Replace, see step 3.
+
 ## 2. Ask
 
 Ask with `AskUserQuestion`, one single-choice question with three options.
@@ -70,6 +95,11 @@ the config. Then run `aria validate config` and show its result.
 if the owner adjusted the config. Then run `aria validate config` and show
 its result. If `aria init` refuses because a run is active, show the reason
 and stop.
+
+`aria init --replace` takes only the agents and impact rules from the file.
+So when the owner approved `run.closeBuild` and a `checks` layer with
+Replace, add those keys to `aria.config.json` yourself after it succeeds,
+then run `aria validate config` again.
 
 **Adjust.** Ask what to change. Write the changed config to a temporary file
 outside the repository (`mktemp`), never inside the working tree. Show
