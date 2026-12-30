@@ -11,7 +11,7 @@
 
 ## Tasks
 
-- [ ] **T1** Write the failing tests (`test`) → R1.1, R1.2, R1.3, R1.4, R1.5, R1.6, R1.7, R1.8, R1.9, R1.10, R1.11, R2.1, R2.2, R2.3, R2.4, R2.5, R3.1, R3.2, R3.3, R3.4, R3.5, R3.6, R3.7, R3.8, R4.1, R4.2, R4.3, R4.4, R4.5
+- [ ] **T1** Write the failing tests (`test`) → R1.1, R1.2, R1.3, R1.4, R1.5, R1.6, R1.7, R1.8, R1.9, R1.10, R1.11, R1.12, R1.13, R2.1, R2.2, R2.3, R2.4, R2.5, R3.1, R3.2, R3.3, R3.4, R3.5, R3.6, R3.7, R3.8, R3.9, R4.1, R4.2, R4.3, R4.4, R4.5
 
   - `test/qa-plan.test.mjs` (R1.2, R1.3, R1.7, R1.10, R3.6, and the config of
     R3.3 and R4.1): the block, each malformed line, the registry's commands, the
@@ -29,16 +29,23 @@
     an array and an unknown one are refused. Addresses refused:
     `http://localhost.evil.example/`, `http://127.0.0.1@evil.example/`,
     `file:`, `data:`, `javascript:`, `view-source:`, no scheme and a nested
-    `url`; accepted: `localhost`, `[::1]`, `127.0.0.2` and a host of the plan.
+    `url`. Reads refused: Read `.env` and `.ENV`, Grep with the path `.env` and
+    with the glob `.env*`, `cat .e*`, `cat $F`, a link to `.env` and a path
+    outside the worktree. ToolSearch is allowed. Addresses accepted: `localhost`, `[::1]`, `127.0.0.2` and a host of the plan.
   - `test/qa-rounds.test.mjs` (R1.2, R1.4 to R1.8, R1.10, R2.1 to R2.5):
     the plan's output, start, drive, record, each refusal, the ids, the
     comparison of two rounds, a `start` step not driven or ended, long and
     control-character text, the processes left behind, and an `open.json` with
-    group id 1, a wrong start time or a copy outside `.aria/snapshots`.
-  - `test/qa-batches.test.mjs` (R3.1 to R3.8): route, each stop, a verified
+    group id 1, a wrong start time or a copy outside `.aria/snapshots`; start,
+    drive and route on a cancelled run and on a void approval.
+  - `test/qa-batches.test.mjs` (R3.1 to R3.9): route, each stop, a verified
     task that stays accepted, one that fails, one with `differential` and a
-    full-suite task with no files.
-  - `test/qa-close.test.mjs` (R4).
+    full-suite task with no files; a QA test task that edits, renames or
+    deletes an existing test, with no `tests.protected`.
+  - `test/qa-close.test.mjs` (R1.12, R4): also a close with a round open.
+  - `test/qa-cleanup.test.mjs` (R1.13): a project `PreToolUse` hook on `*`, on
+    an empty matcher and on none is not listed. It adds a `*` entry to a copy
+    of the plugin's `hooks.json`, so that it is red before T3.
   - `test/qa-docs.test.mjs` (R1.1, R1.6, R1.11, R3.1, R3.2, R3.5): the agent and the
     skills.
 
@@ -52,6 +59,7 @@
     - test/qa-batches.test.mjs
     - test/qa-close.test.mjs
     - test/qa-docs.test.mjs
+    - test/qa-cleanup.test.mjs
   expect_red:
     - node --test test/qa-plan.test.mjs
     - node --test test/qa-guard.test.mjs
@@ -59,6 +67,7 @@
     - node --test test/qa-batches.test.mjs
     - node --test test/qa-close.test.mjs
     - node --test test/qa-docs.test.mjs
+    - node --test test/qa-cleanup.test.mjs
   verification:
     - node --check test/qa-plan.test.mjs
     - node --check test/qa-guard.test.mjs
@@ -66,6 +75,7 @@
     - node --check test/qa-batches.test.mjs
     - node --check test/qa-close.test.mjs
     - node --check test/qa-docs.test.mjs
+    - node --check test/qa-cleanup.test.mjs
   ```
 
 - [ ] **T2** Add the driver to the plan and the config (`engine`) → R1.2, R1.3, R1.7, R1.10, R3.3, R3.6, R4.1
@@ -95,7 +105,7 @@
     - node --test test/config-schema.test.mjs
   ```
 
-- [ ] **T3** Add the rounds, the batches, the guard and the closing rule (`engine`) → R1.1, R1.2, R1.4, R1.5, R1.6, R1.7, R1.8, R1.9, R1.10, R1.11, R2.1, R2.2, R2.3, R2.4, R2.5, R3.1, R3.2, R3.3, R3.4, R3.5, R3.6, R3.7, R3.8, R4.1, R4.2, R4.3, R4.4, R4.5
+- [ ] **T3** Add the rounds, the batches, the guard and the closing rule (`engine`) → R1.1, R1.2, R1.4, R1.5, R1.6, R1.7, R1.8, R1.9, R1.10, R1.11, R1.12, R1.13, R2.1, R2.2, R2.3, R2.4, R2.5, R3.1, R3.2, R3.3, R3.4, R3.5, R3.6, R3.7, R3.8, R3.9, R4.1, R4.2, R4.3, R4.4, R4.5
 
   As in design.md sections 2 to 5. The new `hooks.json` entry goes after the
   existing ones, whose matchers stay as they are.
@@ -107,6 +117,7 @@
     - lib/qa-rounds.mjs
     - lib/run-controller.mjs
     - lib/run-evidence.mjs
+    - lib/cleanup.mjs
     - bin/aria.mjs
     - hooks/tool-guard.mjs
     - hooks/hooks.json
@@ -122,6 +133,8 @@
     - node --test test/run-evidence.test.mjs
     - node --test test/hooks-wiring.test.mjs
     - node --test test/cleanup-monitor.test.mjs
+    - node --test test/qa-cleanup.test.mjs
+    - node --test test/cleanup-cli.test.mjs
     - node --test test/run-cli.test.mjs
     - node --test test/close-build.test.mjs
     - node --test test/loop.test.mjs

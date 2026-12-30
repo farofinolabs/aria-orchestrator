@@ -34,8 +34,8 @@ It depends on spec 0031, for the buckets and the production build.
 
 - **R1.1** The plugin SHALL have a `qa` agent with no tool that writes a file
   or starts another agent. WHETHER OR NOT a task is running, the tool guard
-  SHALL allow to it only Read, Grep, Glob, the Bash commands of design.md
-  section 2 and the MCP tools that the approved plan of the round's run
+  SHALL allow to it only Read, Grep, Glob, ToolSearch (which only loads the
+  description of a tool), the Bash commands of design.md section 2 and the MCP tools that the approved plan of the round's run
   names. It SHALL refuse every other tool, one it does not know included, and
   every call when it cannot decide (SEC-0032-P1, P2, P3). The rule is for the
   type `aria-orchestrator:qa` only: a project's own agent named `qa` keeps its
@@ -82,10 +82,16 @@ It depends on spec 0031, for the buckets and the production build.
   tasks of one owner or one of `lead`, or whose QA task is a dependency of an
   ordinary task or the only task that cites a criterion. `run plan` SHALL mark
   the QA tasks as dormant until a batch opens them (SEC-0032-P4).
-- **R1.11** The tool guard SHALL refuse to the agent a Read, or a Bash read
-  that names, an environment file (`.env*`, `.dev.vars*`) or a private key
-  (`*.pem`, `*.key`), and the agent SHALL never type what it read in the
-  repository into a page (SEC-0032-P15).
+- **R1.11** The tool guard SHALL refuse to the agent a Read, Grep, Glob or
+  Bash read whose path is outside the worktree, or whose path or glob names an
+  environment file (`.env*`, `.dev.vars*`) or a private key (`*.pem`,
+  `*.key`), with case folded and links resolved. The agent SHALL never type
+  what it read in the repository into a page (SEC-0032-P15, P18).
+- **R1.12** `qa start`, `qa drive` and `qa route` SHALL need a run that is
+  `approved` or `running` with a valid approval. `run close` SHALL refuse
+  while a round is open (SEC-0032-P20).
+- **R1.13** `aria cleanup` SHALL NOT list a project hook because the plugin
+  has a hook for every tool on the same event (SEC-0032-P17).
 
 ### R2. As the Lead, I want each round's report stored by the controller, so that the next round can be compared with it
 
@@ -136,6 +142,10 @@ It depends on spec 0031, for the buckets and the production build.
 - **R3.8** IF a batch changes a file of an accepted task that declares
   `differential`, THEN the fix SHALL be refused and taken to the owner,
   because an approved difference is not judged again without a click.
+- **R3.9** IF the QA test task changes, renames or deletes a file that existed
+  when its batch opened, and the approved plan does not name that file in
+  `modifies_protected`, THEN the controller SHALL refuse it, whatever
+  `tests.protected` says (SEC-0032-P19).
 
 ### R4. As the owner, I want two clean rounds in a row before a run closes, so that one lucky round is not enough
 

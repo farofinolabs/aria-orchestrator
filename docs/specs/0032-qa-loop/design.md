@@ -81,7 +81,9 @@ fix_tasks: [T9, T10]
   - Bash is one plain command, with no pipe, chain, redirection or
     substitution: `aria run qa drive <run> <step>`, or `cat`, `head`, `ls`,
     `grep` or `rg` with the flags the auditors may use. `sort` and the rest of
-    the auditors' list are not in it (SEC-0032-P1). The auditors' own `sort`
+    the auditors' list are not in it (SEC-0032-P1). An operand with a glob, a
+    brace, a `~` or a variable is refused, because the guard could not tell
+    which file it names (SEC-0032-P18). The auditors' own `sort`
     stays with spec 0035.
   - An internal error of the guard is a denial for `qa`, whatever the tool and
     the state (SEC-0032-P2).
@@ -91,7 +93,10 @@ fix_tasks: [T9, T10]
     tool outside the existing matcher it exits before it reads any state.
     The
   existing matchers do not change, because tests pin them and `aria cleanup`
-  compares project hooks with them. The README's Hooks table gains the row.
+  compares project hooks with them. `lib/cleanup.mjs` leaves out a
+    plugin matcher that matches every tool (`*`, empty or absent on
+    `PreToolUse`), so a project's own guard is never offered for removal
+    (SEC-0032-P17). The README's Hooks table gains the row.
 
 ## 3. Reports (R2)
 
@@ -135,8 +140,9 @@ fix_tasks: [T9, T10]
   evidence are not touched. All or nothing: one failure writes none.
 - During a batch, the dependencies of a QA task are only the batch's own
   tasks: the others can be void until the last fix.
-- The QA test task adds a new file for each batch. Changing an earlier one
-  under `tests.protected` is refused, as today.
+- The QA test task adds a new file for each batch. `accept` judges it with
+  `protectedChanges` over every path, so it cannot weaken a test that R3.7
+  runs again (R3.9).
 - A task with `reverified` is not carried by `--carry`: it is dispatched
   again.
 
