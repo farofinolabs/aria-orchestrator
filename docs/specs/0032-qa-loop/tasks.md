@@ -11,26 +11,35 @@
 
 ## Tasks
 
-- [ ] **T1** Write the failing tests (`test`) → R1.1, R1.2, R1.3, R1.4, R1.5, R1.6, R1.7, R1.8, R1.9, R1.10, R2.1, R2.2, R2.3, R2.4, R2.5, R3.1, R3.2, R3.3, R3.4, R3.5, R3.6, R3.7, R3.8, R4.1, R4.2, R4.3, R4.4, R4.5
+- [ ] **T1** Write the failing tests (`test`) → R1.1, R1.2, R1.3, R1.4, R1.5, R1.6, R1.7, R1.8, R1.9, R1.10, R1.11, R2.1, R2.2, R2.3, R2.4, R2.5, R3.1, R3.2, R3.3, R3.4, R3.5, R3.6, R3.7, R3.8, R4.1, R4.2, R4.3, R4.4, R4.5
 
-  - `test/qa-plan.test.mjs` (R1.2, R1.3, R1.7, R1.10, and the config of R3.3 and
-    R4.1): the block, each malformed line, the registry's commands, the
-    refused tools, and the digest with and without the block. It uses only
-    what T2 writes.
-  - `test/qa-guard.test.mjs` (R1.1, R1.7, R1.9, R2.5): each kind of call, with and
+  - `test/qa-plan.test.mjs` (R1.2, R1.3, R1.7, R1.10, R3.6, and the config of
+    R3.3 and R4.1): the block, each malformed line, the registry's commands, the
+    refused tools, and the digest with and without the block; `cleanRounds`
+    0, a fraction and a `maxRounds` below it, in the loader and the schema;
+    three failures of a defect in batch 1 that do not block batch 2, with
+    every entry still in `defects.json`. It uses only what T2 writes.
+  - `test/qa-guard.test.mjs` (R1.1, R1.7, R1.9, R1.11, R2.5): each kind of call, with and
     without a running task, with no open round and with two. Refused with no
     running task: `sort` in each spelling of SEC-0032-P1, also after a pipe;
     Workflow and an unknown tool; and any call with a malformed `open.json`,
-    manifest or `aria.config.json`. Another actor's Read is not affected.
+    manifest or `aria.config.json`. Another actor's Read is not affected,
+    nor is a project agent whose type is plain `qa`.
+    Arguments: `filename`, `filePath`, `initScript`, `FileName`, one nested in
+    an array and an unknown one are refused. Addresses refused:
+    `http://localhost.evil.example/`, `http://127.0.0.1@evil.example/`,
+    `file:`, `data:`, `javascript:`, `view-source:`, no scheme and a nested
+    `url`; accepted: `localhost`, `[::1]`, `127.0.0.2` and a host of the plan.
   - `test/qa-rounds.test.mjs` (R1.2, R1.4 to R1.8, R1.10, R2.1 to R2.5):
     the plan's output, start, drive, record, each refusal, the ids, the
     comparison of two rounds, a `start` step not driven or ended, long and
-    control-character text, and the processes left behind.
+    control-character text, the processes left behind, and an `open.json` with
+    group id 1, a wrong start time or a copy outside `.aria/snapshots`.
   - `test/qa-batches.test.mjs` (R3.1 to R3.8): route, each stop, a verified
     task that stays accepted, one that fails, one with `differential` and a
     full-suite task with no files.
   - `test/qa-close.test.mjs` (R4).
-  - `test/qa-docs.test.mjs` (R1.1, R1.6, R3.1, R3.2, R3.5): the agent and the
+  - `test/qa-docs.test.mjs` (R1.1, R1.6, R1.11, R3.1, R3.2, R3.5): the agent and the
     skills.
 
   ```yaml task-meta
@@ -59,10 +68,11 @@
     - node --check test/qa-docs.test.mjs
   ```
 
-- [ ] **T2** Add the driver to the plan and the config (`engine`) → R1.2, R1.3, R1.7, R1.10, R3.3, R4.1
+- [ ] **T2** Add the driver to the plan and the config (`engine`) → R1.2, R1.3, R1.7, R1.10, R3.3, R3.6, R4.1
 
   The parser, the validation, the contract and the config keys of design.md
-  section 2, and the model policy of the new agent.
+  section 2, the model policy of the new agent, and, in `lib/run-state.mjs`,
+  the failure limits by batch and the event types of section 4.
 
   ```yaml task-meta
   id: T2
@@ -85,7 +95,7 @@
     - node --test test/config-schema.test.mjs
   ```
 
-- [ ] **T3** Add the rounds, the batches, the guard and the closing rule (`engine`) → R1.1, R1.2, R1.4, R1.5, R1.6, R1.7, R1.8, R1.9, R1.10, R2.1, R2.2, R2.3, R2.4, R2.5, R3.1, R3.2, R3.3, R3.4, R3.5, R3.6, R3.7, R3.8, R4.1, R4.2, R4.3, R4.4, R4.5
+- [ ] **T3** Add the rounds, the batches, the guard and the closing rule (`engine`) → R1.1, R1.2, R1.4, R1.5, R1.6, R1.7, R1.8, R1.9, R1.10, R1.11, R2.1, R2.2, R2.3, R2.4, R2.5, R3.1, R3.2, R3.3, R3.4, R3.5, R3.6, R3.7, R3.8, R4.1, R4.2, R4.3, R4.4, R4.5
 
   As in design.md sections 2 to 5. The new `hooks.json` entry goes after the
   existing ones, whose matchers stay as they are.
@@ -106,6 +116,10 @@
     - node --test test/qa-batches.test.mjs
     - node --test test/qa-close.test.mjs
     - node --test test/tool-guard.test.mjs
+    - node --test test/guard-followups.test.mjs
+    - node --test test/spec-worktree-guard.test.mjs
+    - node --test test/case-fold-followups.test.mjs
+    - node --test test/run-evidence.test.mjs
     - node --test test/hooks-wiring.test.mjs
     - node --test test/cleanup-monitor.test.mjs
     - node --test test/run-cli.test.mjs
@@ -114,7 +128,7 @@
     - node --test test/run-isolation.test.mjs
   ```
 
-- [ ] **T4** Write the agent, the loop and the documentation (`content`) → R1.1, R1.6, R3.1, R3.2, R3.5
+- [ ] **T4** Write the agent, the loop and the documentation (`content`) → R1.1, R1.6, R1.11, R3.1, R3.2, R3.5
 
   The README's Hooks table gets the row of T3's new `hooks.json` entry, and
   the count of entries above it.

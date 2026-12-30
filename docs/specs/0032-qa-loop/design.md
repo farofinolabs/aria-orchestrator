@@ -57,10 +57,24 @@ fix_tasks: [T9, T10]
   `run_code`, `javascript`, `script`, `upload`, `file`, `install`, `drop`,
   `exec`, `eval`, `sql`, `shell`, `command`, `terminal`, `delete` or `write`.
   This list is a floor: the owner still reads each name in the plan.
+- **Arguments of a browser tool (SEC-0032-P9).** Tools that only observe can
+  write a file (`filename`, `filePath`) or run code (`initScript`). So the
+  guard accepts only these names, at any depth and compared exactly: `url`,
+  `element`, `ref`, `target`, `uid`, `selector`, `text`, `textGone`, `time`,
+  `key`, `value`, `values`, `fields`, `name`, `type`, `button`, `modifiers`,
+  `doubleClick`, `dblClick`, `slowly`, `submit`, `fullPage`, `level`, `all`,
+  `static`, `width`, `height`, `index`, `action`, `startElement`, `startRef`,
+  `endElement` and `endRef`. A tool that needs another one cannot be used.
+- **Addresses (SEC-0032-P12).** Each `url` is parsed with `URL`. Only `http:`
+  and `https:` pass, with no user name or password, and with a host that is
+  `localhost`, `[::1]`, in 127.0.0.0/8, or exactly equal to one of `hosts`. A
+  value that does not parse, or has no scheme, is refused.
 - **The agent.** `agents/qa.md` has no `tools` field, because the project's
   server names are not known to the plugin. It has `disallowedTools` with
   Write, Edit, MultiEdit, NotebookEdit, Agent, Skill, WebFetch and WebSearch.
-- **The guard.** The rule for the actor `qa` runs before the "no task is
+- **The guard.** The rule is for `agent_type` `aria-orchestrator:qa`, compared
+  exactly, and the loop dispatches only that type, never a project's own `qa`
+  agent (SEC-0032-P11). It runs before the "no task is
   running" exit, since no task runs during a round. It reads the approved
   plan of the one run of this worktree with an open round; with none, or more
   than one, every MCP tool and `drive` are refused.
@@ -89,6 +103,10 @@ fix_tasks: [T9, T10]
 - `.aria/runs/<run>/qa/round-<N>.json` holds the round, the tree, the result
   of each scenario and the findings. The file is written once and never
   edited; the manifest holds its digest.
+- What the controller reads from `open.json` is checked before it acts on it
+  (SEC-0032-P14): the group id is an integer above 1 whose process has the
+  stored start time, and the copy is a real directory directly under
+  `.aria/snapshots`. If not, it signals and removes nothing, and reports it.
 - `drive` adds the result of each step to `open.json`, which is how `record`
   knows that the app of this round ran (R2.2). It does not prove which app
   the agent looked at; a port taken by another process normally ends the
@@ -105,7 +123,10 @@ fix_tasks: [T9, T10]
 - `qa route` applies R3.2 to R3.4 itself, writes `qa/batch-<N>.json` with the
   findings and their tasks, and puts those tasks back to pending. The attempt
   numbers go on, so no evidence is overwritten. The limits of three and five
-  failures count from the start of the batch.
+  failures count from the start of the batch: each attempt in `defects.json`
+  gets its batch number, and no entry is ever deleted. The counting and the
+  new event types are in `lib/run-state.mjs`, so they are T2's
+  (SEC-0032-P10).
 - **Verifying again (R3.7).** Accepting the last fix of a batch takes every
   accepted task whose recorded files differ from the new tree, and every one
   with an empty list of files, and runs its `verification` there. The state of each gains
@@ -138,6 +159,7 @@ a report. The citations of `INTENDED` go through `citationFindings`.
   write tool, its commands are fixed by the plan, and a finding only leads to
   work inside the approved paths. R1.9 limits the addresses it opens, but
   not where a link or a script of the page leads.
+  An agent that disobeys R1.11 could still type repository text into a page.
 - **Risk:** the new hook entry starts one short process for each tool call of
   every session, reads included.
 - **Risk:** the app is the project's own code and runs with the user's

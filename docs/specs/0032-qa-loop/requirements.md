@@ -37,7 +37,9 @@ It depends on spec 0031, for the buckets and the production build.
   SHALL allow to it only Read, Grep, Glob, the Bash commands of design.md
   section 2 and the MCP tools that the approved plan of the round's run
   names. It SHALL refuse every other tool, one it does not know included, and
-  every call when it cannot decide (SEC-0032-P1, P2, P3).
+  every call when it cannot decide (SEC-0032-P1, P2, P3). The rule is for the
+  type `aria-orchestrator:qa` only: a project's own agent named `qa` keeps its
+  role (SEC-0032-P11).
 - **R1.2** The agent SHALL start, observe and stop the app only with
   `aria run qa drive <run> <step>`, which runs the command that the approved
   plan holds for that step and takes no other argument. IF a step that the
@@ -72,13 +74,18 @@ It depends on spec 0031, for the buckets and the production build.
   stop every process that `drive` started and remove the copy, and SHALL
   report a process it could not stop.
 - **R1.9** IF a call of a browser tool has a `url` that is not on a loopback
-  address or on a host that the approved plan names, THEN the tool guard SHALL
-  refuse it.
+  address or on a host that the approved plan names, or an argument whose name
+  is not in the allow list of design.md section 2, such as `filename` or
+  `initScript`, THEN the tool guard SHALL refuse it (SEC-0032-P9, P12).
 - **R1.10** `aria validate graph` and `run create` SHALL refuse a driver whose
   QA test task does not belong to a `test` category agent, that has two QA fix
   tasks of one owner or one of `lead`, or whose QA task is a dependency of an
   ordinary task or the only task that cites a criterion. `run plan` SHALL mark
   the QA tasks as dormant until a batch opens them (SEC-0032-P4).
+- **R1.11** The tool guard SHALL refuse to the agent a Read, or a Bash read
+  that names, an environment file (`.env*`, `.dev.vars*`) or a private key
+  (`*.pem`, `*.key`), and the agent SHALL never type what it read in the
+  repository into a page (SEC-0032-P15).
 
 ### R2. As the Lead, I want each round's report stored by the controller, so that the next round can be compared with it
 
@@ -109,7 +116,9 @@ It depends on spec 0031, for the buckets and the production build.
   the loop SHALL stop and take it to the owner.
 - **R3.3** WHERE the config sets `qa.maxRounds` (default 5) or
   `qa.tokenLimit`, the loop SHALL stop when either is reached and report
-  what is open. IF a limit is set and the tokens cannot be counted, THEN the
+  what is open. The config SHALL accept only integers: `qa.cleanRounds` of 1
+  or more, `qa.maxRounds` not below it and `qa.tokenLimit` of 1 or more
+  (SEC-0032-P13). IF a limit is set and the tokens cannot be counted, THEN the
   loop SHALL stop.
 - **R3.4** IF the same finding is open in three rounds in a row, THEN the
   loop SHALL stop and take it to the owner.
@@ -155,8 +164,8 @@ It depends on spec 0031, for the buckets and the production build.
   they may write.
 - The spec changes agents, guards and the controller, so it needs a
   `security` pre-review.
-- The guard does not limit what the agent reads with Read, Grep and Glob, as
-  for every read-only agent.
+- Beyond R1.11, the guard does not limit what the agent reads. A recursive
+  search can still show a line of a file that R1.11 names.
 
 ## 6. Decisions
 
