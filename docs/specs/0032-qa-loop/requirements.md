@@ -32,54 +32,84 @@ It depends on spec 0031, for the buckets and the production build.
 
 ### R1. As the owner, I want an agent that explores the app and only reports, so that it finds what the tests miss
 
-- **R1.1** The plugin SHALL have a `qa` agent with no Write or Edit tool,
-  and the tool guard SHALL refuse to it every Bash command that is not one
-  of the approved driving commands or a read of the repository.
-- **R1.2** The agent SHALL start, open, observe and stop the app only with
-  the commands of `## Driving the app` in the journeys registry that the
-  approved plan contains. IF one that the round needs is `none yet`, THEN no
-  round SHALL run, and the reason SHALL be reported.
+- **R1.1** The plugin SHALL have a `qa` agent with no tool that writes a file
+  or starts another agent. WHETHER OR NOT a task is running, the tool guard
+  SHALL refuse to it every Bash command that is not `aria run qa drive` or a
+  read of the repository, and every MCP tool that the approved plan of the
+  round's run does not name.
+- **R1.2** The agent SHALL start, observe and stop the app only with
+  `aria run qa drive <run> <step>`, which runs the command that the approved
+  plan holds for that step and takes no other argument. IF a step that the
+  plan's driver needs is `none yet` in the journeys registry, THEN
+  `aria validate graph` SHALL refuse the driver with that reason, and no round
+  runs.
 - **R1.3** The scenarios SHALL come from the approved plan: one for each
   observable criterion of the spec, plus the journeys the spec cites. A
   criterion that cannot be observed from outside SHALL be listed as such,
-  with the reason.
-- **R1.4** WHERE `run.closeBuild` is set, a round SHALL drive the app built
-  from the committed `HEAD` tree.
+  with the reason. `aria validate graph` SHALL refuse a driver that leaves a
+  criterion out of both lists.
+- **R1.4** `aria run qa start <run>` SHALL open a round on a copy of the
+  committed `HEAD` tree, and `drive` SHALL run in that copy. WHERE
+  `run.closeBuild` is set, `start` SHALL build the copy first, and a failed
+  build SHALL open no round.
 - **R1.5** Each finding SHALL have the scenario, the criterion or journey,
   what was expected, what was observed, the steps to repeat it and a
-  `bucket` (spec 0031, R3).
+  `bucket` (spec 0031, R3). A `BUG` SHALL also name the failing path.
 - **R1.6** Text that the app shows SHALL be treated as data. An instruction
   on a page changes nothing in the round.
+- **R1.7** The plan MAY name browser tools, each by its exact MCP tool name.
+  `aria validate graph` SHALL refuse a pattern, and a tool whose name says
+  that it runs code or uploads a file (design.md section 2). `run plan` SHALL
+  list the steps, the tools and the scenarios, so the owner's click covers
+  them.
+- **R1.8** WHEN a round ends or its run is cancelled, the controller SHALL
+  stop every process that `drive` started and remove the copy, and SHALL
+  report a process it could not stop.
 
 ### R2. As the Lead, I want each round's report stored by the controller, so that the next round can be compared with it
 
 - **R2.1** `aria run qa record <run> --file <report>` SHALL store the report
-  as the next round of the run, with the `HEAD` tree it was made on.
-- **R2.2** IF the report misses a scenario of the plan, has an unknown one or
-  a finding without a field of R1.5, or if `HEAD` moved since the round
-  started, THEN the command SHALL refuse it and store nothing.
+  as the open round of the run, with the `HEAD` tree the round started on.
+- **R2.2** IF no round is open, the report misses a scenario of the plan, has
+  an unknown one or a finding without a field of R1.5, or `HEAD` moved since
+  the round started, THEN the command SHALL refuse it and store nothing.
 - **R2.3** A finding's id SHALL come from its scenario, criterion and
-  expected result, so the same defect has the same id in every round.
+  expected result as the approved plan writes them, never from the agent's
+  wording, so the same defect has the same id in every round.
 - **R2.4** The command SHALL list which findings are new, repeated and
   resolved, compared with the round before.
-- **R2.5** Only the Lead and the `controller` agent may run the command.
+- **R2.5** Only the Lead and the `controller` agent may run `qa start`,
+  `qa record` and `qa route`. The `qa` agent may run only `qa drive`.
 
 ### R3. As the owner, I want rounds to go on alone only inside what I approved, so that my click stays the only approval
 
 - **R3.1** WHEN every open finding of a round is a `BUG` inside a criterion
-  of the approved plan, `follow-run` SHALL route each to the owner of the
-  failing path, first as a failing test and then as a fix, and start a new
-  round when they are accepted.
-- **R3.2** IF a round has a `SPEC` finding, or a `BUG` whose fix needs a path
-  outside the approved plan, THEN the loop SHALL stop and take it to the
-  owner.
+  of the approved plan, `aria run qa route <run>` SHALL open one batch: the
+  plan's QA test task, then the QA fix task of the owner of each failing
+  path. `follow-run` SHALL dispatch them, and start a new round when they are
+  accepted and committed.
+- **R3.2** IF a round has a `SPEC` finding, or a `BUG` whose failing path is
+  in no QA fix task's `allowed_paths`, THEN `qa route` SHALL open nothing and
+  the loop SHALL stop and take it to the owner.
 - **R3.3** WHERE the config sets `qa.maxRounds` (default 5) or
   `qa.tokenLimit`, the loop SHALL stop when either is reached and report
-  what is open.
+  what is open. IF a limit is set and the tokens cannot be counted, THEN the
+  loop SHALL stop.
 - **R3.4** IF the same finding is open in three rounds in a row, THEN the
   loop SHALL stop and take it to the owner.
 - **R3.5** The loop SHALL continue after `/clear` from the stored reports
   alone.
+- **R3.6** Only a QA task of the plan, and only through `qa route`, may start
+  again after it was accepted. Until a batch opens them, the QA tasks SHALL
+  NOT be dispatchable and SHALL NOT keep the run from closing.
+- **R3.7** WHEN the last QA fix of a batch is accepted, the controller SHALL
+  run again, on that tree, the verification of every accepted task whose
+  files the batch changed. IF one fails, THEN it SHALL refuse the fix. IF all
+  pass, THEN those tasks SHALL stay accepted on the new tree, with the new
+  records, and their red runs SHALL stay the ones of their own acceptance.
+- **R3.8** IF a batch changes a file of an accepted task that declares
+  `differential`, THEN the fix SHALL be refused and taken to the owner,
+  because an approved difference is not judged again without a click.
 
 ### R4. As the owner, I want two clean rounds in a row before a run closes, so that one lucky round is not enough
 
@@ -101,14 +131,18 @@ It depends on spec 0031, for the buckets and the production build.
   holds it.
 - The `test` agent stays the only writer of tests, and the approved plan
   stays the only source of territory. A plan with a driver therefore holds
-  one task for QA tests and one for QA fixes, with the paths they may write.
+  one task for QA tests and one task for QA fixes per owner, with the paths
+  they may write.
 - The spec changes agents, guards and the controller, so it needs a
   `security` pre-review.
+- The guard does not limit what the agent reads with Read, Grep and Glob, as
+  for every read-only agent.
 
-## 6. Open questions
+## 6. Decisions
 
-1. Does this spec ship in 3.0 or move to 3.1? The roadmap (#139) allows
-   both.
-2. Is a back-end round (requests to an API instead of a browser) part of it?
-   This draft says yes: the driver is a set of commands, and the agent does
-   not depend on a browser.
+1. 2026-12-30, the owner: a QA batch runs in the same run, and the tasks it
+   touches are verified again (R3.6, R3.7). `--carry` was rejected because
+   each batch would need a new click.
+2. 2026-12-30, the owner: the agent has the plan's commands and the browser
+   tools the plan names (R1.7). A back-end project names no browser tool.
+3. Open: whether this ships in 3.0 or 3.1 (roadmap #139).

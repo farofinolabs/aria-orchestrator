@@ -6,52 +6,108 @@
 ## 1. Overview
 
 ```text
-plan ── qa: driver commands, scenarios, QA test and fix tasks (approved)
+plan ── qa-meta: steps, browser tools, scenarios, QA tasks (approved)
   │
-  ├─ qa agent (read-only) ── report ── aria run qa record ── qa/round-N.json
-  │                                                             │
-  ├─ follow-run ── BUG inside the plan → test, fix, next round ◄┘
-  │              └ SPEC, budget or third repeat → stop, owner decides
-  └─ aria run close ── last 2 rounds clean on HEAD, or refuse
+  ├─ run qa start ── copy of HEAD, built ── qa agent ── run qa drive
+  │                                            │
+  │                          report ── run qa record ── qa/round-N.json
+  ├─ run qa route ── BUG inside the plan → test, fix, verify again, commit
+  │               └ SPEC, a limit or a third repeat → stop, owner decides
+  └─ run close ── last 2 rounds clean on HEAD, or refuse
 ```
 
 ## 2. The approved driver (R1)
 
-`tasks.md` gets one `yaml qa-meta` block: the driving commands, copied from
-the journeys registry, the scenarios, and the ids of the two QA tasks. The
-block is part of the plan digest, so the owner's click covers it, and the
-plan shows it under its own heading. `aria validate graph` refuses a command
-that is not in the registry.
+`tasks.md` gets at most one `yaml qa-meta` block:
 
-The `qa` agent has Read, Grep, Glob and Bash. A browser tool that the
-project already offers is listed in the block as well. For this agent the
-tool guard compares each Bash command with the block, character by character,
-and allows the read commands of read-only agents.
+```yaml
+steps:
+  - start: npm run dev:seed
+  - observe: node scripts/logs.mjs
+browser_tools:
+  - mcp__playwright__browser_navigate
+scenarios:
+  - S1: R1.1 | the order page shows the total
+  - S2: J1 | the confirmation page shows the order number
+not_observable:
+  - R2.4: a database constraint, not visible from outside
+test_task: T8
+fix_tasks: [T9, T10]
+```
 
-A driving command may be a long process, such as a server. The agent starts
-it in the background and stops it with the block's stop command. The round's
-report says whether the stop worked.
+- The parser is strict, like the one of `differential`: a line the format
+  does not define is a problem, never a guess. The block joins the contract,
+  and so the plan digest, only when it is present; other plans keep their
+  digest.
+- **Commands.** The journeys registry is free text. A command of
+  `## Driving the app` is the text of a code span in one of its items; an
+  item with none (`Ctrl-C`, a plain address) counts as `none yet`. Each step's
+  command must equal one of them. `start` is required for a driver with a
+  browser tool. A `stop` step is optional, because the controller stops what
+  it started (R1.8).
+- **`drive`** splits the command with `shell-tokens` and starts it without a
+  shell, in the round's copy, in its own process group. `start` is detached
+  and its output goes to a file that `drive` returns the end of. The group's
+  id and the process's start time are stored, so an id used again by another
+  process is never signalled. The agent never writes a command line of the
+  app, so there is nothing to compare character by character.
+- **Browser tools.** The names must match `mcp__<server>__<tool>` with no
+  `*`. Refused, with case folded: a tool part that contains `evaluate`,
+  `run_code`, `javascript`, `script`, `upload`, `file`, `install` or `drop`.
+  This list is a floor: the owner still reads each name in the plan.
+- **The agent.** `agents/qa.md` has no `tools` field, because the project's
+  server names are not known to the plugin. It has `disallowedTools` with
+  Write, Edit, MultiEdit, NotebookEdit, Agent, Skill, WebFetch and WebSearch.
+- **The guard.** The rule for the actor `qa` runs before the "no task is
+  running" exit, since no task runs during a round. It reads the approved
+  plan of the one run of this worktree with an open round; with none, or more
+  than one, every MCP tool and `drive` are refused. Bash is held to the
+  auditors' read list, plus `aria run qa drive <run> <step>` as one plain
+  command. The hook's matcher gains the web and agent tools, which the guard
+  refuses to `qa` too, so that the list in the agent file is not the only
+  barrier.
 
 ## 3. Reports (R2)
 
-`.aria/runs/<run>/qa/round-<N>.json` holds the round, the tree, the result of
-each scenario and the findings. The id of a finding is the SHA-256 of
-scenario, criterion and expected result, cut to 12 characters. The observed
-text does not enter, because it can change between rounds. The file is
-written once and never edited; the manifest holds its digest.
+- `qa start` needs every other task accepted and its change committed. It
+  writes `.aria/runs/<run>/qa/open.json` with the round's number, `HEAD` tree
+  and copy. A second `start` while a round is open ends that one, stored as
+  `abandoned`. An abandoned round counts for `qa.maxRounds` and breaks a
+  streak of clean rounds.
+- `.aria/runs/<run>/qa/round-<N>.json` holds the round, the tree, the result
+  of each scenario and the findings. The file is written once and never
+  edited; the manifest holds its digest.
+- The id of a finding is the SHA-256 of the scenario's id, criterion and
+  expected text, all from the plan, cut to 12 characters. Two different
+  defects in one scenario therefore share an id. That is the safe side: it
+  can only stop the loop earlier (R3.4).
 
 ## 4. The loop (R3)
 
-One tick of `follow-run` does one step: a round, or the routing of its
-findings, or the next round. The state is in the reports and in the tasks.
-The two QA tasks are dispatched again for each batch of findings. Their
-attempts count per finding id, so R3.4 and the controller's own limit agree.
+- `run observe` returns, for a run with a driver, the next step: `round`,
+  `route`, `dispatch` or `close`. One tick of `follow-run` does that step.
+- `qa route` applies R3.2 to R3.4 itself, writes `qa/batch-<N>.json` with the
+  findings and their tasks, and puts those tasks back to pending. The attempt
+  numbers go on, so no evidence is overwritten. The limits of three and five
+  failures count from the start of the batch.
+- **Verifying again (R3.7).** Accepting the last fix of a batch takes every
+  accepted task whose recorded files differ from the new tree and runs its
+  `verification` there. The state of each gains
+  `reverified: { batch, tree, evidence }`, and `completionIsValid` compares
+  the files with that tree. `end_tree`, the red records and the first
+  evidence are not touched. All or nothing: one failure writes none.
+- During a batch, the dependencies of a QA task are only the batch's own
+  tasks: the others can be void until the last fix.
+- The QA test task adds a new file for each batch. Changing an earlier one
+  under `tests.protected` is refused, as today.
+- A task with `reverified` is not carried by `--carry`: it is dispatched
+  again.
 
 ## 5. Closing (R4)
 
 `closeRunCommand` reads the last rounds, checks their digests and their tree
 against `HEAD`, and applies R4.2 itself. It never trusts a "clean" field from
-a report.
+a report. The citations of `INTENDED` go through `citationFindings`.
 
 ## 6. Risks and alternatives considered
 
@@ -59,12 +115,15 @@ a report.
   is a judgement by a model and must not count as a passed check.
 - **Let `qa` write the failing test:** rejected. The agent that finds the
   defect does not write its proof.
-- **Risk, to settle before the plan:** a QA task that runs again edits files
-  that accepted tasks own, and today that voids their acceptance
-  (SEC-0022-P28). The reality check decides between a new run with `--carry`
-  for each batch and a rule in the controller for QA tasks.
+- **A new run with `--carry` for each batch:** rejected by the owner, who
+  would have to click for each one. It also carries no task whose file the
+  batch changed.
 - **Risk:** a page can hold text that tries to direct the agent. It has no
-  write tool, and its commands are fixed by the plan.
+  write tool, its commands are fixed by the plan, and a finding only leads to
+  work inside the approved paths. A browser can still open another site and
+  send what the agent read; the owner sees `navigate` in the plan.
+- **Risk:** the app is the project's own code and runs with the user's
+  rights, as `run.closeBuild` does.
 - **Risk:** cost. Each round reports its tokens, and `qa.tokenLimit` stops
   the loop.
 
