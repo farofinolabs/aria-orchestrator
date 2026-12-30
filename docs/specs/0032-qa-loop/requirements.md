@@ -200,5 +200,8 @@ It depends on spec 0031, for the buckets and the production build.
 5. 2026-12-30, the owner: the config loader alone refuses a `qa.maxRounds`
    below `qa.cleanRounds`, and a cited journey that the scenarios leave out
    is not refused.
-6. Whether this ships in 3.0 or 3.1 (roadmap #139) is the owner's choice at
+6. 2026-12-30, the owner: SEC-0032-F1 and F2 are accepted for this release,
+   with a rule in the skills, and fixed in a follow-up spec (design.md
+   section 8).
+7. Whether this ships in 3.0 or 3.1 (roadmap #139) is the owner's choice at
    the close-out. It changes nothing in the plan.

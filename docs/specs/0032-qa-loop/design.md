@@ -180,3 +180,27 @@ a report. The citations of `INTENDED` go through `citationFindings`.
 
 A project with no `qa-meta` block sees one new line in the output of
 `run close` (R4.4). Rollback: revert the commit.
+
+## 8. Known issues after the final review
+
+Nothing Critical or High. The owner accepted F1 and F2 for this release on
+2026-12-30; all of them go to a follow-up spec.
+
+- **SEC-0032-F2 (Medium, reproduced):** an edit made by no task, to a file
+  that another fix of the same batch wrote, passes, and the run can close.
+  The skills say that nobody edits a file outside the batch's tasks, but
+  nothing enforces it.
+- **SEC-0032-F1 (Low, not reproduced):** a narrow window, while a snapshot is
+  copied, in which the last fix could verify again on a tree without the
+  other fix. An overlapping accept is refused, and its retry verifies the
+  final tree. The skills say to run one fix at a time.
+- **SEC-0032-F3 (Low, reproduced; fails safe):** a tracked file edited locally
+  before `qa route` gets the QA test task refused as `protected test
+  changed`, and the run is blocked. The skills ask for a clean tree first.
+- **SEC-0032-F4 (Low, not run):** two accepts can both take over the lock of a
+  dead process, and a lock whose process id was used again is never taken
+  over. The next round is refused, so nothing wrong passes.
+- **SEC-0032-F6 (Low):** the skills forbid `aria-execute` for the fixes of a
+  batch but not for its test task, after which the workflow would go on to
+  the fixes and could run them together.
+- **SEC-0032-F7 (Low):** the README does not mention F2.
