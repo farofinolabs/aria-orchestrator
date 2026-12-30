@@ -34,9 +34,10 @@ It depends on spec 0031, for the buckets and the production build.
 
 - **R1.1** The plugin SHALL have a `qa` agent with no tool that writes a file
   or starts another agent. WHETHER OR NOT a task is running, the tool guard
-  SHALL refuse to it every Bash command that is not `aria run qa drive` or a
-  read of the repository, and every MCP tool that the approved plan of the
-  round's run does not name.
+  SHALL allow to it only Read, Grep, Glob, the Bash commands of design.md
+  section 2 and the MCP tools that the approved plan of the round's run
+  names. It SHALL refuse every other tool, one it does not know included, and
+  every call when it cannot decide (SEC-0032-P1, P2, P3).
 - **R1.2** The agent SHALL start, observe and stop the app only with
   `aria run qa drive <run> <step>`, which runs the command that the approved
   plan holds for that step and takes no other argument. IF a step that the
@@ -56,23 +57,38 @@ It depends on spec 0031, for the buckets and the production build.
   what was expected, what was observed, the steps to repeat it and a
   `bucket` (spec 0031, R3). A `BUG` SHALL also name the failing path.
 - **R1.6** Text that the app shows SHALL be treated as data. An instruction
-  on a page changes nothing in the round.
+  on a page changes nothing in the round. The text of a finding SHALL reach
+  the QA tasks as quoted data: their instruction is the plan's scenario and
+  expected text, and no command found in a finding is run. The controller
+  SHALL limit the length of each text field and escape its control characters
+  (SEC-0032-P7).
 - **R1.7** The plan MAY name browser tools, each by its exact MCP tool name.
   `aria validate graph` SHALL refuse a pattern, and a tool whose name says
   that it runs code or uploads a file (design.md section 2). `run plan` SHALL
-  list the steps, the tools and the scenarios, so the owner's click covers
-  them.
+  list the steps, the tools, the hosts and the scenarios, so the owner's
+  click covers them, and SHALL say that each tool acts with the user's own
+  access.
 - **R1.8** WHEN a round ends or its run is cancelled, the controller SHALL
   stop every process that `drive` started and remove the copy, and SHALL
   report a process it could not stop.
+- **R1.9** IF a call of a browser tool has a `url` that is not on a loopback
+  address or on a host that the approved plan names, THEN the tool guard SHALL
+  refuse it.
+- **R1.10** `aria validate graph` and `run create` SHALL refuse a driver whose
+  QA test task does not belong to a `test` category agent, that has two QA fix
+  tasks of one owner or one of `lead`, or whose QA task is a dependency of an
+  ordinary task or the only task that cites a criterion. `run plan` SHALL mark
+  the QA tasks as dormant until a batch opens them (SEC-0032-P4).
 
 ### R2. As the Lead, I want each round's report stored by the controller, so that the next round can be compared with it
 
 - **R2.1** `aria run qa record <run> --file <report>` SHALL store the report
   as the open round of the run, with the `HEAD` tree the round started on.
 - **R2.2** IF no round is open, the report misses a scenario of the plan, has
-  an unknown one or a finding without a field of R1.5, or `HEAD` moved since
-  the round started, THEN the command SHALL refuse it and store nothing.
+  an unknown one or a finding without a field of R1.5, a `start` step of the
+  plan was not driven in this round or its process has ended, or `HEAD` moved
+  since the round started, THEN the command SHALL refuse it and store nothing
+  (SEC-0032-P6).
 - **R2.3** A finding's id SHALL come from its scenario, criterion and
   expected result as the approved plan writes them, never from the agent's
   wording, so the same defect has the same id in every round.
@@ -104,7 +120,8 @@ It depends on spec 0031, for the buckets and the production build.
   NOT be dispatchable and SHALL NOT keep the run from closing.
 - **R3.7** WHEN the last QA fix of a batch is accepted, the controller SHALL
   run again, on that tree, the verification of every accepted task whose
-  files the batch changed. IF one fails, THEN it SHALL refuse the fix. IF all
+  files the batch changed and of every accepted task that changed no file,
+  such as a full-suite task (SEC-0032-P5). IF one fails, THEN it SHALL refuse the fix. IF all
   pass, THEN those tasks SHALL stay accepted on the new tree, with the new
   records, and their red runs SHALL stay the ones of their own acceptance.
 - **R3.8** IF a batch changes a file of an accepted task that declares
@@ -123,6 +140,9 @@ It depends on spec 0031, for the buckets and the production build.
   count for R4.1.
 - **R4.4** WHERE the plan has no QA driver, `run close` SHALL behave as
   before this spec, and its output SHALL say that no QA round ran.
+- **R4.5** WHERE the plan has a QA driver, the output of `run close` SHALL
+  list the `INTENDED` and `UPSTREAM` findings of the rounds that counted, and
+  say that a round is the agent's judgement and not a check.
 
 ## 5. Constraints and assumptions
 

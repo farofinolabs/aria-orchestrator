@@ -29,6 +29,7 @@ browser_tools:
 scenarios:
   - S1: R1.1 | the order page shows the total
   - S2: J1 | the confirmation page shows the order number
+hosts: []
 not_observable:
   - R2.4: a database constraint, not visible from outside
 test_task: T8
@@ -53,7 +54,8 @@ fix_tasks: [T9, T10]
   app, so there is nothing to compare character by character.
 - **Browser tools.** The names must match `mcp__<server>__<tool>` with no
   `*`. Refused, with case folded: a tool part that contains `evaluate`,
-  `run_code`, `javascript`, `script`, `upload`, `file`, `install` or `drop`.
+  `run_code`, `javascript`, `script`, `upload`, `file`, `install`, `drop`,
+  `exec`, `eval`, `sql`, `shell`, `command`, `terminal`, `delete` or `write`.
   This list is a floor: the owner still reads each name in the plan.
 - **The agent.** `agents/qa.md` has no `tools` field, because the project's
   server names are not known to the plugin. It has `disallowedTools` with
@@ -61,11 +63,19 @@ fix_tasks: [T9, T10]
 - **The guard.** The rule for the actor `qa` runs before the "no task is
   running" exit, since no task runs during a round. It reads the approved
   plan of the one run of this worktree with an open round; with none, or more
-  than one, every MCP tool and `drive` are refused. Bash is held to the
-  auditors' read list, plus `aria run qa drive <run> <step>` as one plain
-  command. A new `PreToolUse` entry after the existing ones runs
-  the guard for `WebFetch|WebSearch|Agent|Task|Skill` and refuses them to
-  `qa`, so that the list in the agent file is not the only barrier. The
+  than one, every MCP tool and `drive` are refused.
+  - Bash is one plain command, with no pipe, chain, redirection or
+    substitution: `aria run qa drive <run> <step>`, or `cat`, `head`, `ls`,
+    `grep` or `rg` with the flags the auditors may use. `sort` and the rest of
+    the auditors' list are not in it (SEC-0032-P1). The auditors' own `sort`
+    stays with spec 0035.
+  - An internal error of the guard is a denial for `qa`, whatever the tool and
+    the state (SEC-0032-P2).
+  - A new `PreToolUse` entry with the matcher `*`, after the existing ones,
+    runs the guard for every tool, so that the rule is an allow list and not
+    the eight names of the agent file (SEC-0032-P3). For any other actor on a
+    tool outside the existing matcher it exits before it reads any state.
+    The
   existing matchers do not change, because tests pin them and `aria cleanup`
   compares project hooks with them. The README's Hooks table gains the row.
 
@@ -79,6 +89,10 @@ fix_tasks: [T9, T10]
 - `.aria/runs/<run>/qa/round-<N>.json` holds the round, the tree, the result
   of each scenario and the findings. The file is written once and never
   edited; the manifest holds its digest.
+- `drive` adds the result of each step to `open.json`, which is how `record`
+  knows that the app of this round ran (R2.2). It does not prove which app
+  the agent looked at; a port taken by another process normally ends the
+  `start` step, and that refuses the report.
 - The id of a finding is the SHA-256 of the scenario's id, criterion and
   expected text, all from the plan, cut to 12 characters. Two different
   defects in one scenario therefore share an id. That is the safe side: it
@@ -93,8 +107,8 @@ fix_tasks: [T9, T10]
   numbers go on, so no evidence is overwritten. The limits of three and five
   failures count from the start of the batch.
 - **Verifying again (R3.7).** Accepting the last fix of a batch takes every
-  accepted task whose recorded files differ from the new tree and runs its
-  `verification` there. The state of each gains
+  accepted task whose recorded files differ from the new tree, and every one
+  with an empty list of files, and runs its `verification` there. The state of each gains
   `reverified: { batch, tree, evidence }`, and `completionIsValid` compares
   the files with that tree. `end_tree`, the red records and the first
   evidence are not touched. All or nothing: one failure writes none.
@@ -122,8 +136,10 @@ a report. The citations of `INTENDED` go through `citationFindings`.
   batch changed.
 - **Risk:** a page can hold text that tries to direct the agent. It has no
   write tool, its commands are fixed by the plan, and a finding only leads to
-  work inside the approved paths. A browser can still open another site and
-  send what the agent read; the owner sees `navigate` in the plan.
+  work inside the approved paths. R1.9 limits the addresses it opens, but
+  not where a link or a script of the page leads.
+- **Risk:** the new hook entry starts one short process for each tool call of
+  every session, reads included.
 - **Risk:** the app is the project's own code and runs with the user's
   rights, as `run.closeBuild` does.
 - **Risk:** cost. Each round reports its tokens, and `qa.tokenLimit` stops
