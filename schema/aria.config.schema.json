@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/farofinolabs/aria-orchestrator/blob/main/schema/aria.config.schema.json",
   "title": "ARIA configuration",
-  "description": "aria.config.json at the root of a repository orchestrated by ARIA. lib/config.mjs is the validator the engine runs; this schema describes the same rules for editors and documentation, and the tests keep the two in step. Three rules are checked only by the loader: an impact rule must name an agent declared in \"agents\", a forbidden claim pattern must compile as a JavaScript regular expression, and each name in run.closeChecks must be a layer defined in checks.",
+  "description": "aria.config.json at the root of a repository orchestrated by ARIA. lib/config.mjs is the validator the engine runs; this schema describes the same rules for editors and documentation, and the tests keep the two in step. Four rules are checked only by the loader: qa.maxRounds must not be below qa.cleanRounds,an impact rule must name an agent declared in \"agents\", a forbidden claim pattern must compile as a JavaScript regular expression, and each name in run.closeChecks must be a layer defined in checks.",
   "type": "object",
   "required": ["version", "agents"],
   "additionalProperties": false,
@@ -101,6 +101,30 @@
           "description": "Whether aria run accept refuses a task that adds a line which focuses or skips a test, or silences a check, and aria run close lists such lines. A task exempts exact paths with allows_shortcuts.",
           "enum": ["refuse", "off"],
           "default": "refuse"
+        }
+      }
+    },
+    "qa": {
+      "description": "The limits of the QA loop of a plan with a qa-meta block. The loader also refuses a maxRounds below cleanRounds.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "cleanRounds": {
+          "description": "How many clean rounds in a row, made on the committed HEAD tree, aria run close needs.",
+          "type": "integer",
+          "minimum": 1,
+          "default": 2
+        },
+        "maxRounds": {
+          "description": "Rounds after which the loop stops and reports what is open. Not below cleanRounds.",
+          "type": "integer",
+          "minimum": 1,
+          "default": 5
+        },
+        "tokenLimit": {
+          "description": "Tokens after which the loop stops. Also stops the loop when the tokens cannot be counted. Absent means no limit.",
+          "type": "integer",
+          "minimum": 1
         }
       }
     },
