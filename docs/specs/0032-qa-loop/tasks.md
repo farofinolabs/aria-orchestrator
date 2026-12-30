@@ -105,14 +105,34 @@
     - node --test test/config-schema.test.mjs
   ```
 
-- [ ] **T3** Add the rounds, the batches, the guard and the closing rule (`engine`) → R1.1, R1.2, R1.4, R1.5, R1.6, R1.7, R1.8, R1.9, R1.10, R1.11, R1.12, R1.13, R2.1, R2.2, R2.3, R2.4, R2.5, R3.1, R3.2, R3.3, R3.4, R3.5, R3.6, R3.7, R3.8, R3.9, R4.1, R4.2, R4.3, R4.4, R4.5
+- [ ] **T6** Write the failing test of the hand-back tool (`test`) → R1.14
+
+  `test/qa-handback.test.mjs`, through the hook itself: `SubagentHandback` is
+  allowed to `aria-orchestrator:qa` with no run, with an open round, and with
+  a malformed `open.json`, manifest or `aria.config.json`. In each state the
+  same test requires that `subagenthandback`, `SubagentHandback2`,
+  `mcp__x__SubagentHandback` and Workflow are refused, so it is red while the
+  guard has no rule for `qa`.
+
+  ```yaml task-meta
+  id: T6
+  depends_on: [T2]
+  allowed_paths:
+    - test/qa-handback.test.mjs
+  expect_red:
+    - node --test test/qa-handback.test.mjs
+  verification:
+    - node --check test/qa-handback.test.mjs
+  ```
+
+- [ ] **T3** Add the rounds, the batches, the guard and the closing rule (`engine`) → R1.1, R1.2, R1.4, R1.5, R1.6, R1.7, R1.8, R1.9, R1.10, R1.11, R1.12, R1.13, R1.14, R2.1, R2.2, R2.3, R2.4, R2.5, R3.1, R3.2, R3.3, R3.4, R3.5, R3.6, R3.7, R3.8, R3.9, R4.1, R4.2, R4.3, R4.4, R4.5
 
   As in design.md sections 2 to 5. The new `hooks.json` entry goes after the
   existing ones, whose matchers stay as they are.
 
   ```yaml task-meta
   id: T3
-  depends_on: [T2]
+  depends_on: [T2, T6]
   allowed_paths:
     - lib/qa-rounds.mjs
     - lib/run-controller.mjs
@@ -123,6 +143,7 @@
     - hooks/hooks.json
   verification:
     - node --test test/qa-guard.test.mjs
+    - node --test test/qa-handback.test.mjs
     - node --test test/qa-rounds.test.mjs
     - node --test test/qa-batches.test.mjs
     - node --test test/qa-close.test.mjs
@@ -144,7 +165,8 @@
 - [ ] **T4** Write the agent, the loop and the documentation (`content`) → R1.1, R1.6, R1.11, R3.1, R3.2, R3.5
 
   The README's Hooks table gets the row of T3's new `hooks.json` entry, and
-  the count of entries above it.
+  the count of entries above it. The template and the orchestrate skill say to
+  keep QA tests in a directory that `tests.protected` does not cover.
 
   ```yaml task-meta
   id: T4

@@ -92,6 +92,11 @@ It depends on spec 0031, for the buckets and the production build.
   while a round is open (SEC-0032-P20).
 - **R1.13** `aria cleanup` SHALL NOT list a project hook because the plugin
   has a hook for every tool on the same event (SEC-0032-P17).
+- **R1.14** As the one exception to R1.1, the tool guard SHALL allow to the
+  agent the tool named exactly `SubagentHandback`, with which a subagent
+  returns its report to the session that started it. The guard SHALL allow it
+  in every state, because that decision reads no state. A name that only
+  resembles it SHALL be refused.
 
 ### R2. As the Lead, I want each round's report stored by the controller, so that the next round can be compared with it
 
@@ -184,5 +189,16 @@ It depends on spec 0031, for the buckets and the production build.
    each batch would need a new click.
 2. 2026-12-30, the owner: the agent has the plan's commands and the browser
    tools the plan names (R1.7). A back-end project names no browser tool.
-3. Whether this ships in 3.0 or 3.1 (roadmap #139) is the owner's choice at
+3. 2026-12-30, the owner: the agent may use the hand-back tool (R1.14),
+   because the guard could otherwise stop it from returning its report. It is
+   a criterion of its own, so that the text of R1.1, and the tasks accepted
+   for it, stay as they are.
+4. 2026-12-30, the owner: the drift rule for protected tests is not loosened
+   for QA tests. The documentation says to keep them in a directory that
+   `tests.protected` does not cover; otherwise a fix task that never started
+   is refused.
+5. 2026-12-30, the owner: the config loader alone refuses a `qa.maxRounds`
+   below `qa.cleanRounds`, and a cited journey that the scenarios leave out
+   is not refused.
+6. Whether this ships in 3.0 or 3.1 (roadmap #139) is the owner's choice at
    the close-out. It changes nothing in the plan.

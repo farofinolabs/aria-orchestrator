@@ -85,8 +85,11 @@ fix_tasks: [T9, T10]
     brace, a `~` or a variable is refused, because the guard could not tell
     which file it names (SEC-0032-P18). The auditors' own `sort`
     stays with spec 0035.
-  - An internal error of the guard is a denial for `qa`, whatever the tool and
-    the state (SEC-0032-P2).
+  - `SubagentHandback`, compared exactly, is allowed before any state is read
+    (R1.14). It only sends text to the session that started the agent, and
+    that text is data there (R1.6).
+  - An internal error of the guard is a denial for `qa`, whatever the other
+    tool and the state (SEC-0032-P2).
   - A new `PreToolUse` entry with the matcher `*`, after the existing ones,
     runs the guard for every tool, so that the rule is an allow list and not
     the eight names of the agent file (SEC-0032-P3). For any other actor on a
