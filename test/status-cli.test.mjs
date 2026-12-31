@@ -131,7 +131,7 @@ test("plain, not a TTY: no escape code, the run, its state and the next step", a
 	assert.match(lines[1], new RegExp(`${SPEC}.*${runId}`));
 	assert.match(stdout, /^◆ approval needed · prefix [0-9a-f]{12}$/m);
 	assert.match(stdout, /^\s+○\s+backend\s+T2\b.*waits for T1$/m);
-	assert.match(stdout, /^\s*Progress\s+░{24}\s+0\/3$/m);
+	assert.match(stdout, /^\s*(?:≡\s+)?Progress\s+░{24}\s+0\/3$/m);
 	assert.equal(lines.at(-1), `Next: aria run plan ${runId}, then ask the owner to approve (only their click approves)`);
 });
 
@@ -164,7 +164,7 @@ test("minimal hides accepted tasks; --verbose lists them all; --debug adds inter
 
 	const minimal = status(root, [runId]).stdout;
 	assert.doesNotMatch(minimal, /\bbackend\s+T1\b/);
-	assert.match(minimal, /^\s*Progress\s+█{8}░{16}\s+1\/3$/m);
+	assert.match(minimal, /^\s*(?:≡\s+)?Progress\s+█{8}░{16}\s+1\/3$/m);
 
 	const standard = status(root, [runId, "--verbose"]).stdout;
 	assert.match(standard, /^\s+✓\s+backend\s+T1\b/m);

@@ -1,9 +1,10 @@
-// Spec 0027: the text of the skills and of the brand identity (R2.9, R5, R7).
+// Spec 0027: the text of the skills, of the brand identity, of the presentation
+// guide and of the README (R2.9, R5, R7, R8.16, R9).
 // The checks match what the text must say, not one wording of it. Each test
 // names the R#.# it proves.
 
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 
 const read = (relative) => readFileSync(new URL(`../${relative}`, import.meta.url), "utf8");
@@ -87,12 +88,23 @@ test("R5.3: a Decision needed block before every question; the approval question
 	);
 });
 
-test("R5.4: each dispatch and each handoff is one line: status glyph, agent, task id, what it does or did", () => {
-	someOf(
+// Amended by R9.5: the line starts with the mark of the status, which the rows
+// draw, and no longer with the glyph of the owner's icon set.
+test("R5.4, R9.5: each dispatch and each handoff is one line that starts with the mark: agent, task id, what it does or did", () => {
+	const block = someOf(
 		blocks(presentation()),
-		[/dispatch/i, /handoff/i, /(one|a single) line/i, /glyph/i, /agent/i, /task id/i, /does|did/i],
+		[/dispatch/i, /handoff/i, /(one|a single) line/i, /\bmark\b/i, /agent/i, /task id/i, /does|did/i],
 		"R5.4",
 	);
+	assert.match(block, /(start|begin|open)[^.]{0,40}\bmark\b|\bmark\b[^.]{0,20}first/i, `R9.5: the line starts with the mark: ${block}`);
+	for (const sentence of sentences(block)) {
+		if (/glyph/i.test(sentence)) assert.match(sentence, NEGATED, `R9.5: no glyph of the owner's icon set: ${sentence}`);
+	}
+	const examples = presentation()
+		.split("\n")
+		.filter((line) => /· T\d+ ·/.test(line));
+	assert.ok(examples.length >= 2, `an example of a dispatch and of a handoff: ${examples.join(" / ")}`);
+	for (const line of examples) assert.match(line, /^[◎✓✗→○!?] /, `R9.5: the example starts with a mark: ${line}`);
 });
 
 test("R5.5: the skill asks for no colour and no emoji in the Lead's messages", () => {
@@ -212,20 +224,40 @@ test("R7.1: the identity lists symbol, Nerd Font code point and ASCII fallback p
 	const every = [...Object.entries(status).map((e) => ["status", ...e]), ...Object.entries(icon).map((e) => ["icon", ...e])];
 	for (const [group, name, entry] of every) {
 		const named = rows.filter(
-			({ line, cells }) => [name, `${group}.${name}`, `${name} icon`].includes(cells[0]?.toLowerCase()) && /U\+F/i.test(line),
+			({ line, cells }) => [name, `${group}.${name}`, `${name} icon`].includes(cells[0]?.toLowerCase()) && /U\+[0-9A-F]{4}/i.test(line),
 		);
-		assert.ok(named.length > 0, `R7.1: no table row with a U+F code point for ${group}.${name}`);
+		assert.ok(named.length > 0, `R7.1: no table row with a code point for ${group}.${name}`);
 		for (const { line, cells } of named) {
 			assert.deepEqual(line.match(/U\+[0-9A-F]{4}/gi), [code(entry.nerd)], `R7.1: ${name} is ${code(entry.nerd)}: ${line}`);
 			for (const field of ["symbol", "ascii"]) {
 				if (entry[field] === "") continue;
 				assert.ok(cells.slice(1).some((cell) => cell.includes(entry[field])), `R7.1: ${name} ${field} ${entry[field]}: ${line}`);
 			}
+			// Amended: the colour of each section icon, by its token name or value.
+			if (group === "icon") {
+				assert.ok(entry.color, `R7.1: the token icon.${name} has no color`);
+				const value = (tokens().color[entry.color] ?? status[entry.color]).value;
+				const wanted = [entry.color.toLowerCase(), value.toLowerCase()];
+				assert.ok(
+					cells.slice(1).some((cell) => wanted.includes(cell.toLowerCase())),
+					`R7.1: ${name} is drawn in ${entry.color} (${value}): ${line}`,
+				);
+			}
 		}
 	}
 	const listed = new Set((identity().match(/U\+F[0-9A-F]{3}/gi) ?? []).map((value) => value.toUpperCase()));
 	const known = new Set(every.map(([, , entry]) => code(entry.nerd)));
 	assert.deepEqual([...listed].filter((value) => !known.has(value) && value !== "U+F2E0" && value !== "U+F000"), []);
+});
+
+test("R7.1: the aria row gives the brand's mark as its Nerd Font glyph", () => {
+	const row = identity()
+		.split("\n")
+		.find((line) => /^\|\s*`?(icon\.)?aria`?\s*\|/.test(line));
+	assert.ok(row, "R7.1: no table row for the aria icon");
+	assert.match(row, /U\+25C6/, row);
+	assert.match(row, /◆/, row);
+	assert.doesNotMatch(row, /U\+F0E7/, `the bolt is gone: ${row}`);
 });
 
 test("R7.2: the Nerd Font set is an opt-in for semantic icons only, ARIA ships no font and emojis stay excluded", () => {
@@ -242,4 +274,134 @@ test("R7.2: the Nerd Font set is an opt-in for semantic icons only, ARIA ships n
 	];
 	const best = found.find((body) => rules.every((rule) => rule.test(body))) ?? found[0];
 	assertSays(best, rules, "R7.2");
+});
+
+// --- R9: templates/presentation.md and the six skills -----------------------------
+
+const guide = () => {
+	const file = new URL("../templates/presentation.md", import.meta.url);
+	assert.ok(existsSync(file), "R9.1: templates/presentation.md is missing");
+	return readFileSync(file, "utf8");
+};
+
+const MARKS = [
+	["◎", /look|check/i],
+	["✓", /done|seen to pass/i],
+	["✗", /fail/i],
+	["→", /start|dispatch/i],
+	["○", /not (yet )?started/i],
+	["!", /attention/i],
+	["?", /decid|decision/i],
+];
+
+test("R9.1: the guide holds the table of marks", () => {
+	const rows = guide()
+		.split("\n")
+		.filter((line) => line.trim().startsWith("|"))
+		.map((line) => line.split("|").slice(1, -1).map((cell) => cell.trim()));
+	for (const [mark, meaning] of MARKS) {
+		const row = rows.find((cells) => cells[0]?.replaceAll("`", "") === mark);
+		assert.ok(row, `R9.1: no table row for the mark ${mark}`);
+		assert.match(row.slice(1).join(" "), meaning, `R9.1: the meaning of ${mark}: ${row.join(" | ")}`);
+	}
+});
+
+test("R9.1: the guide gives the form of a result: title line, marked items, notes in a table, one next step", () => {
+	const text = guide();
+	assert.match(text, /\*\*◆ ARIA · [^*\n]+ — [^*\n]+\*\*/, "the title line");
+	const flat = text.replace(/\s+/g, " ");
+	assertSays(
+		flat,
+		[
+			/marked (item|line)[^.]{0,80}(each|every|per)|(one|a) (marked )?(item|line)[^.]{0,40}(each|every|per) (thing|one)/i,
+			/done[^.]{0,60}changed[^.]{0,60}(left alone|unchanged|not changed)/i,
+			/notes?[^.]{0,60}table/i,
+			/(one|a single) line[^.]{0,60}next step/i,
+		],
+		"R9.1",
+	);
+});
+
+const SKILLS = ["orchestrate", "setup", "release", "retro", "cleanup", "follow-run"];
+
+test("R9.2: the six skills tell the reader to follow the plugin's guide in every message to the owner", () => {
+	for (const name of SKILLS) {
+		const text = read(`skills/${name}/SKILL.md`);
+		const passages = blocks(text).filter((block) => block.includes("presentation.md"));
+		assert.ok(passages.length > 0, `R9.2: skills/${name}/SKILL.md does not name presentation.md`);
+		const passage = passages.join(" ");
+		assertSays(
+			passage,
+			[
+				// From the skill's base directory, skills/<name>/.
+				/\.\.\/\.\.\/templates\/presentation\.md/,
+				/base directory/i,
+				/plugin/i,
+				/(every|each) message/i,
+				/owner/i,
+				/mark/i,
+				/title line/i,
+			],
+			`R9.2: skills/${name}`,
+		);
+		someOf(sentences(passage), [/project/i, NEGATED, /guide|file/i], `R9.2: skills/${name}, a project's file is not the guide`);
+		assert.ok(
+			existsSync(new URL("../../templates/presentation.md", new URL(`../skills/${name}/SKILL.md`, import.meta.url))),
+			`R9.2: the path of skills/${name} leads to no file`,
+		);
+	}
+});
+
+test("R9.3: a check mark is only for something seen to pass", () => {
+	const all = sentences(guide());
+	someOf(all, [/✓/, /only/i, /seen to pass/i], "R9.3: ✓ only for something seen to pass");
+	someOf(all, [/(not|never) (been )?checked|unchecked/i, /never|not/i, /✓/], "R9.3: what was not checked is never marked");
+});
+
+test("R9.4: the approval question and text to be read word for word are never touched", () => {
+	const passage = someOf(
+		blocks(guide()),
+		[/approval question/i, /word for word/i, NEGATED, /marked|\bmark\b/i, /reformat/i, /translat/i],
+		"R9.4",
+	);
+	assert.match(passage, /command/i, `R9.4: the text a command prints: ${passage}`);
+});
+
+// --- SEC-0027-P16, R8.16: README ---------------------------------------------------
+
+function hooksSection() {
+	const found = sections(read("README.md")).find((section) => section.level === 2 && section.title.trim() === "Hooks");
+	assert.ok(found, 'README.md has a "## Hooks" section');
+	return found.body.replace(/\s+/g, " ");
+}
+
+test("R8.16: the README's Hooks section discloses the module: its event, its calls, that it denies and writes nothing", () => {
+	assertSays(
+		hooksSection(),
+		[
+			/conversation-rows\.mjs/,
+			/ui\.render/,
+			/ui\.resolve/,
+			/fs\.read/,
+			/env\.get/,
+			/session\.cwd/,
+			/(denies|can deny)[^.]{0,20}nothing|nothing[^.]{0,30}den/i,
+			/writes[^.]{0,20}nothing|nothing[^.]{0,30}writ/i,
+		],
+		"SEC-0027-P16",
+	);
+});
+
+test("R8.16: ARIA_ROWS=off is the switch of the rows, next to the warning about disableAllHooks and the plugin", () => {
+	const section = hooksSection();
+	assert.match(section, /ARIA_ROWS=off/, "R8.16: the switch");
+	const warning = someOf(
+		sentences(hooksSection()),
+		[/disableAllHooks/, /disabl\w* (the )?plugin|plugin[^.]{0,20}disabl/i, /guard/i],
+		"R8.16: the warning",
+	);
+	assert.match(warning, /also|too/i, `R8.16: they also turn off the guards: ${warning}`);
+	for (const sentence of sentences(read("README.md"))) {
+		if (/disableAllHooks/.test(sentence)) assert.match(sentence, /guard/i, `R8.16: never offered as a switch alone: ${sentence}`);
+	}
 });

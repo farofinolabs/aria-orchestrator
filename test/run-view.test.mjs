@@ -147,7 +147,7 @@ function skillLines(all) {
 	const at = all.findIndex((line) => /Skills \(declared\)\s*(\*\*)?$/.test(strip(line)));
 	assert.ok(at >= 0, `expected a "Skills (declared)" heading in:\n${all.join("\n")}`);
 	const rest = all.slice(at + 1);
-	const end = rest.findIndex((line) => /approval|last failure|Next:|plan digest|^\s*\*\*/i.test(strip(line)));
+	const end = rest.findIndex((line) => /Activity|approval|last failure|Next:|plan digest|^\s*\*\*/i.test(strip(line)));
 	return (end < 0 ? rest : rest.slice(0, end)).map(strip);
 }
 
@@ -214,7 +214,7 @@ const assertProgress = (root, runId, accepted, total, filled) => {
 	const line = progressLine(lines(root, [runId]));
 	assert.match(
 		line,
-		new RegExp(`^\\s*Progress\\s+${BAR(filled)}\\s+${accepted}/${total}$`),
+		new RegExp(`^\\s*(?:≡\\s+)?Progress\\s+${BAR(filled)}\\s+${accepted}/${total}$`),
 		`${accepted}/${total} fills ${filled} cells, got: ${line}`,
 	);
 };
@@ -255,7 +255,7 @@ test("R3.3: filled cells are Lavender, the rest Muted; the ascii set draws # and
 	assert.equal(colourAt(line, "█"), LAVENDER, `filled cells: ${JSON.stringify(line)}`);
 	assert.equal(colourAt(line, "░"), MUTED, `empty cells: ${JSON.stringify(line)}`);
 	const ascii = progressLine(lines(root, [runId], { terminal: LEGACY }));
-	assert.match(ascii, /^\s*Progress\s+#{6}\.{18}\s+1\/4$/, `ascii bar: ${ascii}`);
+	assert.match(ascii, /^\s*(?:%\s+)?Progress\s+#{6}\.{18}\s+1\/4$/, `ascii bar: ${ascii}`);
 });
 
 test("R3.4: a run without tasks has no progress line", (t) => {
@@ -285,7 +285,7 @@ test("R3.5: a running task has glyph, owner, id, model and minutes; a pending on
 	setStartedAt(root, runId, "T1", 12);
 
 	const all = lines(root, [runId]);
-	lineWith(all, /^\s*Agents$/);
+	lineWith(all, /^\s*(?:◉\s+)?Agents$/);
 	const running = agentLine(all, "backend", "T1");
 	assert.match(running, /^\s*→\s+backend\s+T1\b.*\bhaiku\b.*\b1[23] min\b/, running);
 	assert.match(agentLine(all, "frontend", "T3"), /^\s*→.*\bclaude-opus-5-5\b.*\b\d+ min\b/);
@@ -448,6 +448,30 @@ test("R3.5, R3.6: the section headings are bold Cyan", async (t) => {
 		assert.equal(colourAt(line, heading), CYAN, `${heading}: ${JSON.stringify(line)}`);
 		assert.ok(line.slice(0, line.indexOf(heading)).includes("\x1b[1m"), `${heading} must be bold: ${JSON.stringify(line)}`);
 	}
+});
+
+// --- R12 --------------------------------------------------------------------------
+
+// The icons of the amendment (design.md §2), and the colour each is drawn in.
+const SECTIONS = [
+	["Progress", "≡", LAVENDER],
+	["Agents", "◉", CYAN],
+	["Skills (declared)", "◈", CYAN],
+	["Activity", "◌", CYAN],
+];
+
+test("R12.1: each section icon of aria status is drawn in its token's colour", async (t) => {
+	const root = workspace(t);
+	agentFile(root, "backend", { skills: ["zeta"] });
+	const runId = await approvedRun(root);
+	start(root, runId, "T1");
+	const all = lines(root, [runId], { terminal: COLOUR });
+	for (const [heading, icon, colour] of SECTIONS) {
+		const line = lineWith(all, new RegExp(escapeRegex(heading)));
+		assert.ok(strip(line).trimStart().startsWith(`${icon} ${heading}`), `${heading} opens with ${icon}: ${JSON.stringify(line)}`);
+		assert.equal(colourAt(line, icon), colour, `the colour of ${icon}: ${JSON.stringify(line)}`);
+	}
+	assert.equal(colourAt(all[0], "◆"), VIOLET, `the title icon: ${JSON.stringify(all[0])}`);
 });
 
 // --- R3.9 -------------------------------------------------------------------------

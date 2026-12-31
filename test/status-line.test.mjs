@@ -34,6 +34,7 @@ const VIOLET = rgb(TOKENS.color.violet.value);
 const MUTED = rgb(TOKENS.color.muted.value);
 const RUNNING = rgb(TOKENS.status.running.value);
 const AWAITING = rgb(TOKENS.status.awaiting_approval.value);
+const CYAN = rgb(TOKENS.color.cyan.value);
 
 const strip = (text) => text.replace(/\x1b\[[0-9;]*m/g, "");
 
@@ -176,13 +177,26 @@ test("R2.4, R2.5: ready_for_review, failed and cancelled runs are finished: no a
 	}
 });
 
-test("R2.5: with no run, the line says there is no active run, all in Muted", (t) => {
+// Amended by R12.2: the brand's mark and name are Violet, the words stay Muted.
+test("R2.5, R12.2: with no run, ARIA and its mark are Violet and the words Muted", (t) => {
 	const root = workspace(t);
 	assertNoActiveRun(inWorkspace(t, root));
 	const coloured = inWorkspace(t, root, { NO_COLOR: undefined });
 	const colours = [...coloured.matchAll(/\x1b\[38;2;(\d+;\d+;\d+)m/g)].map((match) => match[1]);
-	assert.deepEqual([...new Set(colours)], [MUTED], `only Muted: ${JSON.stringify(coloured)}`);
-	for (const text of ["◆", "ARIA", "no active run"]) assert.equal(colourAt(coloured, text), MUTED, text);
+	assert.deepEqual([...new Set(colours)].sort(), [VIOLET, MUTED].sort(), `Violet and Muted: ${JSON.stringify(coloured)}`);
+	for (const text of ["◆", "ARIA"]) assert.equal(colourAt(coloured, text), VIOLET, `${text}: ${JSON.stringify(coloured)}`);
+	assert.equal(colourAt(coloured, "no active run"), MUTED, JSON.stringify(coloured));
+});
+
+test("R12.1: the step icon is Cyan and the step's number stays Muted", (t) => {
+	const root = workspace(t);
+	runAt(root, "01", { presented: true });
+	const line = inWorkspace(t, root, { NO_COLOR: undefined });
+	// The second ◆ of the line is the step's icon: the first is ARIA's.
+	const step = line.slice(line.indexOf("0001"));
+	assert.equal(colourAt(step, "◆"), CYAN, `the step icon: ${JSON.stringify(line)}`);
+	assert.equal(colourAt(line, "4/12"), MUTED, `the step number: ${JSON.stringify(line)}`);
+	assert.equal(colourAt(line, "◆"), VIOLET, `ARIA's mark: ${JSON.stringify(line)}`);
 });
 
 // --- R2.2 -------------------------------------------------------------------------

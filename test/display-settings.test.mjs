@@ -115,7 +115,7 @@ test("R1.6: the theme reads status glyphs and section icons from the token field
 		for (const name of STATUS_NAMES) {
 			assert.equal(theme.symbol(name), tokens.status[name][key], `${icons} set, status ${name}`);
 		}
-		for (const name of ["aria", "step", "progress", "agents", "skills", "decision"]) {
+		for (const name of Object.keys(tokens.icon)) {
 			assert.equal(typeof theme.icon, "function", "the theme must have icon(key)");
 			assert.equal(theme.icon(name), tokens.icon[name][key], `${icons} set, icon ${name}`);
 		}
@@ -148,7 +148,40 @@ const WORDS = [
 	"decisionNeeded",
 	"failed",
 	"cancelled",
+	// Amended: the words of R8, R10 and R11.
+	"completed",
+	"stopped",
+	"exitCode",
+	"question",
+	"questions",
+	"activity",
+	"accepted",
+	"refused",
+	"inProgress",
+	"canStart",
+	"awaitingApproval",
+	// The names of the R8.10 groups.
+	"groupTerminal",
+	"groupFile",
+	"groupSearch",
+	"groupAgent",
+	"groupWeb",
 ];
+
+// The `en` strings the requirements give.
+const ENGLISH = {
+	completed: "completed",
+	stopped: "stopped",
+	exitCode: "exit code",
+	question: "question",
+	questions: "questions",
+	activity: "Activity",
+	accepted: "accepted",
+	refused: "refused",
+	inProgress: "in progress",
+	canStart: "can start",
+	awaitingApproval: "awaiting approval",
+};
 
 test("R6.1: both locales hold the twelve step names and the words, under the same key paths", () => {
 	const en = experienceOf("en");
@@ -176,6 +209,46 @@ test("R6.1: both locales hold the twelve step names and the words, under the sam
 	assert.equal(pt.words.of, "de");
 	assert.equal(pt.words.failed, "falhou");
 	assert.equal(pt.words.cancelled, "cancelado");
+});
+
+test("R6.1: the words of R8, R10 and R11 are English in en and translated in pt-BR", () => {
+	const en = experienceOf("en").words;
+	const pt = experienceOf("pt-BR").words;
+	for (const [key, text] of Object.entries(ENGLISH)) {
+		assert.equal(en[key], text, `en experience.words.${key}`);
+		assert.notEqual(pt[key], en[key], `pt-BR experience.words.${key} is not translated`);
+	}
+	const groups = WORDS.filter((key) => key.startsWith("group"));
+	for (const locale of [en, pt]) {
+		assert.equal(new Set(groups.map((key) => locale[key])).size, groups.length, "each group has a name of its own");
+	}
+});
+
+// SEC-0027-P20: the release question is read word for word, so it is pinned
+// here as the approval question already is.
+const RELEASE = {
+	en: {
+		header: "Release",
+		question: "Publish release {version} at commit {prefix}?",
+		yes: "Yes, publish {version}",
+		yesDescription: "Records the approval to publish this version at this commit.",
+		no: "No",
+		noDescription: "No release approval is recorded.",
+	},
+	"pt-BR": {
+		header: "Publicação",
+		question: "Publicar a versão {version} no commit {prefix}?",
+		yes: "Sim, publicar {version}",
+		yesDescription: "Registra a aprovação para publicar esta versão neste commit.",
+		no: "Não",
+		noDescription: "Nenhuma aprovação de publicação é registrada.",
+	},
+};
+
+test("R6.1: the whole release object of both locales is unchanged", () => {
+	for (const [locale, release] of Object.entries(RELEASE)) {
+		assert.deepEqual(readJson(`locales/${locale}.json`).release, release, `locales/${locale}.json release`);
+	}
 });
 
 test("R6.3: a key missing from the chosen locale comes from en, key by key", async () => {
