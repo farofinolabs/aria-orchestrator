@@ -32,8 +32,8 @@ test("why ARIA has the same five rules in every locale", () => {
 	for (const code of LOCALES) assert.equal(strings[code].why.rules.length, 5, code);
 });
 
-test("the docs cards name the three doc pages in every locale", () => {
-	for (const code of LOCALES) assert.equal(strings[code].docs.items.length, 3, code);
+test("the docs cards name the five doc pages in every locale", () => {
+	for (const code of LOCALES) assert.equal(strings[code].docs.items.length, 5, code);
 });
 
 test("footer texts are the owner's exact copy", () => {

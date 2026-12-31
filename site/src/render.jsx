@@ -73,7 +73,7 @@ function Head({ current, page, t, tokens }) {
 
 // page: an entry of PAGES (default: the Overview). The English-only pages
 // render in en-US whatever locale is asked.
-export function render({ locale, releases, tokens, page = PAGES[0], content, plugin, delivered }) {
+export function render({ locale, releases, tokens, page = PAGES[0], content, plugin, delivered, icons }) {
 	const lang = page.id === "overview" ? locale : "en-US";
 	const current = LOCALES.find((entry) => entry.code === lang);
 	if (!current) throw new Error(`unknown locale "${locale}"`);
@@ -93,6 +93,7 @@ export function render({ locale, releases, tokens, page = PAGES[0], content, plu
 					content={content}
 					plugin={plugin}
 					delivered={delivered}
+					icons={icons}
 					headings={headings}
 					overviewPath={current.path}
 				/>

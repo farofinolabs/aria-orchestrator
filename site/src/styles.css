@@ -331,6 +331,63 @@ section > h2 { margin: 3rem 0 1rem; font-family: var(--display); font-weight: 40
 .flow span { padding: 0.35rem 0.75rem; border: 1px solid var(--line); border-radius: 999px; background: var(--card); }
 .flow .human span { border-color: var(--primary); color: var(--link); font-weight: 600; }
 
+/* How ARIA runs: the swimlane flowchart (inline SVG, so its text can be read and searched). */
+.flowchart { margin: 1.5rem 0 2rem; overflow-x: auto; }
+.flowchart svg { display: block; width: 100%; min-width: 660px; height: auto; font-family: var(--sans); }
+.flowchart .you { --actor: #FBBF24; }
+.flowchart .lead { --actor: var(--brand-lavender); }
+.flowchart .worker { --actor: #22D3EE; }
+.flowchart .code { --actor: #34D399; }
+.flowchart text { fill: var(--text); text-anchor: middle; }
+.flowchart .lane { fill: color-mix(in oklab, var(--actor) 5%, transparent); stroke: var(--line); }
+.flowchart .lane-name { fill: var(--actor); font-size: 15px; font-weight: 600; }
+.flowchart .node { fill: var(--card); stroke: var(--actor); stroke-width: 1.5; }
+.flowchart .gate { fill: color-mix(in oklab, var(--actor) 18%, var(--card)); stroke-width: 2.5; }
+.flowchart .node-name { font-size: 14.5px; font-weight: 600; }
+.flowchart .node-note { font-size: 12px; fill: var(--soft); }
+.flowchart .edge { fill: none; stroke: var(--soft); stroke-width: 1.6; stroke-linejoin: round; }
+.flowchart .edge.yes { stroke: #34D399; }
+.flowchart .edge.no { stroke: #F87171; stroke-dasharray: 5 4; }
+.flowchart marker path { fill: context-stroke; }
+.flowchart .edge-name { font-size: 12px; paint-order: stroke; stroke: var(--bg); stroke-width: 4px; }
+.flowchart .edge-name[text-anchor="start"] { text-anchor: start; }
+.flowchart .edge-name.yes { fill: #34D399; }
+.flowchart .edge-name.no { fill: #F87171; }
+
+/* How ARIA runs: the flowchart. One column; the left edge and the label say who acts. */
+.prose .run-key { display: flex; flex-wrap: wrap; gap: 0.25rem 1.25rem; padding: 0; list-style: none; font-size: 0.85rem; color: var(--soft); }
+.run-key li::before { content: ""; display: inline-block; width: 0.7rem; height: 0.7rem; margin-right: 0.45rem; border-radius: 3px; background: var(--actor); }
+.run-key .you, .run .you { --actor: #FBBF24; }
+.run-key .lead, .run .lead { --actor: var(--brand-lavender); }
+.run-key .worker, .run .worker { --actor: #22D3EE; }
+.run-key .code, .run .code { --actor: #34D399; }
+.prose .run { margin: 1.25rem 0 2rem; padding: 0; list-style: none; }
+.prose .run li { position: relative; margin: 1.6rem 0 0; padding: 0.8rem 1.1rem; border: 1px solid var(--line); border-left: 4px solid var(--actor); border-radius: 0.6rem; background: var(--card); line-height: 1.5; }
+.run li:not(.phase) { display: grid; grid-template-columns: 1fr auto; column-gap: 1rem; align-items: baseline; }
+.run small { font-family: var(--mono); font-size: 0.72rem; color: var(--actor); }
+.run span, .run em { grid-column: 1 / -1; }
+.run span { font-size: 0.92rem; }
+.run em { margin-top: 0.5rem; padding-top: 0.5rem; border-top: 1px dashed var(--line); font-style: normal; font-size: 0.85rem; color: var(--soft); }
+.run li:not(.phase)::before { content: "↓" / ""; position: absolute; top: -1.6rem; left: 1.4rem; line-height: 1.6rem; color: var(--soft); }
+.prose .run .phase { margin-top: 2rem; padding: 0; border: 0; background: none; font-family: var(--mono); font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.14em; color: var(--link); }
+.prose .run .phase p { margin: 0; }
+.prose .run .gate { border-color: var(--actor); }
+.prose .run .back { margin-left: 2.5rem; border-style: dashed; border-left-style: solid; }
+.run li.back::before { content: "↳" / ""; }
+
+/* The visual interface: the sample and the icon table */
+.demo i { font-style: normal; }
+.i-violet { color: var(--brand-violet); }
+.i-lavender, .i-running { color: var(--brand-lavender); }
+.i-cyan { color: #22D3EE; }
+.i-success { color: #34D399; }
+.i-error { color: #F87171; }
+.i-pending { color: var(--brand-muted); }
+.table-scroll { overflow-x: auto; }
+.prose table { width: 100%; border-collapse: collapse; margin: 1rem 0; font-size: 0.92rem; }
+.prose th, .prose td { padding: 0.5rem 0.75rem; border-bottom: 1px solid var(--line); text-align: left; }
+.icons .icon { font-family: var(--mono); font-size: 1.15rem; }
+
 /* Skills reference entries */
 .group h3 { margin-top: 2rem; margin-bottom: 0.75rem; font-family: var(--mono); font-size: 0.75rem; font-weight: 400; text-transform: uppercase; letter-spacing: 0.18em; color: var(--link); }
 .entries { display: grid; gap: 0.75rem; margin: 0; padding: 0; list-style: none; }

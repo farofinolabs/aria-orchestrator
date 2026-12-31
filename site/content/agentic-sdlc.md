@@ -32,6 +32,9 @@ it needs. Nothing runs until **you approve** the plan. Then each task is
 
 Merge and deploy stay outside ARIA's authority. They are yours.
 
+[How ARIA runs](/how-aria-runs/) has the full flowchart: the twelve steps, what
+happens when a task is refused, and the way from merge to release.
+
 ## The principles
 
 Each principle below names what enforces it. Where a principle is guidance

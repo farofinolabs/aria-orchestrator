@@ -19,6 +19,22 @@ export const PAGES = [
 		source: "site/content/agentic-sdlc.md",
 	},
 	{
+		id: "how-aria-runs",
+		path: "/how-aria-runs/",
+		kicker: "Guide",
+		title: "How ARIA runs",
+		lede: "One change, from the first sentence to the release: every step, who acts, and what happens when something fails.",
+		source: "site/content/how-aria-runs.md",
+	},
+	{
+		id: "interface",
+		path: "/interface/",
+		kicker: "Guide",
+		title: "The visual interface",
+		lede: "What each icon and colour means in the conversation and in the terminal, and how to change them.",
+		source: "site/content/interface.md",
+	},
+	{
 		id: "setup",
 		path: "/setup/",
 		kicker: "Guide",
@@ -499,6 +515,15 @@ function installHtml(releases) {
 	return `<pre><code>${escapeHtml(installCommands(latest).join("\n"))}</code></pre>${note}`;
 }
 
+// The icon table, from the brand tokens the plugin itself draws with.
+function iconsHtml(icons) {
+	const rows = icons.map(
+		({ symbol, nerd, ascii, color, meaning }) =>
+			`<tr><td><span class="icon" style="color:${escapeHtml(color)}">${escapeHtml(symbol)}</span></td><td>${escapeHtml(meaning)}</td><td>${ascii ? `<code>${escapeHtml(ascii)}</code>` : "none"}</td><td>${escapeHtml(nerd)}</td></tr>`,
+	);
+	return `<div class="table-scroll"><table class="icons"><thead><tr><th>Icon</th><th>Meaning</th><th>ASCII</th><th>Nerd Font</th></tr></thead><tbody>${rows.join("")}</tbody></table></div>`;
+}
+
 // Text with `code` spans, as the plugin's descriptions write it.
 function Inline({ text, capitalize }) {
 	const value = capitalize ? text.charAt(0).toUpperCase() + text.slice(1) : text;
@@ -629,7 +654,7 @@ function SkillsReference({ plugin }) {
 	);
 }
 
-function DocPage({ page, t, releases, content, plugin, headings }) {
+function DocPage({ page, t, releases, content, plugin, icons, headings }) {
 	return (
 		<div className="container doc-shell">
 			<DocNav page={page} headings={headings} t={t} />
@@ -641,7 +666,11 @@ function DocPage({ page, t, releases, content, plugin, headings }) {
 						<SkillsReference plugin={plugin} />
 					</>
 				) : (
-					<Prose html={content.html.replace("<!-- install -->", installHtml(releases))} />
+					<Prose
+						html={content.html
+							.replace("<!-- install -->", () => installHtml(releases))
+							.replace("<!-- icons -->", () => iconsHtml(icons))}
+					/>
 				)}
 			</div>
 		</div>
@@ -652,7 +681,7 @@ function DocPage({ page, t, releases, content, plugin, headings }) {
 
 // headings: the `##` anchors of a doc page, for its section nav.
 // overviewPath: the Overview in the page's language (`/`, `/pt-br/`, `/es/`).
-export function Page({ page = PAGES[0], locale, locales, t, releases, content, plugin, delivered, headings = [], overviewPath = "/" }) {
+export function Page({ page = PAGES[0], locale, locales, t, releases, content, plugin, delivered, icons = [], headings = [], overviewPath = "/" }) {
 	const overview = page.id === "overview";
 	return (
 		<>
@@ -661,7 +690,7 @@ export function Page({ page = PAGES[0], locale, locales, t, releases, content, p
 				{overview ? (
 					<Overview locale={locale} t={t} releases={releases} plugin={plugin} delivered={delivered} />
 				) : (
-					<DocPage page={page} t={t} releases={releases} content={content} plugin={plugin} headings={headings} />
+					<DocPage page={page} t={t} releases={releases} content={content} plugin={plugin} icons={icons} headings={headings} />
 				)}
 			</main>
 			<Footer locale={locale} t={t} home={overviewPath} releases={releases} />
