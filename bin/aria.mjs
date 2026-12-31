@@ -43,7 +43,10 @@ import {
 	verifyCommand,
 	selectCommand,
 	observeCommand,
+	qaRouteCommand,
+	qaStartCommand,
 } from "../lib/run-controller.mjs";
+import { driveCommand, recordRoundCommand } from "../lib/qa-rounds.mjs";
 import { retroJson, retroReport, retroText } from "../lib/retro.mjs";
 import { collectUsage, logFiles, renderNotes, renderTable, sessionsDir } from "../lib/token-usage.mjs";
 import { renderRunStatus } from "../lib/experience/run-status.mjs";
@@ -175,6 +178,11 @@ Run commands (one orchestration run of a spec):
   run select <run-id> [--pr <n>]        Name the run /loop follows
   run observe [--checks <text>]         One loop tick: work, idle or stop
            [--head <sha>]               ...for this head (default: HEAD)
+  run qa start <run-id>                 Open a QA round on a copy of HEAD
+  run qa drive <run-id> <step>          Run the approved start, observe or stop
+                                        command in the round's copy
+  run qa record <run-id> --file <path>  Store the report of the open round
+  run qa route <run-id>                 Open a batch for its BUGs, or stop
 
 Options:
   --root <dir>      Repository root (default: the git top level of the
@@ -505,12 +513,29 @@ function guardRailLines(plan) {
 	];
 }
 
+// The QA driver as the owner reads it before approving (spec 0032, R1.7).
+function qaPlanLines(qa) {
+	if (!qa) return [];
+	const section = (title, items) => (items.length > 0 ? [`${title}:`, ...items.map((item) => `  ${escapeControl(item)}`)] : []);
+	return [
+		"QA driver:",
+		...section("Steps", Object.entries(qa.steps).map(([name, command]) => `${name}: ${command}`)),
+		...section("Browser tools", qa.browser_tools),
+		...(qa.browser_tools.length > 0 ? [qa.notice] : []),
+		...section("Hosts (besides loopback)", qa.hosts),
+		...section("Scenarios", qa.scenarios.map(({ id, criterion, expected }) => `${id} ${criterion}: ${expected}`)),
+		...section("Not observable", qa.not_observable.map(({ criterion, reason }) => `${criterion}: ${reason}`)),
+		`QA test task: ${qa.test_task}; QA fix tasks: ${list(qa.fix_tasks)}`,
+	];
+}
+
 function runPlan(ctx, [runId]) {
 	return runCommand(ctx, () => planCommand(ctx.root, { runId }), (plan) => [
 		...plan.tasks.map(
 			(task) =>
-				`  ${task.id}  ${task.owner}  depends on: ${list(task.depends_on)}  paths: ${list(task.allowed_paths)}`,
+				`  ${task.id}  ${task.owner}  depends on: ${list(task.depends_on)}  paths: ${list(task.allowed_paths)}${task.dormant ? "  (dormant until a QA batch opens it)" : ""}`,
 		),
+		...qaPlanLines(plan.qa),
 		...plan.carried.map((entry) => `  carried ${entry.task} from run ${entry.source_run} (tree ${entry.end_tree})`),
 		...guardRailLines(plan),
 		`Run ${runId} (${plan.spec}): ${plan.state}, approval prefix ${plan.approval_prefix}.`,
@@ -531,6 +556,7 @@ function runStatus(ctx, [runId]) {
 		if (status.invalid_event_lines > 0) {
 			lines.push(`events: ${plural(status.invalid_event_lines, "unreadable line")}`);
 		}
+		if (status.dormant?.length > 0) lines.push(`dormant QA tasks: ${list(status.dormant)}`);
 		return lines;
 	});
 }
@@ -662,6 +688,7 @@ function runCancel(ctx, [runId]) {
 				...Object.entries(result.unaccepted_paths).map(
 					([task, paths]) => `  ${task} left unaccepted: ${paths === null ? "unknown" : list(paths)}`,
 				),
+				...cleanupLines(result.qa_cleanup),
 			];
 		},
 	);
@@ -681,6 +708,7 @@ function runClose(ctx, [runId]) {
 							: []),
 						...(result.shortcuts?.length > 0 ? ["Shortcuts added (listed, not refused):"] : []),
 						...(result.shortcuts ?? []).map((entry) => `  ${entry.path}:${entry.line} ${entry.rule}`),
+						...qaCloseLines(result),
 					]
 				: [
 						`Run ${runId} not closed: ${result.reason}.`,
@@ -690,6 +718,82 @@ function runClose(ctx, [runId]) {
 							escapeControl(`  failed  ${check.layer}: ${check.command ?? "no command"} (exit ${check.exit_code ?? "none"})`),
 						),
 					],
+	);
+}
+
+// --- QA rounds (spec 0032) --------------------------------------------------------
+
+// What a round left running or on disk.
+function cleanupLines(problems) {
+	return (problems ?? []).map((problem) => `  left behind: ${escapeControl(problem)}`);
+}
+
+// Spec 0032 (R4.4, R4.5).
+function qaCloseLines({ qa, qa_note: note }) {
+	if (!qa) return note ? [note] : [];
+	return [
+		`QA rounds that counted: ${list(qa.rounds)}.`,
+		...qa.listed.map((entry) =>
+			escapeControl(
+				`  ${entry.bucket}  ${entry.id}  ${entry.scenario}  round ${entry.round}  ${entry.observed}${entry.citation ? ` (citation ${entry.citation})` : ""}`,
+			),
+		),
+		qa.note,
+	];
+}
+
+// The four commands write run state or run the plan's commands, so they only
+// act on the repository they run in.
+function qaCommand(ctx, execute, render) {
+	return runCommand(
+		ctx,
+		() => {
+			requireOwnCheckout(ctx);
+			return execute();
+		},
+		render,
+	);
+}
+
+function runQaStart(ctx, [runId]) {
+	return qaCommand(ctx, () => qaStartCommand(ctx.root, { runId }), (result) => [
+		...cleanupLines(result.cleanup),
+		`Round ${result.round} of run ${runId} is open on tree ${result.tree}; the copy is ${escapeControl(result.copy)}.`,
+		...(result.token_limit
+			? [
+					`qa.tokenLimit is ${result.token_limit.limit}${result.token_limit.counted ? "" : "; the tokens cannot be counted now, and no further round opens while they cannot"}.`,
+				]
+			: []),
+	]);
+}
+
+function runQaDrive(ctx, [runId, step]) {
+	return qaCommand(ctx, () => driveCommand(ctx.root, { runId, step }), (result) => [
+		...result.output.split("\n").filter(Boolean),
+		`Step ${result.step} of round ${result.round}: ${result.exit_code === undefined ? "started" : `exit ${result.exit_code ?? "none"}`}.`,
+	]);
+}
+
+function runQaRecord(ctx, [runId]) {
+	const file = resolve(ctx.cwd, ctx.options.file);
+	return qaCommand(ctx, () => recordRoundCommand(ctx.root, { runId, file }), (result) => [
+		...result.findings.map((finding) => `  ${finding.bucket}  ${finding.id}  ${finding.scenario}`),
+		`new: ${list(result.new)}`,
+		`repeated: ${list(result.repeated)}`,
+		`resolved: ${list(result.resolved)}`,
+		...cleanupLines(result.cleanup),
+		`Round ${result.round} of run ${runId} recorded: ${result.clean ? "clean" : "not clean"}; tokens so far: ${result.tokens ?? "not counted"}.`,
+	]);
+}
+
+function runQaRoute(ctx, [runId]) {
+	return qaCommand(ctx, () => qaRouteCommand(ctx.root, { runId }), (result) =>
+		result.opened
+			? [
+					...result.findings.map((finding) => `  ${finding.id}  ${finding.scenario}  ${finding.task}`),
+					`Batch ${result.batch} of run ${runId} is open: ${list(result.tasks)}.`,
+				]
+			: [`The loop stops: ${escapeControl(result.stop)}.`, `Open findings: ${list(result.open)}.`],
 	);
 }
 
@@ -1069,14 +1173,15 @@ function status(ctx, [given]) {
 		return 1;
 	}
 	const verbosity = ctx.options.debug ? "debug" : ctx.options.verbose ? "standard" : "minimal";
-	return runCommand(ctx, () => summaryCommand(ctx.root, { runId, pluginRoot: ctx.env.pluginRoot }), (summary) =>
-		renderRunStatus(summary, {
+	return runCommand(ctx, () => summaryCommand(ctx.root, { runId, pluginRoot: ctx.env.pluginRoot }), (summary) => [
+		...renderRunStatus(summary, {
 			theme: createTheme(ctx.terminal),
 			verbosity,
 			terminal: ctx.terminal,
 			runDir: `.aria/runs/${runId}`,
 		}),
-	);
+		...(summary.dormant?.length > 0 ? [`Dormant QA tasks: ${list(summary.dormant)}.`] : []),
+	]);
 }
 
 // Read-only: prints nothing to stdout when the run cannot be read.
@@ -1184,6 +1289,10 @@ const COMMANDS = {
 	"run cancel": { run: runCancel, args: ["run-id"], options: ["reason"], requires: ["reason"] },
 	"run select": { run: runSelect, args: ["run-id"], options: ["pr"] },
 	"run observe": { run: runObserve, args: [], options: ["head", "checks"] },
+	"run qa start": { run: runQaStart, args: ["run-id"] },
+	"run qa drive": { run: runQaDrive, args: ["run-id", "step"] },
+	"run qa record": { run: runQaRecord, args: ["run-id"], options: ["file"], requires: ["file"] },
+	"run qa route": { run: runQaRoute, args: ["run-id"] },
 };
 
 const OPTIONS = {
@@ -1227,7 +1336,7 @@ const OPTION_PATTERNS = {
 };
 
 function findCommand(positionals) {
-	for (const length of [2, 1]) {
+	for (const length of [3, 2, 1]) {
 		const name = positionals.slice(0, length).join(" ");
 		if (Object.hasOwn(COMMANDS, name)) return { name, command: COMMANDS[name], rest: positionals.slice(length) };
 	}

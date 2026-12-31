@@ -70,6 +70,31 @@
          - src/lib/legacy.ts
 -->
 
+<!-- QA loop (optional). For rounds in which the `qa` agent explores the
+     running app, add one fenced yaml block with the info string `qa-meta`,
+     after the tasks. Keys: `steps` (items `start:`, `observe:` or `stop:`
+     with a command, each written as a code span in `## Driving the app` of
+     the journeys registry), `browser_tools` (exact MCP tool names),
+     `scenarios` (items `S1: R#.# | <expected text>`, the criterion an R#.#
+     or a J#), `hosts` (besides loopback), `not_observable` (items
+     `R#.#: <reason>`), `test_task` (one task id) and `fix_tasks` (a list of
+     ids). Every R#.# has a scenario or is in `not_observable`; a cited
+     journey left out is not refused. `aria validate graph` checks the block.
+
+     Its tasks are written above like any other, and stay dormant until a QA
+     batch opens them:
+     - one QA test task, owned by a `test` category agent, with `expect_red`,
+       because it writes a failing test before the fix. Its `verification`
+       passes while that test is still red;
+     - one QA fix task per owner (never `lead`), depending on the test task.
+       Its `verification` covers the directory of the QA tests. With more
+       than one fix task, give each owner its own subdirectory, so that one
+       fix is not refused for another's red test;
+     - no ordinary task depends on a QA task, and each R#.# a QA task cites
+       is cited by an ordinary task too.
+     Keep the QA tests in a directory that `tests.protected` does not cover,
+     or a fix task that never started is refused. -->
+
 ## Done criteria
 
 - [ ] Every R#.# verified, or listed as unverified with the reason.
