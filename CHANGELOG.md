@@ -6,10 +6,28 @@
 
 ARIA v3, a new prompt experience. Ships spec 0027.
 
-- Prompt experience (spec 0027): `aria status` shows the run's step of the twelve, a progress bar, the agents and their declared skills; `aria status --markdown` prints that view without colour for the conversation; and `aria statusline` renders one coloured line for Claude Code's status line, which `/aria-orchestrator:setup` can add to `.claude/settings.local.json`.
-- Icons and language (spec 0027): `display.icons` (`unicode`, `nerd` or `ascii`, overridden by `ARIA_ICONS`) chooses the icon set, `nerd` needing a Nerd Font you already have; the new surfaces follow `locale` (`en`, `pt-BR`), and `aria validate contracts` reports a locale key that is missing. The brand identity records the icon rules.
-- The `orchestrate` skill opens each step with a title line, shows the run view, puts a "Decision needed" block before every question and reports each dispatch and handoff in one line. The approval question is unchanged.
-- The text output of `aria status` changed: the new title, progress and agent lines replace the old run state, task and accepted-count lines. `--json` output is unchanged.
+### Added
+
+- `aria status` shows the run's step of the twelve, a progress bar, the agents of the tasks not yet accepted and the skills the running agents declare.
+- `aria status --markdown` prints that view as Markdown without colour, for the conversation.
+- `aria statusline` prints one coloured line for Claude Code's status line. `/aria-orchestrator:setup` can add it to `.claude/settings.local.json`.
+- `display.icons` in `aria.config.json` (`unicode`, the default, `nerd` or `ascii`) chooses the icons, and the `ARIA_ICONS` environment variable overrides it. `nerd` needs a Nerd Font you already have.
+- The new surfaces follow `locale` (`en` or `pt-BR`), and `aria validate contracts` reports a locale key that is missing.
+
+### Changed
+
+- The text output of `aria status`: the title, progress and agent lines replace the run state, task and accepted-count lines. The `--json` output does not change.
+- The `orchestrate` skill opens each step with a title line, shows the run view, puts a "Decision needed" block before every question and reports each dispatch and handoff in one line. The approval question does not change.
+- The brand identity records the icon rules.
+
+### Upgrading
+
+- A script that reads the text of `aria status` has to read `aria status --json` instead.
+- An ARIA older than 3.0.0 rejects the `display` key as unknown. Add it to `aria.config.json` only once everyone who works on the project has 3.0.0.
+
+### Known limits
+
+- The status line is empty when Claude Code's current directory is a subfolder of the one that holds `aria.config.json`.
 
 ## 0.2.31 — 2026-12-30
 

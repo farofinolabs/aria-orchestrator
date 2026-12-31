@@ -361,8 +361,15 @@
   status line says "no active run", which R2.7 permits.
 - After the run closed, `main` (0.2.21, spec 0001) was merged into the branch.
   The conflicts in `lib/config.mjs`, the schema and the CHANGELOG were
-  additions on both sides; both were kept. That merge came after the security
-  review and is covered by `npm test` only.
+  additions on both sides; both were kept.
+- Before the release, `main` (0.2.31, specs 0002 to 0032) was merged in at
+  cd2d96e, again keeping both sides. The final security review was repeated
+  there, over both merges: nothing above Info, and the fixes of F1 and F2 hold.
+  Its notes were fixed outside the run, each with a test in
+  `test/run-view-qa.test.mjs`: a task no longer "waits for" a dormant QA task
+  (SEC-0027-F4), `--markdown` names the dormant QA tasks (F5), their ids are
+  escaped (F6), and the `qa` agent's handoff line holds no text of its report
+  (F7).
 - Known limit (R2.1): the status line is empty when Claude Code's current
   directory is a subfolder of the one that holds `aria.config.json`.
 

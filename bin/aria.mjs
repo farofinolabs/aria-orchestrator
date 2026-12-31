@@ -1195,17 +1195,14 @@ function status(ctx, [given]) {
 		const color = ctx.terminal.color && !ctx.options.markdown;
 		const theme = createTheme({ ...ctx.terminal, color, icons });
 		if (ctx.options.markdown) return renderRunMarkdown(view, { theme, icons, verbosity });
-		return [
-			...renderRunStatus(view, {
-				summary,
-				theme,
-				icons,
-				verbosity,
-				terminal: ctx.terminal,
-				runDir: `.aria/runs/${runId}`,
-			}),
-			...(summary.dormant?.length > 0 ? [`Dormant QA tasks: ${list(summary.dormant)}.`] : []),
-		];
+		return renderRunStatus(view, {
+			summary,
+			theme,
+			icons,
+			verbosity,
+			terminal: ctx.terminal,
+			runDir: `.aria/runs/${runId}`,
+		});
 	});
 }
 

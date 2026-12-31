@@ -446,7 +446,8 @@ click approves; a typed reply to the block does not.
 in a single line: status glyph, agent, task id and what it does or did. The
 glyph is the status's own in the owner's icon set (unicode: `→` running, `✓`
 success, `✗` error, `■` blocked). A handoff is a success only once
-`aria run accept` accepts it.
+`aria run accept` accepts it. The line of the `qa` agent gives only the round
+and its result, never text from its report.
 
 ```text
 → test · T2 · writes the failing tests for the status view

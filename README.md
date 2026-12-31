@@ -208,7 +208,7 @@ progress bar, the tasks not yet accepted with their agents, the skills the
 running agents declare, the approval, the last failure and the next command to
 run. Without a run id it shows the most recent run. `--verbose` lists every
 task and `--debug` adds the plan digest and paths. `--markdown` prints the
-title, progress, agents and skills as Markdown with no escape code, for the
+title, progress, agents, skills and dormant QA tasks as Markdown with no escape code, for the
 conversation; it leaves out the approval, the last failure and the next
 command, and cannot be combined with `--json`. A pending or voided
 approval and failures show at every level. Colour and symbols come from the
