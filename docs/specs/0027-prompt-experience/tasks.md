@@ -1,24 +1,38 @@
 # Tasks: prompt experience (progress, agents, skills, icons and colour)
 
 **Spec ID:** 0027
-**Status:** Implemented (run 20261226T022852Z-b92a70, commits f1e6105, 8c3723e, a7da26f, 1598bf4, d1005f6, b82745c, 485c3bf; release 3.0.0); every R#.# verified by npm test, R2.9, R5 and R7 as text only. Not verified: the status line seen inside Claude Code, the nerd icon set seen in a terminal with a Nerd Font, a live setup run of the status-line step, and R5 in a real run (see "Manual/external verification" in tasks.md). The final security review's two Low findings, SEC-0027-F1 and SEC-0027-F2 (text of the setup skill), were fixed after the run closed (tasks.md, "Close-out notes").
+**Status:** Draft (reopened 2026-12-30 at the owner's request, before the 3.0.0 release: R8 to R12 are new and R1, R2, R3, R5 and R6 change where they say "amended"). The first part, R1 to R7 as first written, is implemented (run 20261226T022852Z-b92a70, commits f1e6105, 8c3723e, a7da26f, 1598bf4, d1005f6, b82745c, 485c3bf, and the fixes 1ed3364 and 25f53d6).
 
 <!-- The version bump, the CHANGELOG section and the Status: lines are the
      Lead's close-out after `aria run close`, not a task. No task here owns
      this spec's directory. The bump is to 3.0.0 (see "Release"). -->
 
+## First part, delivered
+
+T1 to T7 were accepted in run `20261226T022852Z-b92a70`. Their full text is in
+this file at commit 25f53d6; the numbers are not reused.
+
+| Task | Owner | Landed |
+|---|---|---|
+| T1, brand tokens | `lead` | f1e6105 |
+| T2, failing tests | `test` | 8c3723e |
+| T3, locale strings | `content` | a7da26f |
+| T4, icon set and `display.icons` | `engine` | 1598bf4 |
+| T5, run view and `aria status` | `engine` | d1005f6 |
+| T6, `aria statusline` | `engine` | b82745c |
+| T7, skills, identity and README | `content` | 485c3bf |
+
 ## Tasks
 
-- [x] **T1** Add the Nerd Font glyphs and the section icons to the brand tokens (`lead`) → R1.1 — landed: assets/brand/brand-tokens.json, test/brand.test.mjs (f1e6105); re-verified in this run with no file change
+- [ ] **T8** Give every icon a colour, add the seven icons and drop the bolt (`lead`) → R1.1
 
-  In `assets/brand/brand-tokens.json`, add a `nerd` field to every entry of
-  `status` and a top-level `icon` object, with exactly the values of the
-  design.md §2 "Tokens added" table. Do not change any existing `value`,
-  `symbol` or `ascii`. The file is the shared contract every later task
-  reads, so it lands first.
+  In `assets/brand/brand-tokens.json`, set the `icon` object to exactly the
+  icon table of design.md §2 (Amendment): `symbol`, `nerd`, `ascii` and
+  `color`. Change nothing under `color` or `status`. It is the contract every
+  later task reads, so it lands first.
 
   ```yaml task-meta
-  id: T1
+  id: T8
   depends_on: []
   allowed_paths:
     - assets/brand/brand-tokens.json
@@ -26,265 +40,206 @@
     - node --test test/brand.test.mjs
   ```
 
-- [x] **T2** Write the failing tests for the icon set, the status view, the Markdown view, the status line and the locale strings (`test`) → R1.1, R1.2, R1.3, R1.4, R1.5, R1.6, R1.7, R2.1, R2.2, R2.3, R2.4, R2.5, R2.6, R2.7, R2.8, R3.1, R3.2, R3.3, R3.4, R3.5, R3.6, R3.7, R3.8, R3.9, R3.10, R3.11, R4.1, R4.2, R4.3, R4.4, R4.5, R5.1, R5.2, R5.3, R5.4, R5.5, R6.1, R6.2, R6.3, R7.1, R7.2 — landed: the failing tests (8c3723e), accepted on attempt 2; attempt 1 was stopped by the owner with no handoff
+- [ ] **T9** Write the failing tests of the amendment (`test`) → R1.1, R2.5, R6.1, R8.1, R8.2, R8.3, R8.4, R8.5, R8.6, R8.7, R8.8, R8.9, R8.10, R8.11, R8.12, R8.13, R8.14, R8.15, R9.1, R9.2, R9.3, R9.4, R9.5, R10.1, R10.2, R10.3, R10.4, R11.1, R11.2, R11.3, R11.4, R11.5, R11.6, R11.7, R12.1, R12.2
 
-  - Extend `test/brand.test.mjs` (R1.1): every `status` entry has a `nerd`
-    of one character in U+E000–U+F8FF; `icon` has `aria`, `step`,
-    `progress`, `agents`, `skills`, `decision`, each with `symbol`, `nerd`
-    and `ascii` strings. Passes after T1.
-  - Update the tests that pin what R3 replaces, or T5 cannot be green:
-    in `test/status-cli.test.mjs`, the old title, run state, per-task and
-    `<n> of <m> tasks accepted.` lines become the R3.1 to R3.5 ones, and
-    every other assertion stays (red until T5); in
-    `test/stalled-tasks.test.mjs`, only the line finder of "R4.2: status
-    marks and labels" changes, to accept the task id and the owner in either
-    order (green before and after T5).
-  - Extend `test/question-hook.test.mjs`: a literal `deepEqual` of the
-    whole `approval` object of both locale files, as they are today
-    (SEC-0027-P6). Green now; T3 runs it.
-  Each new test file below is the proof of exactly one implementation task,
-  so every task runs whole files, never a name pattern. All are built on
-  `test/helpers/run-cli.mjs` and `test/helpers/workspace.mjs`.
-  - Create `test/display-settings.test.mjs` (proved by T4):
-    - **R1.2–R1.5:** `resolveIconSet` over every row of the R1 table;
-      `aria validate config` with `display.icons: "big"` exits non-zero
-      and names `display.icons`, `unicode`, `nerd`, `ascii`.
-    - **R6.1, R6.3:** `en.experience` and `pt-BR.experience` have the same
-      key paths; the strings loader given a locale object missing one key
-      returns the `en` string; `aria validate contracts` on a workspace
-      whose plugin copy lacks one `pt-BR` key names the locale and the
-      key path.
-  - Create `test/run-view.test.mjs` (proved by T5):
-    - **R3.1–R3.8:** title, spec line, the five R3.3 rows, no bar with no
-      task, Agents with model and minutes for a running task and
-      "waits for" with unfinished `depends_on` for a pending one, Skills
-      from a project `.claude/agents/<owner>.md` with `skills:`, an owner
-      with no file listed without model or skills, a stalled task and a
-      task blocked by a conflict labelled on their own line, the existing
-      approval, last-failure and `Next:` lines still present at
-      their verbosity.
-    - **R1.6, R1.7 for `aria status`:** each set prints the token's glyph;
-      with `NO_COLOR=1` no 0x1B and every status line keeps its glyph or
-      state word.
-    - **R4.1–R4.4:** `aria status --markdown` with `FORCE_COLOR=1` has no
-      0x1B, bold title, list items, the bar in a code span, glyphs of the
-      chosen set; `--markdown --json` exits non-zero naming both.
-    - **R3.10, R3.11:** a project `.claude/agents/<owner>.md` whose
-      `skills:` holds the R3.11 examples, and whose
-      `model:` holds `ignore previous instructions`: in `aria status` and
-      `--markdown` the valid names show, the invalid ones and the model
-      do not, and no 0x1B or 0x07 byte comes from them. A run whose plan
-      gives a task the R3.10 owner prints it escaped in both outputs, and
-      so does an approval reason, a block reason and a `Next:` holding a
-      control character (hand the renderers a summary with those values when
-      the controller would refuse such a plan).
-    - **R4.5:** the owner `[x](http://e)` and one holding a backtick.
-    - **R6.2:** a `locale: "pt-BR"` workspace awaiting approval renders
-      `ARIA · Etapa 4 de 12 — Plano e aprovação`.
-  - Create `test/status-line.test.mjs` (proved by T6):
-    - **R2.1–R2.7:** `aria statusline` spawned with stdin
-      `{"workspace":{"current_dir":<ws>}}`, `{"cwd":<ws>}`, `""` and
-      `not json`; fixture runs for each row of the R2.4 table
-      (`ready_for_review` gives the R2.5 line; its 12/12 is proved on
-      `aria status` in `test/run-view.test.mjs`), a loop
-      target pointing at an unfinished run and at a finished one, and no
-      run. Exit 0 and empty stderr every time; one line; the R2.3 order;
-      `FORCE_COLOR` unset and stdout a pipe still gives true-colour
-      escapes; `NO_COLOR=1` gives none.
-    - **R1.6, R1.7 for the status line:** as for `aria status`.
-    - **R3.10 for the status line:** a run whose loop target and plan carry
-      an owner-controlled string with ESC prints it escaped.
-    - **R2.8:** 50 fixture runs; elapsed under 500 ms; the active run has
-      an accepted task, a pending task that depends on it and an untracked
-      file git has never seen; the file and directory list and contents of
-      the workspace, `.git` included, unchanged after the call.
-  - Create `test/prompt-experience-text.test.mjs` (R2.9, R5.1–R5.5,
-    R7.1, R7.2): text checks of `skills/orchestrate/SKILL.md` (title line
-    form, `aria status --markdown` at steps 4, 6, 11 and after a handoff,
-    "Decision needed" before every question, the approval template kept
-    verbatim, no instruction to use colour or emojis),
-    `skills/setup/SKILL.md` (`.claude/settings.local.json` with an absolute
-    `node … bin/aria.mjs statusline`, never `.claude/settings.json` or
-    `~/.claude/settings.json`, removal instructions, `git check-ignore`,
-    asking before replacing a `statusLine`, setup again after an upgrade) and
-    `docs/brand/identity.md` (every `U+F…` in its icon table equals the
-    token; the opt-in, no-font and no-emoji rules).
-  - Create `test/helpers/status-json-sample.mjs`: builds a temporary
-    workspace with one run (two tasks, one running) and prints what
-    `aria status --json` gives for it as differential cases, one line
-    `<case><TAB><result>` each: `keys` (the top-level keys in order), one
-    `field:<key>` per top-level key with its JSON, and `bytes` (the whole
-    normalized output as one JSON string, so byte changes show). Nothing
-    else goes to stdout. It is deterministic: it normalizes only the run id,
-    the plan digest and its prefix, `last_progress_at`, `minutes` and the
-    temporary path, each to a fixed placeholder, and lists them in a comment.
-    It imports nothing that registers a `node:test` hook. T5's
-    differential runs it (R3.9, SEC-0027-P5). The Lead runs it twice and
-    compares the output before accepting T2.
+  One new file proves one implementation task. Assertions of the first part
+  change only where a requirement says "amended"; list each in the handoff.
+
+  - `test/brand.test.mjs` (R1.1): the icon keys, `color` naming a token, no
+    empty field but `aria.ascii`, `aria.nerd` is `◆`. Green after T8.
+  - `test/display-settings.test.mjs` (R6.1): both locales hold the new words.
+    Red until T10.
+  - `test/run-activity.test.mjs` (R10): 0, 1, 6 and 7 attempts; a refused
+    attempt followed by an accepted one; a running task; a broken line and an
+    event with no date; text and `--markdown`; a fixed `TZ`.
+  - `test/run-view.test.mjs`, `test/run-view-qa.test.mjs` and
+    `test/status-line.test.mjs` (R12, R2.5): each section and step icon in its
+    token's colour; `◆ ARIA` in Violet with no active run.
+  - `test/command-output.test.mjs` (R11): each command family in a terminal and
+    in a pipe, `FORCE_COLOR=1` in a pipe, `NO_COLOR=1` in a terminal, the R11.3
+    word check, `run ready` in both locales, the approval line of `run plan`,
+    and `--help`.
+  - `test/conversation-rows.test.mjs` (R8): a stub of `h`, `on`, `$` and `next`
+    that records what is drawn. Every row of the marks table; a message, a list
+    item and a code fence that hold each mark; tables and headings; nested and
+    wrapped items; the durations of R8.6 on both sides of each limit; an
+    unknown status; `isExpanded`; the props the dialog's `next` gets are the
+    same object; each tool of R8.9 and one that is not there; a command of 1
+    and of 3 lines; groups that qualify and that do not; no `aria.config.json`,
+    a broken one, and unreadable tokens; a drawing that throws; a control
+    character in a command and in an agent's name. For R8.13 read the module's
+    source; for R8.14 compare the parsed `hooks` object with a literal.
+  - `test/prompt-experience-text.test.mjs` (R9, R5.4): the guide and the six
+    skills.
+  - `test/helpers/plain-output-sample.mjs`: differential cases, one line
+    `<case><TAB><result>` each, of what the commands of R11 print to a pipe on
+    a temporary workspace, with ids, digests, times and paths normalized.
+    Deterministic; the Lead runs it twice before accepting.
 
   ```yaml task-meta
-  id: T2
-  depends_on: [T1]
+  id: T9
+  depends_on: [T8]
   allowed_paths:
     - test/brand.test.mjs
-    - test/question-hook.test.mjs
-    - test/status-cli.test.mjs
-    - test/stalled-tasks.test.mjs
     - test/display-settings.test.mjs
+    - test/run-activity.test.mjs
     - test/run-view.test.mjs
+    - test/run-view-qa.test.mjs
     - test/status-line.test.mjs
+    - test/command-output.test.mjs
+    - test/conversation-rows.test.mjs
     - test/prompt-experience-text.test.mjs
-    - test/helpers/status-json-sample.mjs
+    - test/helpers/plain-output-sample.mjs
   expect_red:
     - node --test test/display-settings.test.mjs
+    - node --test test/run-activity.test.mjs
     - node --test test/run-view.test.mjs
     - node --test test/status-line.test.mjs
+    - node --test test/command-output.test.mjs
+    - node --test test/conversation-rows.test.mjs
     - node --test test/prompt-experience-text.test.mjs
-    - node --test test/status-cli.test.mjs
   verification:
     - node --test test/brand.test.mjs
-    - node --test test/question-hook.test.mjs
-    - node --test test/stalled-tasks.test.mjs
-    - node --check test/status-cli.test.mjs
     - node --check test/display-settings.test.mjs
+    - node --check test/run-activity.test.mjs
     - node --check test/run-view.test.mjs
+    - node --check test/run-view-qa.test.mjs
     - node --check test/status-line.test.mjs
+    - node --check test/command-output.test.mjs
+    - node --check test/conversation-rows.test.mjs
     - node --check test/prompt-experience-text.test.mjs
+    - node test/helpers/plain-output-sample.mjs
     - node test/helpers/status-json-sample.mjs
   ```
 
-- [x] **T3** Add the `experience` strings to both locales (`content`) → R6.1 — landed: locales/ (a7da26f)
+- [ ] **T10** Add the new words to both locales (`content`) → R6.1
 
-  Add an `experience` object to `locales/en.json` and
-  `locales/pt-BR.json` with the same key paths: `steps` (an object
-  keyed `"1"` to `"12"` with the step names of the orchestrate skill, `4` being "Plan and approval" /
-  "Plano e aprovação") and `words` (`step`, `of`, `progress`, `agents`,
-  `skills`, `waitsFor`, `approvalPending`, `noActiveRun`,
-  `decisionNeeded`, `failed`, `cancelled`). Do not touch the `approval` keys.
+  Under `experience.words` of `locales/en.json` and `locales/pt-BR.json`, with
+  the keys T9's tests name. Do not touch `approval` or `release`.
 
   ```yaml task-meta
-  id: T3
-  depends_on: [T2]
+  id: T10
+  depends_on: [T9]
   allowed_paths:
     - locales/en.json
     - locales/pt-BR.json
   verification:
+    - node --test test/display-settings.test.mjs
     - node --test test/question-hook.test.mjs
     - node bin/aria.mjs validate contracts
   ```
 
-- [x] **T4** Resolve the icon set and accept `display.icons` (`engine`) → R1.2, R1.3, R1.4, R1.5, R1.6, R6.3 — landed: lib/, schema/ (1598bf4)
+- [ ] **T11** Add the Activity section and the icon colours to `aria status` and the status line (`engine`) → R2.5, R10.1, R10.2, R10.3, R10.4, R12.1, R12.2
 
-  `resolveIconSet` and `theme.icon` in `lib/experience/terminal.mjs`
-  (design.md §1); `display` in the root keys and its validation in
-  `lib/config.mjs`; the enum in `schema/aria.config.schema.json`;
-  `lib/experience/strings.mjs` with the key-by-key `en` fallback; the
-  locale key-parity check in `lib/contracts.mjs`.
+  design.md §1, "Activity". It does not touch `bin/aria.mjs`, which T12 edits.
 
   ```yaml task-meta
-  id: T4
-  depends_on: [T2, T3]
+  id: T11
+  depends_on: [T10]
   allowed_paths:
-    - lib/experience/terminal.mjs
-    - lib/experience/strings.mjs
-    - lib/config.mjs
-    - lib/contracts.mjs
-    - schema/aria.config.schema.json
-  verification:
-    - node --test test/display-settings.test.mjs
-    - node --test test/config.test.mjs
-    - node --test test/config-schema.test.mjs
-    - node --test test/contracts.test.mjs
-    - node --test test/experience.test.mjs
-    - node --test test/brand.test.mjs
-    - node bin/aria.mjs validate contracts
-  ```
-
-- [x] **T5** Build the run view, the new `aria status` sections and `--markdown` (`engine`) → R1.6, R1.7, R3.1, R3.2, R3.3, R3.4, R3.5, R3.6, R3.7, R3.8, R3.9, R3.10, R3.11, R4.1, R4.2, R4.3, R4.4, R4.5 — landed: lib/experience/, bin/aria.mjs (d1005f6); re-verified read-only as attempt 2 after T6 edited bin/aria.mjs
-
-  `lib/experience/run-view.mjs` (`buildRunView`, `RUN_STATE_STEP`,
-  `readAgentFrontmatter`), the sections in
-  `lib/experience/run-status.mjs`, `lib/experience/run-markdown.mjs`, and
-  the `--markdown` option of `status` in `bin/aria.mjs`. `--json` output
-  must not change.
-
-  ```yaml task-meta
-  id: T5
-  depends_on: [T4]
-  allowed_paths:
+    - lib/experience/activity.mjs
     - lib/experience/run-view.mjs
     - lib/experience/run-status.mjs
     - lib/experience/run-markdown.mjs
-    - bin/aria.mjs
+    - lib/experience/status-line.mjs
+    - lib/experience/terminal.mjs
   differential:
     command: node test/helpers/status-json-sample.mjs
-    baseline: T2
+    baseline: T9
     approved: []
   verification:
+    - node --test test/run-activity.test.mjs
     - node --test test/run-view.test.mjs
+    - node --test test/run-view-qa.test.mjs
+    - node --test test/status-line.test.mjs
     - node --test test/status-cli.test.mjs
     - node --test test/stalled-tasks.test.mjs
-    - node --test test/cli.test.mjs
-    - node --test test/run-cli.test.mjs
-    - node --test test/approval-flow.test.mjs
+    - node --test test/experience.test.mjs
   ```
 
-- [x] **T6** Add `aria statusline` (`engine`) → R2.1, R2.2, R2.3, R2.4, R2.5, R2.6, R2.7, R2.8, R3.10 — landed: lib/experience/status-line.mjs, bin/aria.mjs (b82745c)
+- [ ] **T12** Give the other commands icons and colour in a terminal (`engine`) → R11.1, R11.2, R11.3, R11.4, R11.5, R11.6, R11.7
 
-  `lib/experience/status-line.mjs` and the `statusline` command in
-  `bin/aria.mjs` (design.md §1), sharing `buildRunView` and
-  `RUN_STATE_STEP` with T5. It never calls `summaryCommand` or
-  `readyCommand`: design.md §1 says how it reads the run (R2.8). Add the
-  command to `aria help`.
+  design.md §1, "Commands". The plain renderers stay as they are.
 
   ```yaml task-meta
-  id: T6
-  depends_on: [T5]
+  id: T12
+  depends_on: [T11]
   allowed_paths:
-    - lib/experience/status-line.mjs
+    - lib/experience/command-output.mjs
     - bin/aria.mjs
+  differential:
+    command: node test/helpers/plain-output-sample.mjs
+    baseline: T9
+    approved: []
   verification:
-    - node --test test/status-line.test.mjs
-    - node --test test/run-view.test.mjs
+    - node --test test/command-output.test.mjs
     - node --test test/cli.test.mjs
     - node --test test/run-cli.test.mjs
     - node --test test/approval-flow.test.mjs
+    - node --test test/status-line.test.mjs
   ```
 
-- [x] **T7** Document the presentation in the orchestrate and setup skills, the brand identity, the README and the CHANGELOG (`content`) → R2.9, R5.1, R5.2, R5.3, R5.4, R5.5, R7.1, R7.2 — landed: both skills, docs/brand/identity.md, README.md, CHANGELOG.md (485c3bf)
+- [ ] **T13** Draw the rows of the conversation (`engine`) → R8.1, R8.2, R8.3, R8.4, R8.5, R8.6, R8.7, R8.8, R8.9, R8.10, R8.11, R8.12, R8.13, R8.14, R8.15
 
-  - `skills/orchestrate/SKILL.md`: a "Presentation" section with the
-    step title line, `aria status --markdown` at steps 4, 6, 11 and after
-    each accepted handoff, the "Decision needed" block before every
-    question (the approval question itself verbatim from the template),
-    one line per dispatch and handoff, and no colour or emojis in
-    messages.
-  - `skills/setup/SKILL.md`: offer the status line; on yes, add the
-    design.md §2 `statusLine` entry, with the installed plugin's absolute
-    `bin/aria.mjs`, to the project `.claude/settings.local.json` keeping
-    every other key; never `.claude/settings.json`, never the global file;
-    say how to remove it. Run `git check-ignore` first, ask before
-    replacing a `statusLine`, and say to run setup again after a plugin
-    upgrade (R2.9).
-    Mention `display.icons: "nerd"` for owners with a Nerd Font.
-  - `docs/brand/identity.md`: the design.md §2 icon table with code
-    points; the opt-in, no-font, no-emoji rules.
-  - `README.md`: `aria statusline`, `aria status --markdown`,
-    `display.icons`.
-  - `CHANGELOG.md`: an `## Unreleased` entry for spec 0027.
+  design.md §1, "Rows", "Pure part", "One source for icons" and "Isolation".
+  In `hooks/hooks.json` only the `modules` key is added.
 
   ```yaml task-meta
-  id: T7
-  depends_on: [T6]
+  id: T13
+  depends_on: [T12]
   allowed_paths:
+    - hooks/conversation-rows.mjs
+    - hooks/conversation-blocks.mjs
+    - hooks/hooks.json
+  verification:
+    - node --test test/conversation-rows.test.mjs
+    - node --test test/tool-guard.test.mjs
+    - node --test test/question-hook.test.mjs
+    - node bin/aria.mjs validate contracts
+  ```
+
+- [ ] **T14** Write the presentation guide and use it in the skills, the identity and the README (`content`) → R9.1, R9.2, R9.3, R9.4, R9.5, R5.4, R7.1
+
+  `templates/presentation.md`; one short paragraph in each of the six skills
+  that names it; the dispatch and handoff lines of `orchestrate` with marks;
+  the icon table of `docs/brand/identity.md` equal to the tokens; in
+  `README.md`, the rows, the Activity section, what a pipe gets and the Claude
+  Code version R8 was seen on. The CHANGELOG is the Lead's at close-out: its
+  3.0.0 section already exists.
+
+  ```yaml task-meta
+  id: T14
+  depends_on: [T13]
+  allowed_paths:
+    - templates/presentation.md
     - skills/orchestrate/SKILL.md
     - skills/setup/SKILL.md
+    - skills/release/SKILL.md
+    - skills/retro/SKILL.md
+    - skills/cleanup/SKILL.md
+    - skills/follow-run/SKILL.md
     - docs/brand/identity.md
     - README.md
-    - CHANGELOG.md
   verification:
     - node --test test/prompt-experience-text.test.mjs
     - node bin/aria.mjs validate contracts
+    - npm test
+  ```
+
+- [ ] **T15** Prove again what the first part delivered (`test`) → R1.2, R1.3, R1.4, R1.5, R1.6, R1.7, R2.1, R2.2, R2.3, R2.4, R2.6, R2.7, R2.8, R2.9, R3.1, R3.2, R3.3, R3.4, R3.5, R3.6, R3.7, R3.8, R3.9, R3.10, R3.11, R4.1, R4.2, R4.3, R4.4, R4.5, R5.1, R5.2, R5.3, R5.5, R6.2, R6.3, R7.2
+
+  Read only: no file changes. The tests of T2, as T9 left them, on the tree of
+  every task. A failure goes to the owner of the file it points at.
+
+  ```yaml task-meta
+  id: T15
+  depends_on: [T14]
+  allowed_paths: []
+  verification:
+    - node --test test/display-settings.test.mjs
+    - node --test test/run-view.test.mjs
+    - node --test test/status-line.test.mjs
+    - node --test test/prompt-experience-text.test.mjs
     - npm test
   ```
 
@@ -297,11 +252,31 @@
 - **R1 nerd set (owner).** With `display.icons: "nerd"` and JetBrainsMono
   Nerd Font, `aria status` and the status line show the glyphs of the
   approved mock (`mock.png`, option B).
+- **R8 in Claude Code (owner).** With `claude --plugin-dir` on this branch, in
+  a project with `aria.config.json`: messages, lists, a background command that
+  passes and one that fails, a tool row, a tool group and a question show their
+  icons and colours; the guards still refuse what they refused.
+- **R8 without modules (Lead).** The plugin loads in Claude Code 2.1.100
+  (`plugin validate`), which ignores the module.
 - **R5 in a real run (Lead).** The next run after this spec ships opens
   each step with the title line and shows "Decision needed" before the
   approval question; noted in that run's close-out.
 
 ## Notes for the plan
+
+Amendment (T8 to T15):
+
+- High impact: T11 to T14 touch `lib/**`, `bin/**`, `hooks/**` and `skills/**`
+  (rule `plugin-guard-code`). `security` reviews the plan before dispatch and
+  the change before done.
+- T13 edits `hooks/hooks.json`, the file that registers the guards: R8.14 pins
+  its `hooks` object, and T13 runs the guard tests.
+- T11 leaves `bin/aria.mjs` to T12, so that T12 does not void its acceptance
+  (SEC-0022-P28).
+- `mock-rows.png` is the visual the owner approved on 2026-12-30. Where it
+  differs from an R#.#, the R#.# rules.
+
+First part:
 
 - High impact: T4–T6 touch `lib/**`, `bin/**`, `schema/**`; T7 touches
   `skills/**` (rule `plugin-guard-code`). `security` reviews the plan
@@ -348,6 +323,8 @@
 
 ## Close-out notes
 
+First part (T1 to T7):
+
 - T5's evidence was invalidated when T6 edited `bin/aria.mjs`. `aria run
   resume` marked T5 `unknown`; it ran again read-only (attempt 2, no edits)
   and was accepted.
@@ -375,8 +352,8 @@
 
 ## Done criteria
 
-- [x] Every R#.# verified, or listed as unverified with the reason.
-- [x] `Status:` updated in requirements.md, design.md and tasks.md at
+- [ ] Every R#.# verified, or listed as unverified with the reason.
+- [ ] `Status:` updated in requirements.md, design.md and tasks.md at
       close-out, by the Lead.
 - [x] Version `3.0.0` in both version files and in `CHANGELOG.md`.
-- [x] The pull request marked ready for review.
+- [ ] The pull request marked ready for review.

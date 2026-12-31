@@ -1,7 +1,7 @@
 # Requirements: prompt experience (progress, agents, skills, icons and colour)
 
 **Spec ID:** 0027
-**Status:** Implemented (run 20261226T022852Z-b92a70, commits f1e6105, 8c3723e, a7da26f, 1598bf4, d1005f6, b82745c, 485c3bf; release 3.0.0); every R#.# verified by npm test, R2.9, R5 and R7 as text only. Not verified: the status line seen inside Claude Code, the nerd icon set seen in a terminal with a Nerd Font, a live setup run of the status-line step, and R5 in a real run (see "Manual/external verification" in tasks.md). The final security review's two Low findings, SEC-0027-F1 and SEC-0027-F2 (text of the setup skill), were fixed after the run closed (tasks.md, "Close-out notes").
+**Status:** Draft (reopened 2026-12-30 at the owner's request, before the 3.0.0 release: R8 to R12 are new and R1, R2, R3, R5 and R6 change where they say "amended"). The first part, R1 to R7 as first written, is implemented (run 20261226T022852Z-b92a70, commits f1e6105, 8c3723e, a7da26f, 1598bf4, d1005f6, b82745c, 485c3bf, and the fixes 1ed3364 and 25f53d6).
 
 ## 1. Summary
 
@@ -21,7 +21,21 @@ This spec ships as **ARIA v3**: the owner chose a major release, `3.0.0`,
 for it (tasks.md, "Release"). The version is the owner's choice (CLAUDE.md,
 spec 0012); no requirement below depends on it.
 
+**Amendment (2026-12-30).** Trying the release, the owner found the
+conversation still plain: every message and every finished background command
+opens with the same bullet, lists have no icon, and the other `aria` commands
+print bare text. A prototype showed that a Claude Code hooks module can redraw
+those rows in colour, which section 3 had ruled out as impossible. The owner
+approved the visual ([`mock-rows.png`](mock-rows.png)), and asked for it in this spec and in 3.0.0.
+
 ## 2. Goals
+
+- Every message, list item, tool row and background notice of a session in an
+  ARIA project opens with an icon in the colour of its meaning (R8, R9).
+- `aria status` lists what happened last in the run, with times (R10).
+- Every `aria` command run by the owner in a terminal has icons and colour,
+  and prints the same bytes as before to anything else (R11).
+- Every icon has a colour; grey means only "not started" or "skipped" (R12).
 
 - `aria status` shows a step title, a progress bar, an Agents section and a
   Skills section, coloured with the brand palette (R3).
@@ -37,9 +51,12 @@ spec 0012); no requirement below depends on it.
 
 ## 3. Non-goals
 
-- Colour in the Lead's own messages. Claude Code renders the model's text as
-  Markdown: bold, headings and symbols, no arbitrary colour. Colour reaches
-  the owner through the status line and the `aria` commands only.
+- Colour written by the Lead. The Lead writes plain marks (R9); the hooks
+  module draws them (R8). No escape code is ever put in a message.
+- Redrawing the options of a question, or changing the text of any question or
+  option. Claude Code draws them, and an approval must read word for word.
+- Changing what the model reads or what is stored: R8 changes drawing only.
+- Rows on the desktop, VS Code and mobile surfaces. R8 is for the terminal.
 - Colour in hook messages (`systemMessage`, hook stderr). Whether Claude Code
   shows ANSI there is unverified (plan 0002 B3); a later spec may add it.
 - Changing the approval question, its options, `locales/*.json` `approval`
@@ -69,7 +86,12 @@ spec 0012); no requirement below depends on it.
   `status` a `nerd` field holding exactly one character in the Unicode
   Private Use Area (U+E000–U+F8FF), and SHALL define an `icon` object with
   the keys `aria`, `step`, `progress`, `agents`, `skills` and `decision`,
-  each holding `symbol`, `nerd` and `ascii`.
+  each holding `symbol`, `nerd` and `ascii`. Amended: `icon` SHALL also
+  define `activity`, `message`, `terminal`, `file`, `search`, `agent` and
+  `web`; every entry of `icon` SHALL have a `color` that names an entry of
+  `color` or `status`, and non-empty `symbol`, `nerd` and `ascii` (only
+  `aria` keeps an empty `ascii`); and `icon.aria.nerd` SHALL be `◆`, the
+  brand's own mark, instead of the bolt.
 - **R1.2** `aria.config.json` SHALL accept an optional `display.icons` with
   the values `unicode`, `nerd` and `ascii`; WHEN it is absent, the icon set
   SHALL be `unicode`.
@@ -267,6 +289,10 @@ spec 0012); no requirement below depends on it.
   "waits for", "approval pending", "no active run", "Decision needed",
   and the states "failed" and "cancelled" of R3.1; in `pt-BR`, "falhou" and
   "cancelado").
+  Amended: `experience.words` SHALL also hold the words of R8, R10 and R11
+  ("completed", "stopped", "exit code", "question", "questions", "Activity",
+  "accepted", "refused", "in progress", "can start", "awaiting approval" and
+  the names of the R8.10 groups).
 - **R6.2** WHEN `locale` is `pt-BR`, R2, R3 and R4 SHALL use the
   `pt-BR` strings; for example the R3.1 title of a run awaiting approval
   reads `ARIA · Etapa 4 de 12 — Plano e aprovação`.
@@ -283,11 +309,151 @@ spec 0012); no requirement below depends on it.
   opt-in for semantic icons only, that ARIA ships no font, and that emojis
   stay excluded.
 
+### R8. As the owner, I want every row of the conversation to open with an icon that says what it is, so that I can follow a session at a glance
+
+"Mark" is the first character of a message or of a list item, followed by one
+space. "Rows" are drawn by a Claude Code hooks module of the plugin.
+
+| Mark | Meaning | Icon | Colour |
+|---|---|---|---|
+| `◎` | looking, checking | `icon.search` | Cyan |
+| `✓` | done, and seen to pass | `status.success` | success |
+| `✗` | failed | `status.error` | error |
+| `→` | started, dispatched | `status.running` | running |
+| `○` | not started | `status.pending` | pending |
+| `!` | needs attention | `status.warning` | warning |
+| `?` | the owner decides | `icon.decision` | warning |
+
+- **R8.1** The module SHALL change a row only WHEN the surface is `terminal`
+  and the session's directory holds an `aria.config.json`; every other row
+  SHALL be drawn by Claude Code as if the module were not there.
+- **R8.2** WHEN a message starts with a mark, its row SHALL open with the
+  mark's icon in the resolved icon set and in its colour, followed by the
+  message without the mark. A message that starts with `**◆ ARIA` SHALL open
+  with `◆` in Violet, and its title keeps every other character.
+- **R8.3** WHEN the message that opens a reply has no mark, its row SHALL open
+  with `icon.message` in its colour, and its text SHALL be complete.
+- **R8.4** WHEN a list item starts with a mark, or with `[ ]` or `[x]`, it
+  SHALL open with that icon (`[ ]` is `○`, `[x]` is `✓`). Any other bulleted
+  item SHALL open with `•` in Lavender, and any other numbered item with its
+  own number in bold Cyan. Nesting SHALL be kept.
+- **R8.5** Text inside a code fence, a table or a heading SHALL reach Claude
+  Code's Markdown unchanged, also when a line in it looks like a list item or
+  starts with a mark; and no character of a message other than a mark, a
+  checkbox or a list bullet SHALL be left out.
+- **R8.6** WHEN a background command or an agent ends, its row SHALL open with
+  the icon of `success` (`completed`), `error` (`failed`) or `skipped`
+  (`killed`), then its name in bold and, in Muted, the localized state, the
+  exit code when it is not 0, and the duration when Claude Code gives one:
+  under 60 s in seconds (59 s is `59 s`), from 60 s in whole minutes, rounded
+  (60 s is `1 min`, 89 s is `1 min`, 90 s is `2 min`).
+- **R8.7** IF a notice has another form or another status, or the view draws
+  the row in full (`isExpanded`), THEN Claude Code SHALL draw it.
+- **R8.8** WHEN a question dialog opens, a line with the decision icon, the
+  localized "Decision needed" and the number of questions SHALL show above it.
+  The module SHALL pass the dialog's props on unchanged and SHALL NOT read the
+  question's text.
+- **R8.9** The row of a call of `Bash`, `Read`, `Write`, `Edit`, `Glob`,
+  `Grep`, `Agent`, `WebFetch` or `WebSearch` SHALL open with the icon of its
+  kind (`terminal`, `file`, `search`, `agent` or `web`), in the colour of its
+  state (running, success, error, or skipped when interrupted), then the tool's
+  name in bold and its command, path, pattern, description or address: the
+  first line, and `(+N lines)` when there are more, so a longer command never
+  looks complete. Any other tool, and a row drawn in full, SHALL be drawn by
+  Claude Code.
+- **R8.10** WHEN a finished group holds only calls (`isCallsOnly`) and is not
+  drawn in full, its row SHALL open with the icon of its first call's kind and
+  count the calls by kind. Any other group SHALL be drawn by Claude Code.
+- **R8.11** The icon set SHALL follow R1.2 and R1.4 and the words R6; IF the
+  config, the tokens or the locale cannot be read, THEN Claude Code SHALL draw
+  every row.
+- **R8.12** IF anything in the module throws, THEN Claude Code SHALL draw that
+  row and no other row, tool call or prompt SHALL be affected.
+- **R8.13** The module SHALL hook only `ui.render`, and SHALL call nothing of
+  `$` but `ui.resolve`, `fs.read`, `env.get` and `session.cwd`: it cannot
+  allow, deny or change a tool call, a prompt or an approval.
+- **R8.14** The `hooks` object of `hooks/hooks.json` SHALL stay the same, byte
+  for byte once parsed and printed, so a Claude Code that does not know
+  `modules` runs every guard as before.
+- **R8.15** Text from a tool's input, a notice or an agent's name SHALL be drawn
+  with its control characters escaped (R3.10).
+
+### R9. As the owner, I want the skills to mark and lay out what they tell me, so that a result reads as a short list and not as prose
+
+- **R9.1** The plugin SHALL have one presentation guide,
+  `templates/presentation.md`, with the R8 table of marks and the form of a
+  result: a title line `**◆ ARIA · <what> — <detail>**`, one marked item per
+  thing done, changed or left alone, notes in a table, and one line with the
+  next step.
+- **R9.2** The skills `orchestrate`, `setup`, `release`, `retro`, `cleanup` and
+  `follow-run` SHALL tell the reader to follow that guide in every message to
+  the owner, starting each message with a mark or the title line.
+- **R9.3** The guide SHALL say that `✓` is only for something seen to pass, and
+  that what was not checked is never marked `✓`.
+- **R9.4** The guide SHALL say that the approval question, and the text a
+  command prints for the owner to read word for word, are never marked,
+  reformatted or translated.
+- **R9.5** The line of each dispatch and handoff (R5.4) SHALL start with the
+  mark, not with the glyph of the owner's icon set, which R8 draws.
+
+### R10. As the owner, I want to see what happened last in a run, so that I know what the agents did while I was away
+
+- **R10.1** WHEN the run has started a task, `aria status`, in text and with
+  `--markdown`, SHALL print an Activity section with its last 6 attempts,
+  oldest first: the local time `HH:MM` of its last event, the glyph of its
+  state, the task id, the owner, the localized state (accepted, refused, in
+  progress) and its duration by the R8.6 rule. With 6 attempts it shows 6;
+  with 7 it leaves out the oldest.
+- **R10.2** The section SHALL come from the run's recorded events only
+  (`task_started`, `task_completed`, `task_failed`), one line per task and
+  attempt. A line of the file that cannot be read, or an event with no valid
+  date, SHALL be left out without failing.
+- **R10.3** IF the run has started no task, or its events cannot be read, THEN
+  `aria status` SHALL print no Activity section.
+- **R10.4** `aria status --json` SHALL NOT change (R3.9).
+
+### R11. As the owner, I want every `aria` command to have icons and colour in my terminal, so that I find the result without reading every line
+
+- **R11.1** WHEN standard output is not a terminal, or `--json` is given,
+  every command but `status` and `statusline` SHALL print the same bytes as
+  before this amendment, whatever `FORCE_COLOR` and `ARIA_ICONS` say.
+- **R11.2** WHEN standard output is a terminal, those commands SHALL open a
+  `pass`, `fail`, `failed`, `warn` or `info` line with that status's glyph in
+  its colour, a task's line with the glyph of its state, and the last line of
+  a result with the glyph of success or error.
+- **R11.3** With the glyphs and escape codes taken out, the terminal output
+  SHALL hold every word of the plain output, in the same order, except as R11.4
+  says.
+- **R11.4** WHEN standard output is a terminal, `aria run ready` SHALL print
+  each pending task as "can start" when it can be dispatched once the plan is
+  approved, or "waits for" and its unfinished dependencies, in the owner's
+  language, and any other block reason in full.
+- **R11.5** The line of `aria run plan` with the approval question SHALL be the
+  same bytes in a terminal as in a pipe.
+- **R11.6** With `NO_COLOR` in a terminal, the glyphs SHALL show and no escape
+  code SHALL.
+- **R11.7** `aria --help` SHALL NOT change.
+
+### R12. As the owner, I want every icon to have a colour, so that grey always means the same thing
+
+- **R12.1** In `aria status` and `aria statusline`, every section icon and the
+  step icon SHALL be drawn in its token's `color`: Lavender for `progress`,
+  Cyan for `step`, `agents`, `skills` and `activity`.
+- **R12.2** Muted SHALL be an icon's colour only for `pending`, `skipped` and a
+  message with no mark. Amends R2.5: with no active run, `◆` and `ARIA` are
+  in Violet and the words in Muted.
+
 ## 5. Constraints and assumptions
 
-- Claude Code renders the model's text as Markdown (bold, headings, lists,
-  code spans), with no arbitrary colour. If that changes, R5 can gain colour
-  in a later spec.
+- R8 needs a Claude Code with hooks modules. The prototype ran on 2.1.358.
+  Version 2.1.100 accepts the same plugin and ignores the module, by its own
+  `plugin validate`; the first version that draws the rows is not known.
+- Claude Code gives a finished background task's name inside a sentence
+  (`Background command "…" completed (exit code 0)`). If that sentence changes,
+  R8.7 applies and the plain row shows.
+- A session opened in a subfolder of the project draws plain rows, as R2.1
+  already gives it an empty status line.
+
 - Claude Code runs the `statusLine` command with the session JSON on
   standard input and shows its first line with ANSI colours. It reruns it
   on its own schedule, so the command must be fast and side-effect free.

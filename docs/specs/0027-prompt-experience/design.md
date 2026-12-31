@@ -1,7 +1,7 @@
 # Design: prompt experience (progress, agents, skills, icons and colour)
 
 **Spec ID:** 0027
-**Status:** Implemented (run 20261226T022852Z-b92a70, commits f1e6105, 8c3723e, a7da26f, 1598bf4, d1005f6, b82745c, 485c3bf; release 3.0.0); every R#.# verified by npm test, R2.9, R5 and R7 as text only. Not verified: the status line seen inside Claude Code, the nerd icon set seen in a terminal with a Nerd Font, a live setup run of the status-line step, and R5 in a real run (see "Manual/external verification" in tasks.md). The final security review's two Low findings, SEC-0027-F1 and SEC-0027-F2 (text of the setup skill), were fixed after the run closed (tasks.md, "Close-out notes").
+**Status:** Draft (reopened 2026-12-30 at the owner's request, before the 3.0.0 release: R8 to R12 are new and R1, R2, R3, R5 and R6 change where they say "amended"). The first part, R1 to R7 as first written, is implemented (run 20261226T022852Z-b92a70, commits f1e6105, 8c3723e, a7da26f, 1598bf4, d1005f6, b82745c, 485c3bf, and the fixes 1ed3364 and 25f53d6).
 
 ## 1. Approach
 
@@ -84,7 +84,65 @@ Four surfaces, one renderer:
   short "Presentation" section; the setup skill gains the status-line offer
   (R2.9); `docs/brand/identity.md` gains the icon table and the opt-in rule.
 
+### Amendment: rows, activity and commands (R8 to R12)
+
+- **Rows (R8).** `hooks/conversation-rows.mjs` is a Claude Code hooks module,
+  named by a `modules` key next to `hooks` in `hooks/hooks.json`. It is plain
+  JavaScript that builds its tree with the global `h`, so it needs no compiler
+  and no dependency, and `node --test` loads it with a stub of `h`, `on` and
+  `$`. It draws `AssistantMessage`, `UserMessage` (task notices only),
+  `AskUserQuestion`, `ToolUse` and `ToolGroup`.
+- **Pure part.** `hooks/conversation-blocks.mjs` splits a message into Markdown
+  and list items, reads marks and notices, and formats durations. It touches no
+  `$`, so R8.4 to R8.7 are tested without Claude Code.
+- **One source for icons.** The module reads `assets/brand/brand-tokens.json`,
+  `locales/<locale>.json` and the project's `aria.config.json` with `$.fs.read`,
+  once per session directory. It holds no copy of an icon, a colour or a word.
+- **Isolation (R8.12, R8.13).** Each hook ends in `.catch` with `next(e)`. The
+  guards stay command hooks, in processes of their own: a broken module cannot
+  reach them. A test reads the module's source for any other event or `$` call.
+- **Activity (R10).** `lib/experience/activity.mjs` reads `events.jsonl` of the
+  run and pairs starts with ends by task and attempt. `buildRunView` adds it to
+  the view; the status line asks for a view without it (R2.8).
+- **Commands (R11).** `lib/experience/command-output.mjs` decorates finished
+  lines at the one point where `bin/aria.mjs` prints them, only when standard
+  output is a terminal and never for `--json`. The renderers keep producing the
+  plain lines, so what a pipe gets cannot change, and R11.3 holds by
+  construction. `run ready` alone gets a terminal renderer of its own.
+
 ## 2. Interfaces and data
+
+Amendment:
+
+| File | Change | Owner |
+|---|---|---|
+| `assets/brand/brand-tokens.json` | `icon.*.color`, seven icons, `icon.aria.nerd` (R1.1) | `lead` |
+| `locales/*.json` | the new words (R6.1) | `content` |
+| `lib/experience/activity.mjs` | new (R10) | `engine` |
+| `lib/experience/run-view.mjs`, `run-status.mjs`, `run-markdown.mjs`, `status-line.mjs`, `terminal.mjs` | Activity, icon colours (R10, R12) | `engine` |
+| `lib/experience/command-output.mjs`, `bin/aria.mjs` | terminal output of the commands (R11) | `engine` |
+| `hooks/conversation-rows.mjs`, `hooks/conversation-blocks.mjs`, `hooks/hooks.json` | the rows (R8) | `engine` |
+| `templates/presentation.md`, six skills, `docs/brand/identity.md`, `README.md` | guide, marks, icon table (R9) | `content` |
+
+| Icon | Unicode | Nerd | ASCII | Colour |
+|---|---|---|---|---|
+| `aria` | ◆ | ◆ | (none) | violet |
+| `step` | ◆ | U+F0AE | `>>` | cyan |
+| `progress` | ≡ | U+F080 | `%` | lavender |
+| `agents` | ◉ | U+F0C0 | `@` | cyan |
+| `skills` | ◈ | U+F0AD | `+` | cyan |
+| `decision` | ◆ | U+F059 | `[?]` | warning |
+| `activity` | ◌ | U+F017 | `~` | cyan |
+| `message` | • | U+F075 | `-` | muted |
+| `terminal` | ❯ | U+F120 | `$` | cyan |
+| `file` | ◇ | U+F15B | `=` | cyan |
+| `search` | ◎ | U+F002 | `/` | cyan |
+| `agent` | ◉ | U+F0C0 | `@` | cyan |
+| `web` | ◈ | U+F0AC | `^` | cyan |
+
+Every Unicode symbol here is in Menlo, Meslo and JetBrains Mono.
+
+First part:
 
 | File | Change | Owner |
 |---|---|---|
@@ -185,9 +243,21 @@ removing the `statusLine` key undoes it. `--json` outputs are unchanged
 - **Font Awesome AI agent tools (rejected for the terminal).** They target
   web projects (Kits, SVG, CSS); the terminal can only show code points
   through a Nerd Font. Left to a site spec.
-- **Colour in the Lead's messages (impossible).** Markdown has no colour;
-  ANSI in model text shows as raw bytes. Colour lives in the status line and
-  the `aria` commands.
+- **Colour in the Lead's messages.** First judged impossible, because Markdown
+  has none. A hooks module can redraw the row (R8), so the Lead writes a mark
+  and never colour.
+- **A separate plugin for the rows (rejected).** It would isolate them from the
+  guards, but the owner would install and update two plugins. The guards are
+  command hooks in their own processes, and R8.12 to R8.14 keep them apart.
+- **Guessing a message's icon from its words (rejected).** It would put a `✓` on
+  something that did not pass. No mark gives a neutral icon (R8.3).
+- **Colouring the options of a question (rejected).** Claude Code draws them; a
+  module can only change their text, which an approval must not allow.
+- **A redrawn tool row hides something (risk).** The row shows one line; R8.9
+  says how many more there are, and ctrl+o shows Claude Code's own row. The
+  permission prompt is another component, which the module does not touch.
+- **Claude Code changes its module API (risk).** Each hook falls back to the
+  plain row (R8.12); the guards do not depend on it.
 - **The step tracked in run state (rejected).** A new field would mean a
   schema change and a writer for each step. The R2.4 table derives a coarse
   step from the state that exists; the Lead's title line (R5.1) carries the
@@ -209,6 +279,19 @@ removing the `statusLine` key undoes it. `--json` outputs are unchanged
   `test/question-hook.test.mjs`, which T3 runs (SEC-0027-P6).
 
 ## 5. Verification
+
+Amendment:
+
+| Requirement | Proof |
+|---|---|
+| R1.1, R6.1, R12 | `test/brand.test.mjs`, `test/display-settings.test.mjs`, `test/run-view.test.mjs`, `test/status-line.test.mjs` |
+| R8.1 to R8.15 | `test/conversation-rows.test.mjs`, with a stub of the module API; R8.14 compares the `hooks` object with a literal |
+| R8 in Claude Code | `claude plugin validate .`, and the owner's check in a real session |
+| R9, R5.4 | `test/prompt-experience-text.test.mjs` |
+| R10 | `test/run-activity.test.mjs`; R10.4 by T11's `differential` |
+| R11 | `test/command-output.test.mjs`; R11.1 by T12's `differential` against T9 |
+
+First part:
 
 | Requirement | Proof |
 |---|---|
