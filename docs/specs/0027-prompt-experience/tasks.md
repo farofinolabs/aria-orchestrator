@@ -24,29 +24,16 @@ this file at commit 25f53d6; the numbers are not reused.
 
 ## Tasks
 
-- [ ] **T8** Give every icon a colour, add the seven icons and drop the bolt (`lead`) → R1.1
-
-  In `assets/brand/brand-tokens.json`, set the `icon` object to exactly the
-  icon table of design.md §2 (Amendment): `symbol`, `nerd`, `ascii` and
-  `color`. Change nothing under `color` or `status`. It is the contract every
-  later task reads, so it lands first.
-
-  ```yaml task-meta
-  id: T8
-  depends_on: []
-  allowed_paths:
-    - assets/brand/brand-tokens.json
-  verification:
-    - node --test test/brand.test.mjs
-  ```
-
 - [ ] **T9** Write the failing tests of the amendment (`test`) → R1.1, R2.5, R6.1, R8.1, R8.2, R8.3, R8.4, R8.5, R8.6, R8.7, R8.8, R8.9, R8.10, R8.11, R8.12, R8.13, R8.14, R8.15, R9.1, R9.2, R9.3, R9.4, R9.5, R10.1, R10.2, R10.3, R10.4, R11.1, R11.2, R11.3, R11.4, R11.5, R11.6, R11.7, R12.1, R12.2
 
   One new file proves one implementation task. Assertions of the first part
   change only where a requirement says "amended"; list each in the handoff.
 
   - `test/brand.test.mjs` (R1.1): the icon keys, `color` naming a token, no
-    empty field but `aria.ascii`, `aria.nerd` is `◆`. Green after T8.
+    empty field but `aria.ascii`, `aria.nerd` is `◆` (the other `nerd` fields
+    stay in the Private Use Area). Red until T8.
+  - `test/status-cli.test.mjs` (R1.1): its Progress line finder accepts the
+    new unicode icon in front, and nothing else changes in it.
   - `test/display-settings.test.mjs` (R6.1): both locales hold the new words.
     Red until T10.
   - `test/run-activity.test.mjs` (R10): 0, 1, 6 and 7 attempts; a refused
@@ -55,6 +42,7 @@ this file at commit 25f53d6; the numbers are not reused.
   - `test/run-view.test.mjs`, `test/run-view-qa.test.mjs` and
     `test/status-line.test.mjs` (R12, R2.5): each section and step icon in its
     token's colour; `◆ ARIA` in Violet with no active run.
+    The R3.3 and R3.5 line finders accept the new unicode icons (R1.1).
   - `test/command-output.test.mjs` (R11): each command family in a terminal and
     in a pipe, `FORCE_COLOR=1` in a pipe, `NO_COLOR=1` in a terminal, the R11.3
     word check, `run ready` in both locales, the approval line of `run plan`,
@@ -78,9 +66,10 @@ this file at commit 25f53d6; the numbers are not reused.
 
   ```yaml task-meta
   id: T9
-  depends_on: [T8]
+  depends_on: []
   allowed_paths:
     - test/brand.test.mjs
+    - test/status-cli.test.mjs
     - test/display-settings.test.mjs
     - test/run-activity.test.mjs
     - test/run-view.test.mjs
@@ -91,6 +80,7 @@ this file at commit 25f53d6; the numbers are not reused.
     - test/prompt-experience-text.test.mjs
     - test/helpers/plain-output-sample.mjs
   expect_red:
+    - node --test test/brand.test.mjs
     - node --test test/display-settings.test.mjs
     - node --test test/run-activity.test.mjs
     - node --test test/run-view.test.mjs
@@ -99,7 +89,8 @@ this file at commit 25f53d6; the numbers are not reused.
     - node --test test/conversation-rows.test.mjs
     - node --test test/prompt-experience-text.test.mjs
   verification:
-    - node --test test/brand.test.mjs
+    - node --check test/brand.test.mjs
+    - node --check test/status-cli.test.mjs
     - node --check test/display-settings.test.mjs
     - node --check test/run-activity.test.mjs
     - node --check test/run-view.test.mjs
@@ -112,6 +103,22 @@ this file at commit 25f53d6; the numbers are not reused.
     - node test/helpers/status-json-sample.mjs
   ```
 
+- [ ] **T8** Give every icon a colour, add the seven icons and drop the bolt (`lead`) → R1.1
+
+  In `assets/brand/brand-tokens.json`, set the `icon` object to exactly the
+  icon table of design.md §2 (Amendment): `symbol`, `nerd`, `ascii` and
+  `color`. Change nothing under `color` or `status`. T9 changes the tests that
+  pin the old keys first; every later task reads these tokens.
+
+  ```yaml task-meta
+  id: T8
+  depends_on: [T9]
+  allowed_paths:
+    - assets/brand/brand-tokens.json
+  verification:
+    - node --test test/brand.test.mjs
+  ```
+
 - [ ] **T10** Add the new words to both locales (`content`) → R6.1
 
   Under `experience.words` of `locales/en.json` and `locales/pt-BR.json`, with
@@ -119,7 +126,7 @@ this file at commit 25f53d6; the numbers are not reused.
 
   ```yaml task-meta
   id: T10
-  depends_on: [T9]
+  depends_on: [T8]
   allowed_paths:
     - locales/en.json
     - locales/pt-BR.json
