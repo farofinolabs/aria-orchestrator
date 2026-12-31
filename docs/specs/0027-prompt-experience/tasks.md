@@ -303,7 +303,7 @@ this file at commit 25f53d6; the numbers are not reused.
 
   ```yaml task-meta
   id: T14
-  depends_on: [T13, T18]
+  depends_on: [T13, T18, T19]
   allowed_paths:
     - templates/presentation.md
     - skills/orchestrate/SKILL.md
@@ -320,6 +320,33 @@ this file at commit 25f53d6; the numbers are not reused.
     - npm test
   ```
 
+- [ ] **T19** Pin what no test noticed (`test`) → R2.9, R3.10
+
+  T15, in run 20261231T141253Z-1e2713, took out each protection in a copy and
+  every test still passed. The code is right; the tests are missing. One new
+  file, so that the files T9 delivered stay as accepted:
+
+  - R3.10: a control character in each string that `aria status`, with and
+    without `--markdown`, and `aria statusline` read from a file (locale words
+    and step names, the run's state, spec and id, the fields of the last
+    failure, task ids, the ids a task waits for, the status line's no-run word)
+    never reaches the output, and shows escaped.
+  - R2.9: `skills/setup/SKILL.md` says to write nothing until the owner agrees
+    to ignore the settings file, and to show an existing `statusLine` and ask
+    before replacing it.
+
+  The handoff shows, for each one, that the test fails in a copy without that
+  protection.
+
+  ```yaml task-meta
+  id: T19
+  depends_on: [T18]
+  allowed_paths:
+    - test/experience-gaps.test.mjs
+  verification:
+    - node --test test/experience-gaps.test.mjs
+  ```
+
 - [ ] **T15** Prove again what the first part delivered (`test`) → R1.2, R1.3, R1.4, R1.5, R1.6, R1.7, R2.1, R2.2, R2.3, R2.4, R2.6, R2.7, R2.8, R2.9, R3.1, R3.2, R3.3, R3.4, R3.5, R3.6, R3.7, R3.8, R3.9, R3.10, R3.11, R4.1, R4.2, R4.3, R4.4, R4.5, R5.1, R5.2, R5.3, R5.5, R6.2, R6.3, R7.2
 
   Read only: no file changes. The tests of T2, as T9 left them, on the tree of
@@ -328,7 +355,7 @@ this file at commit 25f53d6; the numbers are not reused.
 
   ```yaml task-meta
   id: T15
-  depends_on: [T14]
+  depends_on: [T14, T19]
   allowed_paths: []
   differential:
     command: node test/helpers/status-json-sample.mjs
@@ -339,6 +366,7 @@ this file at commit 25f53d6; the numbers are not reused.
     - node --test test/run-view.test.mjs
     - node --test test/status-line.test.mjs
     - node --test test/prompt-experience-text.test.mjs
+    - node --test test/experience-gaps.test.mjs
     - npm test
   ```
 
@@ -370,7 +398,7 @@ this file at commit 25f53d6; the numbers are not reused.
 
 ## Notes for the plan
 
-Amendment (T8 to T18):
+Amendment (T8 to T19):
 
 - Run 20261231T023401Z-e05532 accepted T9, T8, T10 and T11, then refused T12
   because its differential could not run (T16). It was cancelled; the next run
@@ -383,6 +411,15 @@ Amendment (T8 to T18):
   `node_modules`, so before T18 starts the Lead installs the site's locked
   dependencies there (ignored by git) and removes them once T18 is accepted.
   CI installs them in `site/` and runs the same tests.
+- T14 was accepted in run 20261231T141253Z-1e2713 (6446858). It waits for T19
+  because it runs the whole suite, so it is not carried: the new run verifies it
+  again with no file change.
+- Known limits accepted by the owner with the plan of run
+  20261231T141253Z-1e2713, for a later version: in a terminal `aria run observe`
+  opens with the success mark even when it says to stop (SEC-0027-P35);
+  standard error follows standard output when it decides on icons and colour
+  (SEC-0027-P36); a message of tens of thousands of odd lines takes up to 2 s to
+  draw (SEC-0027-P37).
 - Known limit, for a later version: `aria status` fails when a line of
   `events.jsonl` has a `type` that cannot become text, which ARIA never writes
   (SEC-0027-P31, Info).
