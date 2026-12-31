@@ -252,6 +252,13 @@ removing the `statusLine` key undoes it. `--json` outputs are unchanged
 - **Font Awesome AI agent tools (rejected for the terminal).** They target
   web projects (Kits, SVG, CSS); the terminal can only show code points
   through a Nerd Font. Left to a site spec.
+- **Moving the fixture (R13).** `renameSync` takes one step where the copy took
+  one for each file, and both directories are under the system's temporary
+  directory. Leaving `.git` out of the copy was rejected: the review test uses
+  that repository.
+- **Windows path aliases in the tool guard (#107, left out).** It changes the
+  guard's path rules, needs a decision on names with `:`, and has no Windows host
+  to be tested on. It gets its own spec (owner, 2026-12-31).
 - **Colour in the Lead's messages.** First judged impossible, because Markdown
   has none. A hooks module can redraw the row (R8), so the Lead writes a mark
   and never colour.
@@ -298,6 +305,7 @@ Amendment:
 | R8 in Claude Code | `claude plugin validate .`, and the owner's check in a real session |
 | R9, R5.4 | `test/prompt-experience-text.test.mjs` |
 | R10 | `test/run-activity.test.mjs`; R10.4 by T11's `differential` |
+| R13 | both release gate test files pass; R13.3 in the pull request |
 | R11 | `test/command-output.test.mjs`; R11.1 by T12's `differential` against T9 |
 
 First part:

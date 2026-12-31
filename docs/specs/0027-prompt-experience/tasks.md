@@ -181,8 +181,12 @@ this file at commit 25f53d6; the numbers are not reused.
   compared. T9 is accepted and carried, so its file stays as it is. The new
   `test/helpers/plain-output-cases.mjs` runs that sample and prints the same
   lines, each run of other characters in the case name replaced by one `-` and
-  the result untouched. It exits 1, printing no case, when the sample fails,
-  a line has no tab, or a converted name is empty, too long or repeated.
+  the result (all after the first tab) untouched. It finds the sample from its
+  own URL, never from the current directory. It exits 1, printing nothing on
+  standard output, when the sample cannot start, is killed, fails or prints no
+  line, a line has no tab, or a converted name is empty, too long or repeated
+  (SEC-0027-P29). T12's earlier work is restored only after T12 starts
+  (SEC-0027-P30).
 
   ```yaml task-meta
   id: T16
@@ -194,13 +198,30 @@ this file at commit 25f53d6; the numbers are not reused.
     - node test/helpers/plain-output-cases.mjs
   ```
 
+- [ ] **T17** Build the release gate fixtures without the copy that failed (`test`) → R13.1, R13.2
+
+  Issue #143. In both files `buildTemplate` moves the workspace instead of
+  copying and removing it. The handoff gives the number of tests of each file
+  before and after, and says what was learned about the cause, if anything.
+
+  ```yaml task-meta
+  id: T17
+  depends_on: [T16]
+  allowed_paths:
+    - test/release-gate.test.mjs
+    - test/release-gate-review.test.mjs
+  verification:
+    - node --test test/release-gate.test.mjs
+    - node --test test/release-gate-review.test.mjs
+  ```
+
 - [ ] **T12** Give the other commands icons and colour in a terminal (`engine`) → R11.1, R11.2, R11.3, R11.4, R11.5, R11.6, R11.7
 
   design.md §1, "Commands". The plain renderers stay as they are.
 
   ```yaml task-meta
   id: T12
-  depends_on: [T16]
+  depends_on: [T16, T17]
   allowed_paths:
     - lib/experience/command-output.mjs
     - bin/aria.mjs
@@ -279,7 +300,7 @@ this file at commit 25f53d6; the numbers are not reused.
   allowed_paths: []
   differential:
     command: node test/helpers/status-json-sample.mjs
-    baseline: T9
+    baseline: T16
     approved: []
   verification:
     - node --test test/display-settings.test.mjs
@@ -290,6 +311,9 @@ this file at commit 25f53d6; the numbers are not reused.
   ```
 
 ## Manual/external verification
+
+- **R13.3 (Lead).** Read in the pull request's description before it is marked
+  ready.
 
 - **R2 in Claude Code (owner).** With the setting added by setup, open a
   Claude Code session on a repository with a run awaiting approval: the
@@ -312,11 +336,16 @@ this file at commit 25f53d6; the numbers are not reused.
 
 ## Notes for the plan
 
-Amendment (T8 to T16):
+Amendment (T8 to T17):
 
 - Run 20261231T023401Z-e05532 accepted T9, T8, T10 and T11, then refused T12
   because its differential could not run (T16). It was cancelled; the next run
-  carries the four tasks and dispatches T16, T12, T13, T14 and T15.
+  carries the four tasks and dispatches the others. T15 compares with T16,
+  because T16 adds a file next to the sample and a differential refuses that;
+  T11 already proved the same bytes against T9.
+- Known limit, for a later version: `aria status` fails when a line of
+  `events.jsonl` has a `type` that cannot become text, which ARIA never writes
+  (SEC-0027-P31, Info).
 - Owner decision (2026-12-31): an attempt interrupted with no end event keeps
   showing "in progress" in the Activity section (R10.2 names three events only).
   It ships as a known limit, in the CHANGELOG, and is fixed in a later version.

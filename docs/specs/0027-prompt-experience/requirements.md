@@ -472,6 +472,20 @@ space. "Rows" are drawn by a Claude Code hooks module of the plugin.
   message with no mark. Amends R2.5: with no active run, `◆` and `ARIA` are
   in Violet and the words in Muted.
 
+### R13. As the owner, I want the fixtures of the release gate tests built without the copy that failed, so that a release is not stopped by issue #143
+
+Added at the owner's request on 2026-12-31. The failure was seen once and never
+reproduced, and its cause is not known.
+
+- **R13.1** `buildTemplate` in `test/release-gate.test.mjs` and in
+  `test/release-gate-review.test.mjs` SHALL move the workspace that
+  `createWorkspace()` made into its place, and SHALL NOT copy it.
+- **R13.2** Both files SHALL keep every test and every assertion, with no skip
+  and no retry.
+- **R13.3** The pull request SHALL say that the step that failed is gone, that
+  the cause is not proven, and that `project()` still copies repositories. It
+  SHALL NOT close #143 by itself.
+
 ## 5. Constraints and assumptions
 
 - R8 needs a Claude Code with hooks modules. The prototype ran on 2.1.358.
