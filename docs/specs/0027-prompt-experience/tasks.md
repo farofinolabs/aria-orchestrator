@@ -24,7 +24,7 @@ this file at commit 25f53d6; the numbers are not reused.
 
 ## Tasks
 
-- [ ] **T9** Write the failing tests of the amendment (`test`) → R1.1, R2.5, R6.1, R8.1, R8.2, R8.3, R8.4, R8.5, R8.6, R8.7, R8.8, R8.9, R8.10, R8.11, R8.12, R8.13, R8.14, R8.15, R9.1, R9.2, R9.3, R9.4, R9.5, R10.1, R10.2, R10.3, R10.4, R11.1, R11.2, R11.3, R11.4, R11.5, R11.6, R11.7, R12.1, R12.2
+- [ ] **T9** Write the failing tests of the amendment (`test`) → R1.1, R2.5, R5.4, R6.1, R7.1, R8.1, R8.2, R8.3, R8.4, R8.5, R8.6, R8.7, R8.8, R8.9, R8.10, R8.11, R8.12, R8.13, R8.14, R8.15, R9.1, R9.2, R9.3, R9.4, R9.5, R10.1, R10.2, R10.3, R10.4, R10.5, R11.1, R11.2, R11.3, R11.4, R11.5, R11.6, R11.7, R12.1, R12.2
 
   One new file proves one implementation task. Assertions of the first part
   change only where a requirement says "amended"; list each in the handoff.
@@ -38,15 +38,18 @@ this file at commit 25f53d6; the numbers are not reused.
     Red until T10.
   - `test/run-activity.test.mjs` (R10): 0, 1, 6 and 7 attempts; a refused
     attempt followed by an accepted one; a running task; a broken line and an
-    event with no date; text and `--markdown`; a fixed `TZ`.
+    event with no date; text and `--markdown`; a fixed `TZ`; the R3.10 owner,
+    the owner `[x](http://e)` and a hostile task id in an event (R10.5).
   - `test/run-view.test.mjs`, `test/run-view-qa.test.mjs` and
     `test/status-line.test.mjs` (R12, R2.5): each section and step icon in its
     token's colour; `◆ ARIA` in Violet with no active run.
     The R3.3 and R3.5 line finders accept the new unicode icons (R1.1).
   - `test/command-output.test.mjs` (R11): each command family in a terminal and
-    in a pipe, `FORCE_COLOR=1` in a pipe, `NO_COLOR=1` in a terminal, the R11.3
-    word check, `run ready` in both locales, the approval line of `run plan`,
-    and `--help`.
+    in a pipe, `FORCE_COLOR=1` and `ARIA_ICONS=nerd` in a pipe, `NO_COLOR=1` in a
+    terminal, the R11.3 word check, `run ready` in both locales and with the
+    R3.10 owner in a conflict reason, the approval lines of `run plan` and
+    `release plan`, a driven app and a failed check that print
+    `  pass  login works`, and `--help`.
   - `test/conversation-rows.test.mjs` (R8): a stub of `h`, `on`, `$` and `next`
     that records what is drawn. Every row of the marks table; a message, a list
     item and a code fence that hold each mark; tables and headings; nested and
@@ -55,10 +58,14 @@ this file at commit 25f53d6; the numbers are not reused.
     same object; each tool of R8.9 and one that is not there; a command of 1
     and of 3 lines; groups that qualify and that do not; no `aria.config.json`,
     a broken one, and unreadable tokens; a drawing that throws; a control
-    character in a command and in an agent's name. For R8.13 read the module's
-    source; for R8.14 compare the parsed `hooks` object with a literal.
-  - `test/prompt-experience-text.test.mjs` (R9, R5.4): the guide and the six
-    skills.
+    character in a command and in an agent's name; a name that holds
+    `" completed (exit code 0)` on a failed command; the locales `fr` and
+    `../../x`. For R8.13 read both files of the module (design.md §1,
+    "Isolation"); for R8.14 compare the parsed `hooks` object with a literal.
+  - `test/prompt-experience-text.test.mjs` (R9, R5.4, R7.1): the guide, the six
+    skills and how they name it; the R5.4 test asks for the mark instead of the
+    glyph; the R7.1 test takes the `aria` row's `U+25C6` and the colours; the
+    README's Hooks section discloses the module (SEC-0027-P16).
   - `test/helpers/plain-output-sample.mjs`: differential cases, one line
     `<case><TAB><result>` each, of what the commands of R11 print to a pipe on
     a temporary workspace, with ids, digests, times and paths normalized.
@@ -136,7 +143,7 @@ this file at commit 25f53d6; the numbers are not reused.
     - node bin/aria.mjs validate contracts
   ```
 
-- [ ] **T11** Add the Activity section and the icon colours to `aria status` and the status line (`engine`) → R2.5, R10.1, R10.2, R10.3, R10.4, R12.1, R12.2
+- [ ] **T11** Add the Activity section and the icon colours to `aria status` and the status line (`engine`) → R2.5, R10.1, R10.2, R10.3, R10.4, R10.5, R12.1, R12.2
 
   design.md §1, "Activity". It does not touch `bin/aria.mjs`, which T12 edits.
 
@@ -200,6 +207,8 @@ this file at commit 25f53d6; the numbers are not reused.
     - hooks/hooks.json
   verification:
     - node --test test/conversation-rows.test.mjs
+    - node --test test/hooks-wiring.test.mjs
+    - node --test test/qa-guard.test.mjs
     - node --test test/tool-guard.test.mjs
     - node --test test/question-hook.test.mjs
     - node bin/aria.mjs validate contracts
@@ -210,8 +219,10 @@ this file at commit 25f53d6; the numbers are not reused.
   `templates/presentation.md`; one short paragraph in each of the six skills
   that names it; the dispatch and handoff lines of `orchestrate` with marks;
   the icon table of `docs/brand/identity.md` equal to the tokens; in
-  `README.md`, the rows, the Activity section, what a pipe gets and the Claude
-  Code version R8 was seen on. The CHANGELOG is the Lead's at close-out: its
+  `README.md`, the rows, the Activity section, what a pipe gets, the Claude
+  Code version R8 was seen on and, in the Hooks section, the module: its one
+  event, its four `$` calls, that it denies and writes nothing, and how to turn
+  it off. The CHANGELOG is the Lead's at close-out: its
   3.0.0 section already exists.
 
   ```yaml task-meta
@@ -263,8 +274,10 @@ this file at commit 25f53d6; the numbers are not reused.
   a project with `aria.config.json`: messages, lists, a background command that
   passes and one that fails, a tool row, a tool group and a question show their
   icons and colours; the guards still refuse what they refused.
-- **R8 without modules (Lead).** The plugin loads in Claude Code 2.1.100
-  (`plugin validate`), which ignores the module.
+- **R8.13, R8.14 in Claude Code (Lead).** Before the pull request is ready:
+  `claude plugin validate .` lists `ui.render` as the module's only event and
+  the four calls of R8.13; and ARIA's own hooks run on 2.1.100 and 2.1.358, also
+  with the module broken on purpose in a copy (SEC-0027-P10).
 - **R5 in a real run (Lead).** The next run after this spec ships opens
   each step with the title line and shows "Decision needed" before the
   approval question; noted in that run's close-out.
@@ -297,6 +310,12 @@ First part:
 
 ## Security pre-review (folded in before approval)
 
+- Amendment, first pre-review (run 20261231T022347Z-897d8c, cancelled before
+  approval; no finding blocked dispatch). SEC-0027-P10 (Medium, the guards next
+  to a module were never run): the probe in requirements.md §5, R8.14, T13 and
+  the manual check. SEC-0027-P11 (Medium, unescaped text in the new outputs):
+  R10.5, R11.4, T9. SEC-0027-P12 (Low): R8.13. P13 (Low): R8.11. P14 (Low):
+  R11.2, R11.5. P15 (Low): R8.6, R8.7. P16 (Low): T9, T14. P17 (Low): R9.2.
 - Second pre-review (run 20261226T021452Z-fd803b, cancelled before approval;
   no finding blocked dispatch). SEC-0027-P4 (Medium, the status line would
   write git objects): R2.8, T2, T6. SEC-0027-P5 (Medium, the differential

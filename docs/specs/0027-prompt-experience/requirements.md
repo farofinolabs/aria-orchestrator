@@ -278,6 +278,8 @@ approved the visual ([`mock-rows.png`](mock-rows.png)), and asked for it in this
 - **R5.4** The orchestrate skill SHALL instruct the Lead to report each
   dispatch and each handoff as one line: status glyph, agent, task id and
   what it does or did.
+  Amended: the line starts with the R8 mark of the status (R9.5), and the
+  skill no longer names the glyph of the owner's icon set there.
 - **R5.5** The skill text SHALL NOT tell the Lead to use colour or emojis
   in its messages.
 
@@ -305,6 +307,8 @@ approved the visual ([`mock-rows.png`](mock-rows.png)), and asked for it in this
 - **R7.1** `docs/brand/identity.md` SHALL list, per status and per section
   icon, the Unicode symbol, the Nerd Font glyph code point (`U+F…`) and the
   ASCII fallback, matching `brand-tokens.json`.
+  Amended: the `aria` row gives `◆` (`U+25C6`) as its Nerd Font glyph, and
+  the table also gives each section icon's colour.
 - **R7.2** `docs/brand/identity.md` SHALL state that the Nerd Font set is an
   opt-in for semantic icons only, that ARIA ships no font, and that emojis
   stay excluded.
@@ -346,9 +350,13 @@ space. "Rows" are drawn by a Claude Code hooks module of the plugin.
   (`killed`), then its name in bold and, in Muted, the localized state, the
   exit code when it is not 0, and the duration when Claude Code gives one:
   under 60 s in seconds (59 s is `59 s`), from 60 s in whole minutes, rounded
-  (60 s is `1 min`, 89 s is `1 min`, 90 s is `2 min`).
-- **R8.7** IF a notice has another form or another status, or the view draws
-  the row in full (`isExpanded`), THEN Claude Code SHALL draw it.
+  (60 s is `1 min`, 89 s is `1 min`, 90 s is `2 min`). The name and the
+  exit code SHALL be read from the end of the sentence, so a name that holds
+  `" completed (exit code 0)` shows in full and changes nothing else
+  (SEC-0027-P15).
+- **R8.7** IF a notice has another form or another status, its sentence and its
+  status disagree, or the view draws the row in full (`isExpanded`), THEN
+  Claude Code SHALL draw it.
 - **R8.8** WHEN a question dialog opens, a line with the decision icon, the
   localized "Decision needed" and the number of questions SHALL show above it.
   The module SHALL pass the dialog's props on unchanged and SHALL NOT read the
@@ -365,16 +373,19 @@ space. "Rows" are drawn by a Claude Code hooks module of the plugin.
   drawn in full, its row SHALL open with the icon of its first call's kind and
   count the calls by kind. Any other group SHALL be drawn by Claude Code.
 - **R8.11** The icon set SHALL follow R1.2 and R1.4 and the words R6; IF the
-  config, the tokens or the locale cannot be read, THEN Claude Code SHALL draw
-  every row.
+  config, the tokens or the locale cannot be read, or `locale` is not one ARIA
+  ships (`en`, `pt-BR`), THEN Claude Code SHALL draw every row: `../../x` is
+  never made part of a path (SEC-0027-P13).
 - **R8.12** IF anything in the module throws, THEN Claude Code SHALL draw that
   row and no other row, tool call or prompt SHALL be affected.
 - **R8.13** The module SHALL hook only `ui.render`, and SHALL call nothing of
   `$` but `ui.resolve`, `fs.read`, `env.get` and `session.cwd`: it cannot
-  allow, deny or change a tool call, a prompt or an approval.
+  allow, deny or change a tool call, a prompt or an approval. This holds for
+  every file the module loads (SEC-0027-P12).
 - **R8.14** The `hooks` object of `hooks/hooks.json` SHALL stay the same, byte
   for byte once parsed and printed, so a Claude Code that does not know
-  `modules` runs every guard as before.
+  `modules` runs every guard as before, and so does one where the module does
+  not load (SEC-0027-P10).
 - **R8.15** Text from a tool's input, a notice or an agent's name SHALL be drawn
   with its control characters escaped (R3.10).
 
@@ -387,7 +398,10 @@ space. "Rows" are drawn by a Claude Code hooks module of the plugin.
   next step.
 - **R9.2** The skills `orchestrate`, `setup`, `release`, `retro`, `cleanup` and
   `follow-run` SHALL tell the reader to follow that guide in every message to
-  the owner, starting each message with a mark or the title line.
+  the owner, starting each message with a mark or the title line. They SHALL
+  name it as the plugin's own file, by its path from the skill's base
+  directory, and say that a file of that name in the project is not the guide
+  (SEC-0027-P17).
 - **R9.3** The guide SHALL say that `✓` is only for something seen to pass, and
   that what was not checked is never marked `✓`.
 - **R9.4** The guide SHALL say that the approval question, and the text a
@@ -411,6 +425,8 @@ space. "Rows" are drawn by a Claude Code hooks module of the plugin.
 - **R10.3** IF the run has started no task, or its events cannot be read, THEN
   `aria status` SHALL print no Activity section.
 - **R10.4** `aria status --json` SHALL NOT change (R3.9).
+- **R10.5** Every string of the section SHALL follow R3.10, and with
+  `--markdown` R4.5 (SEC-0027-P11).
 
 ### R11. As the owner, I want every `aria` command to have icons and colour in my terminal, so that I find the result without reading every line
 
@@ -420,16 +436,20 @@ space. "Rows" are drawn by a Claude Code hooks module of the plugin.
 - **R11.2** WHEN standard output is a terminal, those commands SHALL open a
   `pass`, `fail`, `failed`, `warn` or `info` line with that status's glyph in
   its colour, a task's line with the glyph of its state, and the last line of
-  a result with the glyph of success or error.
+  a result with the glyph of success or error. Text ARIA only quotes (the
+  output of a check, of `aria run qa drive`, and release notes) SHALL get no
+  glyph and no colour: an app that prints `  pass  login works` never gets
+  ARIA's check mark (SEC-0027-P14).
 - **R11.3** With the glyphs and escape codes taken out, the terminal output
   SHALL hold every word of the plain output, in the same order, except as R11.4
   says.
 - **R11.4** WHEN standard output is a terminal, `aria run ready` SHALL print
   each pending task as "can start" when it can be dispatched once the plan is
   approved, or "waits for" and its unfinished dependencies, in the owner's
-  language, and any other block reason in full.
-- **R11.5** The line of `aria run plan` with the approval question SHALL be the
-  same bytes in a terminal as in a pipe.
+  language, and any other block reason in full, all of it by R3.10
+  (SEC-0027-P11).
+- **R11.5** The lines of `aria run plan` and of `aria release plan` with an
+  approval question SHALL be the same bytes in a terminal as in a pipe.
 - **R11.6** With `NO_COLOR` in a terminal, the glyphs SHALL show and no escape
   code SHALL.
 - **R11.7** `aria --help` SHALL NOT change.
@@ -446,8 +466,10 @@ space. "Rows" are drawn by a Claude Code hooks module of the plugin.
 ## 5. Constraints and assumptions
 
 - R8 needs a Claude Code with hooks modules. The prototype ran on 2.1.358.
-  Version 2.1.100 accepts the same plugin and ignores the module, by its own
-  `plugin validate`; the first version that draws the rows is not known.
+  On 2026-12-30 a probe plugin with command hooks was started on 2.1.358 and on
+  2.1.100 with no module, a good one, one with a syntax error and one whose
+  `register` throws: its command hooks ran in all eight cases, and 2.1.100
+  ignored the module. The first version that draws the rows is not known.
 - Claude Code gives a finished background task's name inside a sentence
   (`Background command "…" completed (exit code 0)`). If that sentence changes,
   R8.7 applies and the plain row shows.

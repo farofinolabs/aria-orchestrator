@@ -100,7 +100,8 @@ Four surfaces, one renderer:
   once per session directory. It holds no copy of an icon, a colour or a word.
 - **Isolation (R8.12, R8.13).** Each hook ends in `.catch` with `next(e)`. The
   guards stay command hooks, in processes of their own: a broken module cannot
-  reach them. A test reads the module's source for any other event or `$` call.
+  reach them. A test reads both files for any other event, any other `$` call,
+  an alias of `$` or an import other than `./conversation-blocks.mjs`.
 - **Activity (R10).** `lib/experience/activity.mjs` reads `events.jsonl` of the
   run and pairs starts with ends by task and attempt. `buildRunView` adds it to
   the view; the status line asks for a view without it (R2.8).
@@ -108,7 +109,10 @@ Four surfaces, one renderer:
   lines at the one point where `bin/aria.mjs` prints them, only when standard
   output is a terminal and never for `--json`. The renderers keep producing the
   plain lines, so what a pipe gets cannot change, and R11.3 holds by
-  construction. `run ready` alone gets a terminal renderer of its own.
+  construction. A renderer wraps the lines it only quotes, and the approval
+  lines, so that they pass undecorated (R11.2, R11.5): the text of a line never
+  decides whether ARIA vouches for it. `run ready` alone gets a terminal
+  renderer of its own.
 
 ## 2. Interfaces and data
 
