@@ -33,7 +33,23 @@
       "noActiveRun": "no active run",
       "decisionNeeded": "Decision needed",
       "failed": "failed",
-      "cancelled": "cancelled"
+      "cancelled": "cancelled",
+      "completed": "completed",
+      "stopped": "stopped",
+      "exitCode": "exit code",
+      "question": "question",
+      "questions": "questions",
+      "activity": "Activity",
+      "accepted": "accepted",
+      "refused": "refused",
+      "inProgress": "in progress",
+      "canStart": "can start",
+      "awaitingApproval": "awaiting approval",
+      "groupTerminal": "commands",
+      "groupFile": "files",
+      "groupSearch": "searches",
+      "groupAgent": "agents",
+      "groupWeb": "web"
     }
   },
   "release": {

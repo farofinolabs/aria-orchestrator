@@ -33,7 +33,23 @@
       "noActiveRun": "nenhum run ativo",
       "decisionNeeded": "Decisão necessária",
       "failed": "falhou",
-      "cancelled": "cancelado"
+      "cancelled": "cancelado",
+      "completed": "concluído",
+      "stopped": "interrompido",
+      "exitCode": "código de saída",
+      "question": "pergunta",
+      "questions": "perguntas",
+      "activity": "Atividade",
+      "accepted": "aceita",
+      "refused": "recusada",
+      "inProgress": "em andamento",
+      "canStart": "pode começar",
+      "awaitingApproval": "aguardando aprovação",
+      "groupTerminal": "comandos",
+      "groupFile": "arquivos",
+      "groupSearch": "buscas",
+      "groupAgent": "agentes",
+      "groupWeb": "web"
     }
   },
   "release": {
