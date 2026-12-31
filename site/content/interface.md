@@ -41,7 +41,8 @@ open with an icon too:
 - **Messages and lists.** The ARIA skills start a line with a mark, such as
   `✓` or `→`, and the row shows its icon in colour.
 - **Commands and agents in the background.** When one ends, its row shows the
-  result, the name, the exit code when it is not 0, and how long it took.
+  result, the name, the exit code when it is not 0, and how long it took when
+  Claude Code says so.
 - **Tools.** Terminal, files, search, agents and web each have their icon, in
   the colour of the call's state.
 - **Questions.** A line above the menu says that a decision is yours.

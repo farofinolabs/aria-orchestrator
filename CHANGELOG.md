@@ -2,32 +2,48 @@
 
 ## Unreleased
 
-## 3.0.0 — 2026-12-30
+## 3.0.0 — 2026-12-31
 
-ARIA v3, a new prompt experience. Ships spec 0027.
+ARIA v3, a new prompt experience. Ships spec 0027. [The visual interface](https://aria-orchestrator.dev/interface/) shows every icon and colour, and [How ARIA runs](https://aria-orchestrator.dev/how-aria-runs/) has the flowchart of a run.
 
 ### Added
 
-- `aria status` shows the run's step of the twelve, a progress bar, the agents of the tasks not yet accepted and the skills the running agents declare.
+- Icons in the conversation. In a terminal, in a project with `aria.config.json`, messages, list items, background commands, agents, tool calls and questions open with an icon in the colour of their state. The rows only change the drawing: they cannot approve, deny or change anything. `ARIA_ROWS=off` turns them off and leaves the guards on.
+- `aria status` shows the run's step of the twelve, a progress bar, the agents of the tasks not yet accepted, the skills the running agents declare and an Activity section with the last six attempts.
 - `aria status --markdown` prints that view as Markdown without colour, for the conversation.
 - `aria statusline` prints one coloured line for Claude Code's status line. `/aria-orchestrator:setup` can add it to `.claude/settings.local.json`.
+- Icons and colour in the other `aria` commands, in a terminal only. In a terminal, `aria run ready` says which tasks can start and what the others wait for.
 - `display.icons` in `aria.config.json` (`unicode`, the default, `nerd` or `ascii`) chooses the icons, and the `ARIA_ICONS` environment variable overrides it. `nerd` needs a Nerd Font you already have.
+- `templates/presentation.md`, the guide the skills follow to mark and lay out what they tell you.
 - The new surfaces follow `locale` (`en` or `pt-BR`), and `aria validate contracts` reports a locale key that is missing.
+- Two pages on the project site: How ARIA runs, with the flowchart from the intent to the release, and The visual interface.
 
 ### Changed
 
 - The text output of `aria status`: the title, progress and agent lines replace the run state, task and accepted-count lines. The `--json` output does not change.
 - The `orchestrate` skill opens each step with a title line, shows the run view, puts a "Decision needed" block before every question and reports each dispatch and handoff in one line. The approval question does not change.
-- The brand identity records the icon rules.
+- `orchestrate`, `setup`, `release`, `retro`, `cleanup` and `follow-run` start each message to you with a mark or a title line.
+- The brand identity records the icon rules, and every icon has a colour.
+
+### Fixed
+
+- The release gate tests no longer copy the fixture that once failed to copy (#143). The cause of that failure is not proven, so the issue stays open.
 
 ### Upgrading
 
 - A script that reads the text of `aria status` has to read `aria status --json` instead.
 - An ARIA older than 3.0.0 rejects the `display` key as unknown. Add it to `aria.config.json` only once everyone who works on the project has 3.0.0.
+- The rows need a Claude Code that supports hooks modules (seen on 2.1.358). An older one draws its own rows, and the guards run as before.
 
 ### Known limits
 
 - The status line is empty when Claude Code's current directory is a subfolder of the one that holds `aria.config.json`.
+- An attempt that was interrupted keeps showing "in progress" in the Activity section.
+- The rows are drawn only in the terminal, not in the desktop, VS Code or mobile apps.
+- A tool row shows only the first line of one input. It does not show that a command ran outside the sandbox, and a command that starts with empty lines shows only its line count. Expand the row to see the whole call.
+- In a terminal, `aria run observe` opens with the success mark even when it says to stop. Read its words, not the mark.
+- Standard error follows standard output when an `aria` command decides on icons and colour. If you redirect only standard error, the file can hold colour codes.
+- A message of tens of thousands of unusual lines can take about 2 seconds to draw.
 
 ## 0.2.31 — 2026-12-30
 

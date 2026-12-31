@@ -1,7 +1,7 @@
 # Tasks: prompt experience (progress, agents, skills, icons and colour)
 
 **Spec ID:** 0027
-**Status:** Draft (reopened 2026-12-30 at the owner's request, before the 3.0.0 release: R8 to R12 are new and R1, R2, R3, R5 and R6 change where they say "amended"). The first part, R1 to R7 as first written, is implemented (run 20261226T022852Z-b92a70, commits f1e6105, 8c3723e, a7da26f, 1598bf4, d1005f6, b82745c, 485c3bf, and the fixes 1ed3364 and 25f53d6).
+**Status:** Implemented (R1 to R14; the first part in run 20261226T022852Z-b92a70, the amendment in run 20261231T164845Z-9f8c9a). Not verified: R5 in a real run with 3.0.0, and the owner's visual checks of the status line, of the `nerd` set and of the rows inside Claude Code (tasks.md, Manual/external verification).
 
 <!-- The version bump, the CHANGELOG section and the Status: lines are the
      Lead's close-out after `aria run close`, not a task. No task here owns
@@ -24,7 +24,7 @@ this file at commit 25f53d6; the numbers are not reused.
 
 ## Tasks
 
-- [ ] **T9** Write the failing tests of the amendment (`test`) → R1.1, R2.5, R5.4, R6.1, R7.1, R8.1, R8.2, R8.3, R8.4, R8.5, R8.6, R8.7, R8.8, R8.9, R8.10, R8.11, R8.12, R8.13, R8.14, R8.15, R8.16, R9.1, R9.2, R9.3, R9.4, R9.5, R10.1, R10.2, R10.3, R10.4, R10.5, R11.1, R11.2, R11.3, R11.4, R11.5, R11.6, R11.7, R12.1, R12.2
+- [x] **T9** Write the failing tests of the amendment (`test`) → R1.1, R2.5, R5.4, R6.1, R7.1, R8.1, R8.2, R8.3, R8.4, R8.5, R8.6, R8.7, R8.8, R8.9, R8.10, R8.11, R8.12, R8.13, R8.14, R8.15, R8.16, R9.1, R9.2, R9.3, R9.4, R9.5, R10.1, R10.2, R10.3, R10.4, R10.5, R11.1, R11.2, R11.3, R11.4, R11.5, R11.6, R11.7, R12.1, R12.2
 
   One new file proves one implementation task. Assertions of the first part
   change only where a requirement says "amended"; list each in the handoff.
@@ -113,7 +113,7 @@ this file at commit 25f53d6; the numbers are not reused.
     - node test/helpers/status-json-sample.mjs
   ```
 
-- [ ] **T8** Give every icon a colour, add the seven icons and drop the bolt (`lead`) → R1.1
+- [x] **T8** Give every icon a colour, add the seven icons and drop the bolt (`lead`) → R1.1
 
   In `assets/brand/brand-tokens.json`, set the `icon` object to exactly the
   icon table of design.md §2 (Amendment): `symbol`, `nerd`, `ascii` and
@@ -129,7 +129,7 @@ this file at commit 25f53d6; the numbers are not reused.
     - node --test test/brand.test.mjs
   ```
 
-- [ ] **T10** Add the new words to both locales (`content`) → R6.1
+- [x] **T10** Add the new words to both locales (`content`) → R6.1
 
   Under `experience.words` of `locales/en.json` and `locales/pt-BR.json`, with
   the keys T9's tests name. Do not touch `approval` or `release`.
@@ -146,7 +146,7 @@ this file at commit 25f53d6; the numbers are not reused.
     - node bin/aria.mjs validate contracts
   ```
 
-- [ ] **T11** Add the Activity section and the icon colours to `aria status` and the status line (`engine`) → R2.5, R10.1, R10.2, R10.3, R10.4, R10.5, R12.1, R12.2
+- [x] **T11** Add the Activity section and the icon colours to `aria status` and the status line (`engine`) → R2.5, R10.1, R10.2, R10.3, R10.4, R10.5, R12.1, R12.2
 
   design.md §1, "Activity". It does not touch `bin/aria.mjs`, which T12 edits.
 
@@ -174,7 +174,7 @@ this file at commit 25f53d6; the numbers are not reused.
     - node --test test/experience.test.mjs
   ```
 
-- [ ] **T16** Give the differential cases of the plain output valid names (`test`) → R11.1
+- [x] **T16** Give the differential cases of the plain output valid names (`test`) → R11.1
 
   T9 named the cases of `test/helpers/plain-output-sample.mjs` with spaces, and
   a differential takes only `[A-Za-z0-9._:/-]` (spec 0022), so T12 could not be
@@ -198,7 +198,7 @@ this file at commit 25f53d6; the numbers are not reused.
     - node test/helpers/plain-output-cases.mjs
   ```
 
-- [ ] **T17** Build the release gate fixtures without the copy that failed (`test`) → R13.1, R13.2
+- [x] **T17** Build the release gate fixtures without the copy that failed (`test`) → R13.1, R13.2
 
   Issue #143. In both files `buildTemplate` moves the workspace instead of
   copying and removing it. The handoff gives the number of tests of each file
@@ -215,7 +215,7 @@ this file at commit 25f53d6; the numbers are not reused.
     - node --test test/release-gate-review.test.mjs
   ```
 
-- [ ] **T12** Give the other commands icons and colour in a terminal (`engine`) → R11.1, R11.2, R11.3, R11.4, R11.5, R11.6, R11.7
+- [x] **T12** Give the other commands icons and colour in a terminal (`engine`) → R11.1, R11.2, R11.3, R11.4, R11.5, R11.6, R11.7
 
   design.md §1, "Commands". The plain renderers stay as they are.
 
@@ -237,7 +237,7 @@ this file at commit 25f53d6; the numbers are not reused.
     - node --test test/status-line.test.mjs
   ```
 
-- [ ] **T13** Draw the rows of the conversation (`engine`) → R8.1, R8.2, R8.3, R8.4, R8.5, R8.6, R8.7, R8.8, R8.9, R8.10, R8.11, R8.12, R8.13, R8.14, R8.15, R8.16
+- [x] **T13** Draw the rows of the conversation (`engine`) → R8.1, R8.2, R8.3, R8.4, R8.5, R8.6, R8.7, R8.8, R8.9, R8.10, R8.11, R8.12, R8.13, R8.14, R8.15, R8.16
 
   design.md §1, "Rows", "Pure part", "One source for icons" and "Isolation".
   In `hooks/hooks.json` only the `modules` key is added.
@@ -258,7 +258,7 @@ this file at commit 25f53d6; the numbers are not reused.
     - node bin/aria.mjs validate contracts
   ```
 
-- [ ] **T18** Publish the two pages on the project site (`lead`) → R14.1, R14.2, R14.3, R14.4, R14.5
+- [x] **T18** Publish the two pages on the project site (`lead`) → R14.1, R14.2, R14.3, R14.4, R14.5
 
   The pages `how-aria-runs.md` and `interface.md`, the meanings in
   `icons.json`, the icon table built from the tokens, the link from
@@ -290,7 +290,7 @@ this file at commit 25f53d6; the numbers are not reused.
     - node --test test/brand.test.mjs
   ```
 
-- [ ] **T14** Write the presentation guide and use it in the skills, the identity and the README (`content`) → R8.16, R9.1, R9.2, R9.3, R9.4, R9.5, R5.4, R7.1
+- [x] **T14** Write the presentation guide and use it in the skills, the identity and the README (`content`) → R8.16, R9.1, R9.2, R9.3, R9.4, R9.5, R5.4, R7.1
 
   `templates/presentation.md`; one short paragraph in each of the six skills
   that names it; the dispatch and handoff lines of `orchestrate` with marks;
@@ -320,7 +320,7 @@ this file at commit 25f53d6; the numbers are not reused.
     - npm test
   ```
 
-- [ ] **T19** Pin what no test noticed (`test`) → R2.9, R3.10
+- [x] **T19** Pin what no test noticed (`test`) → R2.9, R3.10
 
   T15, in run 20261231T141253Z-1e2713, took out each protection in a copy and
   every test still passed. The code is right; the tests are missing. One new
@@ -347,7 +347,7 @@ this file at commit 25f53d6; the numbers are not reused.
     - node --test test/experience-gaps.test.mjs
   ```
 
-- [ ] **T15** Prove again what the first part delivered (`test`) → R1.2, R1.3, R1.4, R1.5, R1.6, R1.7, R2.1, R2.2, R2.3, R2.4, R2.6, R2.7, R2.8, R2.9, R3.1, R3.2, R3.3, R3.4, R3.5, R3.6, R3.7, R3.8, R3.9, R3.10, R3.11, R4.1, R4.2, R4.3, R4.4, R4.5, R5.1, R5.2, R5.3, R5.5, R6.2, R6.3, R7.2
+- [x] **T15** Prove again what the first part delivered (`test`) → R1.2, R1.3, R1.4, R1.5, R1.6, R1.7, R2.1, R2.2, R2.3, R2.4, R2.6, R2.7, R2.8, R2.9, R3.1, R3.2, R3.3, R3.4, R3.5, R3.6, R3.7, R3.8, R3.9, R3.10, R3.11, R4.1, R4.2, R4.3, R4.4, R4.5, R5.1, R5.2, R5.3, R5.5, R6.2, R6.3, R7.2
 
   Read only: no file changes. The tests of T2, as T9 left them, on the tree of
   every task, and the bytes of `aria status --json` again after T12
@@ -496,6 +496,29 @@ First part:
 
 ## Close-out notes
 
+Amendment (T8 to T19), closed in run 20261231T164845Z-9f8c9a:
+
+- T15 failed once on purpose (run 20261231T141253Z-1e2713): its agent took out
+  protections in a copy and no test noticed. T19 pinned them. The Lead and
+  `security` each repeated the thirteen removals, and every one was caught.
+- R8.13, R8.14 (Lead, 2026-12-31): ARIA's own hooks were run on Claude Code
+  2.1.358 and 2.1.100, with the shipped module, with a syntax error in it and
+  with `register` throwing. In all six the push gate refused the push and the
+  tool guard refused the write to `.git`; without the plugin the push went
+  through on both versions. `claude plugin validate` passes, with warnings.
+- R14.6 (Lead, 2026-12-31): both pages were compared with the code. One sentence
+  was wrong and was corrected after the run closed: a background row shows the
+  duration only when Claude Code gives it.
+- Final security review at 2c87812: nothing blocks the close. SEC-0027-P41 (Low):
+  a tool row shows the first line of one input only, so it does not show that a
+  command ran outside the sandbox; a known limit in the CHANGELOG, to fix in a
+  later version. P42 (Low): the CHANGELOG section, rewritten at close-out. P43
+  (Info): the record of the guards' real run, above.
+- The tool guard refused two harmless Bash commands of agents, because their
+  text named the approval hook. No guard was changed.
+- `security` could not read the diff of the approval hook's test file (23 added
+  lines), for the same reason; the pull request points the reviewer to it.
+
 First part (T1 to T7):
 
 - T5's evidence was invalidated when T6 edited `bin/aria.mjs`. `aria run
@@ -525,8 +548,8 @@ First part (T1 to T7):
 
 ## Done criteria
 
-- [ ] Every R#.# verified, or listed as unverified with the reason.
-- [ ] `Status:` updated in requirements.md, design.md and tasks.md at
+- [x] Every R#.# verified, or listed as unverified with the reason.
+- [x] `Status:` updated in requirements.md, design.md and tasks.md at
       close-out, by the Lead.
 - [x] Version `3.0.0` in both version files and in `CHANGELOG.md`.
 - [ ] The pull request marked ready for review.

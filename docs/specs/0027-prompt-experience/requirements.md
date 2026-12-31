@@ -1,7 +1,7 @@
 # Requirements: prompt experience (progress, agents, skills, icons and colour)
 
 **Spec ID:** 0027
-**Status:** Draft (reopened 2026-12-30 at the owner's request, before the 3.0.0 release: R8 to R12 are new and R1, R2, R3, R5 and R6 change where they say "amended"). The first part, R1 to R7 as first written, is implemented (run 20261226T022852Z-b92a70, commits f1e6105, 8c3723e, a7da26f, 1598bf4, d1005f6, b82745c, 485c3bf, and the fixes 1ed3364 and 25f53d6).
+**Status:** Implemented (R1 to R14; the first part in run 20261226T022852Z-b92a70, the amendment in run 20261231T164845Z-9f8c9a). Not verified: R5 in a real run with 3.0.0, and the owner's visual checks of the status line, of the `nerd` set and of the rows inside Claude Code (tasks.md, Manual/external verification).
 
 ## 1. Summary
 
