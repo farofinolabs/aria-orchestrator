@@ -24,7 +24,7 @@ this file at commit 25f53d6; the numbers are not reused.
 
 ## Tasks
 
-- [ ] **T9** Write the failing tests of the amendment (`test`) → R1.1, R2.5, R5.4, R6.1, R7.1, R8.1, R8.2, R8.3, R8.4, R8.5, R8.6, R8.7, R8.8, R8.9, R8.10, R8.11, R8.12, R8.13, R8.14, R8.15, R9.1, R9.2, R9.3, R9.4, R9.5, R10.1, R10.2, R10.3, R10.4, R10.5, R11.1, R11.2, R11.3, R11.4, R11.5, R11.6, R11.7, R12.1, R12.2
+- [ ] **T9** Write the failing tests of the amendment (`test`) → R1.1, R2.5, R5.4, R6.1, R7.1, R8.1, R8.2, R8.3, R8.4, R8.5, R8.6, R8.7, R8.8, R8.9, R8.10, R8.11, R8.12, R8.13, R8.14, R8.15, R8.16, R9.1, R9.2, R9.3, R9.4, R9.5, R10.1, R10.2, R10.3, R10.4, R10.5, R11.1, R11.2, R11.3, R11.4, R11.5, R11.6, R11.7, R12.1, R12.2
 
   One new file proves one implementation task. Assertions of the first part
   change only where a requirement says "amended"; list each in the handoff.
@@ -35,7 +35,8 @@ this file at commit 25f53d6; the numbers are not reused.
   - `test/status-cli.test.mjs` (R1.1): its Progress line finder accepts the
     new unicode icon in front, and nothing else changes in it.
   - `test/display-settings.test.mjs` (R6.1): both locales hold the new words.
-    Red until T10.
+    Red until T10. It also pins the whole `release` object of both locales as
+    a literal, as `approval` already is (SEC-0027-P20).
   - `test/run-activity.test.mjs` (R10): 0, 1, 6 and 7 attempts; a refused
     attempt followed by an accepted one; a running task; a broken line and an
     event with no date; text and `--markdown`; a fixed `TZ`; the R3.10 owner,
@@ -60,12 +61,14 @@ this file at commit 25f53d6; the numbers are not reused.
     a broken one, and unreadable tokens; a drawing that throws; a control
     character in a command and in an agent's name; a name that holds
     `" completed (exit code 0)` on a failed command; the locales `fr` and
-    `../../x`. For R8.13 read both files of the module (design.md §1,
+    `../../x`; other tokens and locales at the same paths in the project;
+    `ARIA_ROWS` as `off`, `on` and unset. For R8.13 read both files of the module (design.md §1,
     "Isolation"); for R8.14 compare the parsed `hooks` object with a literal.
   - `test/prompt-experience-text.test.mjs` (R9, R5.4, R7.1): the guide, the six
     skills and how they name it; the R5.4 test asks for the mark instead of the
     glyph; the R7.1 test takes the `aria` row's `U+25C6` and the colours; the
-    README's Hooks section discloses the module (SEC-0027-P16).
+    README's Hooks section discloses the module (SEC-0027-P16), `ARIA_ROWS=off`
+    and the R8.16 warning.
   - `test/helpers/plain-output-sample.mjs`: differential cases, one line
     `<case><TAB><result>` each, of what the commands of R11 print to a pipe on
     a temporary workspace, with ids, digests, times and paths normalized.
@@ -193,7 +196,7 @@ this file at commit 25f53d6; the numbers are not reused.
     - node --test test/status-line.test.mjs
   ```
 
-- [ ] **T13** Draw the rows of the conversation (`engine`) → R8.1, R8.2, R8.3, R8.4, R8.5, R8.6, R8.7, R8.8, R8.9, R8.10, R8.11, R8.12, R8.13, R8.14, R8.15
+- [ ] **T13** Draw the rows of the conversation (`engine`) → R8.1, R8.2, R8.3, R8.4, R8.5, R8.6, R8.7, R8.8, R8.9, R8.10, R8.11, R8.12, R8.13, R8.14, R8.15, R8.16
 
   design.md §1, "Rows", "Pure part", "One source for icons" and "Isolation".
   In `hooks/hooks.json` only the `modules` key is added.
@@ -214,7 +217,7 @@ this file at commit 25f53d6; the numbers are not reused.
     - node bin/aria.mjs validate contracts
   ```
 
-- [ ] **T14** Write the presentation guide and use it in the skills, the identity and the README (`content`) → R9.1, R9.2, R9.3, R9.4, R9.5, R5.4, R7.1
+- [ ] **T14** Write the presentation guide and use it in the skills, the identity and the README (`content`) → R8.16, R9.1, R9.2, R9.3, R9.4, R9.5, R5.4, R7.1
 
   `templates/presentation.md`; one short paragraph in each of the six skills
   that names it; the dispatch and handoff lines of `orchestrate` with marks;
@@ -222,7 +225,7 @@ this file at commit 25f53d6; the numbers are not reused.
   `README.md`, the rows, the Activity section, what a pipe gets, the Claude
   Code version R8 was seen on and, in the Hooks section, the module: its one
   event, its four `$` calls, that it denies and writes nothing, and how to turn
-  it off. The CHANGELOG is the Lead's at close-out: its
+  it off, as R8.16 says. The CHANGELOG is the Lead's at close-out: its
   3.0.0 section already exists.
 
   ```yaml task-meta
@@ -247,12 +250,17 @@ this file at commit 25f53d6; the numbers are not reused.
 - [ ] **T15** Prove again what the first part delivered (`test`) → R1.2, R1.3, R1.4, R1.5, R1.6, R1.7, R2.1, R2.2, R2.3, R2.4, R2.6, R2.7, R2.8, R2.9, R3.1, R3.2, R3.3, R3.4, R3.5, R3.6, R3.7, R3.8, R3.9, R3.10, R3.11, R4.1, R4.2, R4.3, R4.4, R4.5, R5.1, R5.2, R5.3, R5.5, R6.2, R6.3, R7.2
 
   Read only: no file changes. The tests of T2, as T9 left them, on the tree of
-  every task. A failure goes to the owner of the file it points at.
+  every task, and the bytes of `aria status --json` again after T12
+  (SEC-0027-P22). A failure goes to the owner of the file it points at.
 
   ```yaml task-meta
   id: T15
   depends_on: [T14]
   allowed_paths: []
+  differential:
+    command: node test/helpers/status-json-sample.mjs
+    baseline: T9
+    approved: []
   verification:
     - node --test test/display-settings.test.mjs
     - node --test test/run-view.test.mjs
@@ -316,6 +324,10 @@ First part:
   the manual check. SEC-0027-P11 (Medium, unescaped text in the new outputs):
   R10.5, R11.4, T9. SEC-0027-P12 (Low): R8.13. P13 (Low): R8.11. P14 (Low):
   R11.2, R11.5. P15 (Low): R8.6, R8.7. P16 (Low): T9, T14. P17 (Low): R9.2.
+- Amendment, second pre-review (run 20261231T022958Z-0fd620, cancelled before
+  approval; no finding blocked dispatch). SEC-0027-P19 (Medium, no switch for
+  the rows alone): R8.16. SEC-0027-P20 (Low): T9. P21 (Low): R8.11. P22 (Low):
+  T15.
 - Second pre-review (run 20261226T021452Z-fd803b, cancelled before approval;
   no finding blocked dispatch). SEC-0027-P4 (Medium, the status line would
   write git objects): R2.8, T2, T6. SEC-0027-P5 (Medium, the differential

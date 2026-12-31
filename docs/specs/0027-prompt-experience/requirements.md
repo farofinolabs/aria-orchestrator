@@ -375,11 +375,15 @@ space. "Rows" are drawn by a Claude Code hooks module of the plugin.
 - **R8.11** The icon set SHALL follow R1.2 and R1.4 and the words R6; IF the
   config, the tokens or the locale cannot be read, or `locale` is not one ARIA
   ships (`en`, `pt-BR`), THEN Claude Code SHALL draw every row: `../../x` is
-  never made part of a path (SEC-0027-P13).
+  never made part of a path (SEC-0027-P13). The tokens and the locales SHALL be
+  read only from the plugin's own directory (`plugin.root`), and only
+  `aria.config.json` from the project: files at the same paths in the project
+  change nothing (SEC-0027-P21).
 - **R8.12** IF anything in the module throws, THEN Claude Code SHALL draw that
   row and no other row, tool call or prompt SHALL be affected.
 - **R8.13** The module SHALL hook only `ui.render`, and SHALL call nothing of
-  `$` but `ui.resolve`, `fs.read`, `env.get` and `session.cwd`: it cannot
+  `$` but `ui.resolve`, `fs.read`, `env.get` and `session.cwd`, and read no
+  value of it but `plugin.root`: it cannot
   allow, deny or change a tool call, a prompt or an approval. This holds for
   every file the module loads (SEC-0027-P12).
 - **R8.14** The `hooks` object of `hooks/hooks.json` SHALL stay the same, byte
@@ -388,6 +392,11 @@ space. "Rows" are drawn by a Claude Code hooks module of the plugin.
   not load (SEC-0027-P10).
 - **R8.15** Text from a tool's input, a notice or an agent's name SHALL be drawn
   with its control characters escaped (R3.10).
+- **R8.16** WHILE the environment has `ARIA_ROWS=off`, Claude Code SHALL draw
+  every row, and every ARIA hook SHALL run as before. Any other value, or none,
+  leaves the rows on. It is the only switch the README gives for the rows, next
+  to a warning that `disableAllHooks` and disabling the plugin also turn off
+  ARIA's guards (SEC-0027-P19).
 
 ### R9. As the owner, I want the skills to mark and lay out what they tell me, so that a result reads as a short list and not as prose
 

@@ -97,7 +97,12 @@ Four surfaces, one renderer:
   `$`, so R8.4 to R8.7 are tested without Claude Code.
 - **One source for icons.** The module reads `assets/brand/brand-tokens.json`,
   `locales/<locale>.json` and the project's `aria.config.json` with `$.fs.read`,
-  once per session directory. It holds no copy of an icon, a colour or a word.
+  once per session directory. The first two are read under `$.plugin.root`,
+  because `$.fs.read` takes a relative path from the project (SEC-0027-P21).
+  It holds no copy of an icon, a colour or a word.
+- **Off switch (R8.16).** `ARIA_ROWS=off`, read with `$.env.get`. A key of
+  `aria.config.json` was rejected: an older installed plugin refuses a config
+  key it does not know.
 - **Isolation (R8.12, R8.13).** Each hook ends in `.catch` with `next(e)`. The
   guards stay command hooks, in processes of their own: a broken module cannot
   reach them. A test reads both files for any other event, any other `$` call,
@@ -289,7 +294,7 @@ Amendment:
 | Requirement | Proof |
 |---|---|
 | R1.1, R6.1, R12 | `test/brand.test.mjs`, `test/display-settings.test.mjs`, `test/run-view.test.mjs`, `test/status-line.test.mjs` |
-| R8.1 to R8.15 | `test/conversation-rows.test.mjs`, with a stub of the module API; R8.14 compares the `hooks` object with a literal |
+| R8.1 to R8.16 | `test/conversation-rows.test.mjs`, with a stub of the module API; R8.14 compares the `hooks` object with a literal |
 | R8 in Claude Code | `claude plugin validate .`, and the owner's check in a real session |
 | R9, R5.4 | `test/prompt-experience-text.test.mjs` |
 | R10 | `test/run-activity.test.mjs`; R10.4 by T11's `differential` |
