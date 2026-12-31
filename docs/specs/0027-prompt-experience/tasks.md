@@ -258,6 +258,38 @@ this file at commit 25f53d6; the numbers are not reused.
     - node bin/aria.mjs validate contracts
   ```
 
+- [ ] **T18** Publish the two pages on the project site (`lead`) → R14.1, R14.2, R14.3, R14.4, R14.5
+
+  The pages `how-aria-runs.md` and `interface.md`, the meanings in
+  `icons.json`, the icon table built from the tokens, the link from
+  `agentic-sdlc.md`, the cards in three languages, and their tests. No new
+  dependency, no client script and no change to the worker or the deploy.
+
+  ```yaml task-meta
+  id: T18
+  depends_on: [T13]
+  allowed_paths:
+    - site/content/how-aria-runs.md
+    - site/content/interface.md
+    - site/content/icons.json
+    - site/content/agentic-sdlc.md
+    - site/src/Page.jsx
+    - site/src/render.jsx
+    - site/src/data.mjs
+    - site/src/styles.css
+    - site/src/locales/en-US.json
+    - site/src/locales/es-ES.json
+    - site/src/locales/pt-BR.json
+    - site/scripts/build.mjs
+    - site/test/data.test.mjs
+    - site/test/dist.test.mjs
+    - site/test/locales.test.mjs
+    - site/test/pages.test.mjs
+  verification:
+    - npm --prefix site test
+    - node --test test/brand.test.mjs
+  ```
+
 - [ ] **T14** Write the presentation guide and use it in the skills, the identity and the README (`content`) → R8.16, R9.1, R9.2, R9.3, R9.4, R9.5, R5.4, R7.1
 
   `templates/presentation.md`; one short paragraph in each of the six skills
@@ -271,7 +303,7 @@ this file at commit 25f53d6; the numbers are not reused.
 
   ```yaml task-meta
   id: T14
-  depends_on: [T13]
+  depends_on: [T13, T18]
   allowed_paths:
     - templates/presentation.md
     - skills/orchestrate/SKILL.md
@@ -314,6 +346,8 @@ this file at commit 25f53d6; the numbers are not reused.
 
 - **R13.3 (Lead).** Read in the pull request's description before it is marked
   ready.
+- **R14.6 (Lead).** Compare each statement of the two pages with the finished
+  code and with a real `aria status`, before the pull request is ready.
 
 - **R2 in Claude Code (owner).** With the setting added by setup, open a
   Claude Code session on a repository with a run awaiting approval: the
@@ -336,13 +370,19 @@ this file at commit 25f53d6; the numbers are not reused.
 
 ## Notes for the plan
 
-Amendment (T8 to T17):
+Amendment (T8 to T18):
 
 - Run 20261231T023401Z-e05532 accepted T9, T8, T10 and T11, then refused T12
   because its differential could not run (T16). It was cancelled; the next run
   carries the four tasks and dispatches the others. T15 compares with T16,
   because T16 adds a file next to the sample and a differential refuses that;
   T11 already proved the same bytes against T9.
+- T18 is a `lead` task because no agent owns `site/**` (as in spec 0033). It
+  touches `site/scripts/build.mjs` and `site/src/*` (rule `site-build`), so
+  `security` reviews the plan first. A snapshot copies only the root
+  `node_modules`, so before T18 starts the Lead installs the site's locked
+  dependencies there (ignored by git) and removes them once T18 is accepted.
+  CI installs them in `site/` and runs the same tests.
 - Known limit, for a later version: `aria status` fails when a line of
   `events.jsonl` has a `type` that cannot become text, which ARIA never writes
   (SEC-0027-P31, Info).

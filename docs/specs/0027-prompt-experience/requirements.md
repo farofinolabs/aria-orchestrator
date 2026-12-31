@@ -486,6 +486,31 @@ reproduced, and its cause is not known.
   the cause is not proven, and that `project()` still copies repositories. It
   SHALL NOT close #143 by itself.
 
+### R14. As a reader of aria-orchestrator.dev, I want to see how ARIA runs and what its icons mean, so that I understand a run before I start one
+
+Added at the owner's request on 2026-12-31. English only, like the other pages
+under Docs; the cards that lead to them are in the three languages of the site.
+
+- **R14.1** The site SHALL have a page `/how-aria-runs/` with a flowchart from
+  the intent to the release: the twelve steps in order, who acts at each one,
+  the way back of a refused task, and the points where only the owner decides
+  (the click on the plan, and the merge).
+- **R14.2** The flowchart SHALL be a drawing with one lane for each actor, made
+  of real text in the page (inline SVG, no image file and no script), followed by
+  the same steps as a list. Both SHALL name who acts in words, not by colour
+  alone.
+- **R14.3** The site SHALL have a page `/interface/` that says what each icon and
+  colour means, shows the run view, and says how to change the icons and how to
+  turn the rows off without turning off the guards (R8.16).
+- **R14.4** The icon table of `/interface/` SHALL be built from
+  `assets/brand/brand-tokens.json`. IF an icon has no meaning in
+  `site/content/icons.json`, or a meaning has no icon, THEN the build SHALL
+  fail and name it.
+- **R14.5** `/agentic-sdlc/` SHALL link to `/how-aria-runs/`, and the Docs
+  navigation, the cards and the footer SHALL list both pages.
+- **R14.6** The pages SHALL say only what the 3.0.0 code does. The Lead compares
+  them with the finished code before the pull request is marked ready.
+
 ## 5. Constraints and assumptions
 
 - R8 needs a Claude Code with hooks modules. The prototype ran on 2.1.358.

@@ -256,6 +256,10 @@ removing the `statusLine` key undoes it. `--json` outputs are unchanged
   one for each file, and both directories are under the system's temporary
   directory. Leaving `.git` out of the copy was rejected: the review test uses
   that repository.
+- **The flowchart as inline SVG and a list (R14).** The drawing shows the lanes
+  and the ways back; the list reads well on a phone and in a screen reader.
+  Neither adds a dependency. A Mermaid diagram would
+  add one, or a script in the browser; an image could not be read or searched.
 - **Windows path aliases in the tool guard (#107, left out).** It changes the
   guard's path rules, needs a decision on names with `:`, and has no Windows host
   to be tested on. It gets its own spec (owner, 2026-12-31).
@@ -306,7 +310,9 @@ Amendment:
 | R9, R5.4 | `test/prompt-experience-text.test.mjs` |
 | R10 | `test/run-activity.test.mjs`; R10.4 by T11's `differential` |
 | R13 | both release gate test files pass; R13.3 in the pull request |
-| R11 | `test/command-output.test.mjs`; R11.1 by T12's `differential` against T9 |
+| R14.1 to R14.5 | `npm --prefix site test`: the steps in order and their actors, the icon table against the tokens, the links, the cards in three languages |
+| R14.6 | the Lead's comparison with the finished code, at close-out |
+| R11 | `test/command-output.test.mjs`; R11.1 by T12's `differential` against T16 |
 
 First part:
 
