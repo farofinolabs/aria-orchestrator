@@ -174,19 +174,39 @@ this file at commit 25f53d6; the numbers are not reused.
     - node --test test/experience.test.mjs
   ```
 
+- [ ] **T16** Give the differential cases of the plain output valid names (`test`) → R11.1
+
+  T9 named the cases of `test/helpers/plain-output-sample.mjs` with spaces, and
+  a differential takes only `[A-Za-z0-9._:/-]` (spec 0022), so T12 could not be
+  compared. T9 is accepted and carried, so its file stays as it is. The new
+  `test/helpers/plain-output-cases.mjs` runs that sample and prints the same
+  lines, each run of other characters in the case name replaced by one `-` and
+  the result untouched. It exits 1, printing no case, when the sample fails,
+  a line has no tab, or a converted name is empty, too long or repeated.
+
+  ```yaml task-meta
+  id: T16
+  depends_on: [T11]
+  allowed_paths:
+    - test/helpers/plain-output-cases.mjs
+  verification:
+    - node --check test/helpers/plain-output-cases.mjs
+    - node test/helpers/plain-output-cases.mjs
+  ```
+
 - [ ] **T12** Give the other commands icons and colour in a terminal (`engine`) → R11.1, R11.2, R11.3, R11.4, R11.5, R11.6, R11.7
 
   design.md §1, "Commands". The plain renderers stay as they are.
 
   ```yaml task-meta
   id: T12
-  depends_on: [T11]
+  depends_on: [T16]
   allowed_paths:
     - lib/experience/command-output.mjs
     - bin/aria.mjs
   differential:
-    command: node test/helpers/plain-output-sample.mjs
-    baseline: T9
+    command: node test/helpers/plain-output-cases.mjs
+    baseline: T16
     approved: []
   verification:
     - node --test test/command-output.test.mjs
@@ -292,7 +312,16 @@ this file at commit 25f53d6; the numbers are not reused.
 
 ## Notes for the plan
 
-Amendment (T8 to T15):
+Amendment (T8 to T16):
+
+- Run 20261231T023401Z-e05532 accepted T9, T8, T10 and T11, then refused T12
+  because its differential could not run (T16). It was cancelled; the next run
+  carries the four tasks and dispatches T16, T12, T13, T14 and T15.
+- Owner decision (2026-12-31): an attempt interrupted with no end event keeps
+  showing "in progress" in the Activity section (R10.2 names three events only).
+  It ships as a known limit, in the CHANGELOG, and is fixed in a later version.
+- SEC-0027-P23 to P26 (Low, third pre-review): inside R11.2, R3.10, R8.15 and
+  R8.13; passed to T9, T12 and T13 when dispatched.
 
 - High impact: T11 to T14 touch `lib/**`, `bin/**`, `hooks/**` and `skills/**`
   (rule `plugin-guard-code`). `security` reviews the plan before dispatch and
