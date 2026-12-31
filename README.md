@@ -124,6 +124,17 @@ record the failure (`aria run fail` with `--category stalled`), keep waiting
 or, after an interrupted session, resume the run. `aria status` shows how long
 each running task has gone without progress.
 
+`display.icons` (`unicode`, the default, `nerd` or `ascii`, spec 0027) chooses
+the icons of `aria status` and `aria statusline`:
+
+```json
+{ "display": { "icons": "nerd" } }
+```
+
+`nerd` needs a [Nerd Font](https://www.nerdfonts.com/) in your terminal; ARIA
+ships none. The `ARIA_ICONS` environment variable overrides the setting, and a
+terminal without Unicode always gets `ascii`.
+
 `guardRails.shortcuts` (`"refuse"`, the default, or `"off"`, spec 0031) says
 what happens to a line a task adds that focuses or skips a test (`.only(`,
 `.skip(`, a `skip:` key and the like, in test files) or silences a check
@@ -192,15 +203,40 @@ HEAD`, without `-u` unless no task is running: `git push -u` writes the shared
 
 ### Runs
 
-`aria status [<run-id>]` shows a run at a glance: its state, the approval,
-the tasks that need attention, the last failure and the next command to
+`aria status [<run-id>]` shows a run at a glance: its step of the twelve, a
+progress bar, the tasks not yet accepted with their agents, the skills the
+running agents declare, the approval, the last failure and the next command to
 run. Without a run id it shows the most recent run. `--verbose` lists every
-task and `--debug` adds the plan digest and paths. A pending or voided
+task and `--debug` adds the plan digest and paths. `--markdown` prints the
+title, progress, agents, skills, Activity and dormant QA tasks as Markdown with no escape code, for the
+conversation; it leaves out the approval, the last failure and the next
+command, and cannot be combined with `--json`. A pending or voided
 approval and failures show at every level. Colour and symbols come from the
 brand tokens; colour follows `NO_COLOR`, `FORCE_COLOR` and whether the
 output is a terminal, symbols fall back to ASCII where Unicode is not safe,
 and `--json` output never carries an escape code.
 
+Once a run has started a task, `aria status` also has an Activity section:
+the last six attempts, oldest first, each with its time, state, task, owner
+and duration. It comes from the run's recorded events. `--json` does not have
+it.
+
+In a terminal, the other commands open their status lines with the same icons,
+in colour; `NO_COLOR` keeps the icons and removes the colour. The lines that
+carry an approval question are not decorated. When standard output is not a
+terminal, or with `--json`, every command but `status` and `statusline` prints
+the same standard output as before 3.0, so a script that reads it does not
+change. This follows standard output only: while it is a terminal, a
+redirected standard error can still be decorated. A script should read
+`aria status --json`, since the text of `status` is new in 3.0.
+
+`aria statusline` prints one line for Claude Code's status line, from the JSON
+Claude Code sends it: the spec, the step, the running tasks and a pending
+approval. `/aria-orchestrator:setup` offers to add it to your
+`.claude/settings.local.json`; delete the `statusLine` key to remove it, and
+run that step again after a plugin upgrade. It shows a run only when Claude
+Code's current directory is the folder that holds `aria.config.json`. It only
+reads, and follows `NO_COLOR`.
 
 `aria retro <run-id> [--json]` lists what a closed run got wrong: every
 defect with its attempts and findings, tasks accepted after a retry and
@@ -356,7 +392,42 @@ repository with the plugin installed, workflows run as
 `/aria-orchestrator:aria-plan` and the loop as
 `/loop /aria-orchestrator:follow-run`.
 
+## Rows of the conversation
+
+In a project with an `aria.config.json`, a hooks module of the plugin draws
+rows of Claude Code in the terminal with an icon that says what each one is:
+
+- **Messages and list items** that start with a mark (`◎ ✓ ✗ → ○ ! ?`, see
+  [`templates/presentation.md`](templates/presentation.md)) open with its icon.
+  A reply that starts with no mark opens with a message icon.
+- **A background command or agent** that ends shows its result, its name, the
+  exit code when it is not 0 and, when Claude Code gives it, the duration.
+- **A call of** `Bash`, `Read`, `Write`, `Edit`, `Glob`, `Grep`, `Agent`,
+  `WebFetch` or `WebSearch` shows the icon of its kind in the colour of its
+  state, and the first line of what it acts on, with the number of lines left
+  out.
+- **A finished group** of those calls, all ended well, counts them by kind.
+- **A question** gets a "Decision needed" line above its dialog.
+
+Claude Code still draws a session in a subfolder of the project, any surface
+but the terminal, a row drawn in full, and a group with another tool or with a
+running, failed or interrupted call.
+
+The icons follow `display.icons` and `ARIA_ICONS`. The config, the brand
+tokens and the words are read once per session directory, so a change to
+`aria.config.json` reaches the rows in a new session. The rows need a Claude
+Code that supports hooks modules (seen on 2.1.358); an older one shows its own
+rows. `ARIA_ROWS=off` turns them off.
+
 ## Hooks
+
+`hooks/hooks.json` also names one hooks module, `conversation-rows.mjs`, which
+draws the [rows of the conversation](#rows-of-the-conversation). It hooks one
+event, `ui.render`, and of `$` it calls only `ui.resolve`, `fs.read`,
+`env.get` and `session.cwd`. It denies nothing and writes nothing. Set
+`ARIA_ROWS=off` to get Claude Code's own rows; only that exact value counts,
+and ARIA's other hooks run as before. `disableAllHooks` and disabling the
+plugin also turn off ARIA's guards, so use neither to change the rows.
 
 `hooks/hooks.json` wires four scripts in eight entries. They are operational
 controls, not a sandbox: `aria run accept` still compares the real change.
@@ -506,9 +577,9 @@ Beyond those forms:
 
 Everything the plugin shows is in English: commands, skills, agents and the
 approval question. Another language is used only when the project asks for
-it: `"locale": "pt-BR"` in `aria.config.json` switches the approval question
-to Brazilian Portuguese. `aria run plan` gives the question as
-`approval_question`.
+it: `"locale": "pt-BR"` in `aria.config.json` switches the approval question,
+the titles and words of `aria status` and `aria statusline`, and the words of
+the rows, to Brazilian Portuguese. `aria run plan` gives the question as `approval_question`.
 
 ## Development
 

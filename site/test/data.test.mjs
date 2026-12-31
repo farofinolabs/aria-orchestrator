@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { fetchReleases, loadTokens, normalizeReleases } from "../src/data.mjs";
+import { fetchReleases, loadIcons, loadTokens, normalizeReleases } from "../src/data.mjs";
 
 const repoFile = (relative) => fileURLToPath(new URL(`../../${relative}`, import.meta.url));
 
@@ -92,4 +93,28 @@ test("loadTokens reads the repository's brand tokens", () => {
 		lavender: "#A78BFA",
 		muted: "#94A3B8",
 	});
+});
+
+const TOKENS = repoFile("assets/brand/brand-tokens.json");
+const MEANINGS = JSON.parse(readFileSync(new URL("../content/icons.json", import.meta.url), "utf8"));
+
+test("loadIcons gives every status and icon of the brand tokens its colour and meaning", () => {
+	const brand = JSON.parse(readFileSync(TOKENS, "utf8"));
+	const rows = loadIcons(TOKENS, MEANINGS);
+	const ids = [...Object.keys(brand.status).map((name) => `status.${name}`), ...Object.keys(brand.icon).map((name) => `icon.${name}`)];
+	assert.deepEqual(rows.map(({ id }) => id), ids);
+	for (const row of rows) {
+		assert.match(row.color, /^#[0-9A-F]{6}$/i, row.id);
+		assert.equal(row.meaning, MEANINGS[row.id]);
+	}
+	const row = (id) => rows.find((entry) => entry.id === id);
+	assert.equal(row("icon.decision").color, brand.status.warning.value);
+	assert.equal(row("icon.aria").nerd, "◆");
+	assert.equal(row("status.success").nerd, "U+F00C");
+});
+
+test("an icon with no meaning, and a meaning with no icon, stop the build", () => {
+	const { "status.error": _, ...missing } = MEANINGS;
+	assert.throws(() => loadIcons(TOKENS, missing), /no meaning for "status\.error"/);
+	assert.throws(() => loadIcons(TOKENS, { ...MEANINGS, "icon.ghost": "x" }), /names "icon\.ghost"/);
 });

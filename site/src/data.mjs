@@ -17,6 +17,35 @@ export function loadTokens(path) {
 	};
 }
 
+// Every status and section icon of the brand tokens, with its meaning from
+// content/icons.json. An icon with no meaning, or a meaning with no icon,
+// stops the build, so the page never misses one.
+export function loadIcons(path, meanings) {
+	const { color, status, icon } = readJson(path);
+	const rows = [
+		...Object.entries(status).map(([name, entry]) => [`status.${name}`, entry, entry.value]),
+		...Object.entries(icon).map(([name, entry]) => [`icon.${name}`, entry, (color[entry.color] ?? status[entry.color])?.value]),
+	];
+	const known = new Set(rows.map(([id]) => id));
+	for (const id of Object.keys(meanings)) {
+		if (!known.has(id)) throw new Error(`icons.json names "${id}", which the brand tokens do not have`);
+	}
+	return rows.map(([id, entry, value]) => {
+		if (!meanings[id]) throw new Error(`icons.json has no meaning for "${id}"`);
+		if (!/^#[0-9A-F]{6}$/i.test(value ?? "")) throw new Error(`"${id}" has no colour`);
+		const code = entry.nerd.codePointAt(0);
+		const isPrivate = code >= 0xe000 && code <= 0xf8ff;
+		return {
+			id,
+			symbol: entry.symbol,
+			ascii: entry.ascii,
+			nerd: isPrivate ? `U+${code.toString(16).toUpperCase()}` : entry.nerd,
+			color: value,
+			meaning: meanings[id],
+		};
+	});
+}
+
 const MAX_RELEASES = 5;
 
 // GitHub release objects → the rows the page shows: no drafts, newest

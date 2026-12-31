@@ -4,7 +4,7 @@ import { test } from "node:test";
 
 // The built site, as Cloudflare will serve it (`npm test` builds first).
 const dist = (relative) => new URL(`../dist/${relative}`, import.meta.url);
-const PAGES = ["index.html", "pt-br/index.html", "es/index.html", "agentic-sdlc/index.html", "setup/index.html", "skills/index.html"];
+const PAGES = ["index.html", "pt-br/index.html", "es/index.html", "agentic-sdlc/index.html", "how-aria-runs/index.html", "interface/index.html", "setup/index.html", "skills/index.html"];
 
 test("one page per language", () => {
 	for (const page of PAGES) assert.ok(existsSync(dist(page)), page);

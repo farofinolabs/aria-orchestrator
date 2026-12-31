@@ -59,6 +59,8 @@
     "read": "Ler →",
     "items": [
       { "title": "Agentic SDLC", "text": "O método: da intenção ao pull request, e o que garante cada passo." },
+      { "title": "Como o ARIA roda", "text": "O fluxograma: cada etapa, da primeira frase até a release." },
+      { "title": "Interface visual", "text": "O que cada ícone e cor significa, e como trocar." },
       { "title": "Instalação", "text": "Instale o plugin, configure seu repositório e rode sua primeira spec." },
       { "title": "Skills", "text": "Cada skill, agente, hook e workflow do ARIA, e o que cada um faz." }
     ],

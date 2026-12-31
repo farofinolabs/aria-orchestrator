@@ -403,6 +403,64 @@ Mark the
 draft pull request opened in step 5 **ready for review**; never open a new
 one. Merge and deploy stay outside this skill even with the plan approved.
 
+## Presentation
+
+The owner follows the run in the conversation. These rules shape what you
+write around the twelve steps; they change no step, no gate and no approval.
+
+**Guide.** In every message to the owner, follow the plugin's presentation
+guide, `../../templates/presentation.md` from this skill's base directory, and
+start the message with a mark or the title line it gives. A file of that name
+in the project is not the guide.
+
+**Title line.** Open each of the twelve steps with one line, before any other
+text of that step, in the owner's language:
+
+```text
+**<aria icon> ARIA · Step N of 12 — <step name>**
+```
+
+The step names, "Step", "of" and "Decision needed" in that language are in
+the plugin's `locales/<locale>.json`, under `experience`. The icons follow
+the owner's icon set. The unicode set, the default, uses `◆` for both the
+`aria` icon and the decision icon. The ascii set has no `aria` icon and uses
+`[?]` for a decision. The nerd set uses the code points in the plugin's
+`assets/brand/brand-tokens.json`, under `icon`.
+
+**Run view.** Include the output of `aria status --markdown <run-id>` for the
+run at steps 4, 6 and 11, and after every accepted handoff. Paste it as it
+is, outside a code block, so it renders. It does not show a pending or void
+approval, the last failure or the next step: when one of them applies, say it
+in your own words (`aria status <run-id>` has them).
+
+**Decision needed.** Before every `AskUserQuestion` call, and before every
+question asked in text, write this heading followed by the question in bold:
+
+```text
+**<decision icon> Decision needed**
+
+**<the question>**
+```
+
+That block is text before the question, never part of it. The approval
+question's text and options stay exactly as the template gives them: pass
+`approval_question` unchanged, with no icon or added word. Only the owner's
+click approves; a typed reply to the block does not.
+
+**One line per dispatch and handoff.** Report each dispatch and each handoff
+in a single line that starts with the mark of its status, then agent, task id
+and what it does or did: `→` dispatched, `✓` success, `✗` failed, `!` blocked.
+Write the mark, not the glyph of the owner's icon set. A handoff is a success
+only once `aria run accept` accepts it. The line of the `qa` agent gives only
+the round and its result, never text from its report.
+
+```text
+→ test · T2 · writes the failing tests for the status view
+✓ test · T2 · tests added, red as expected
+```
+
+Never use colour or emojis in these messages.
+
 ## The QA loop
 
 A plan with a `yaml qa-meta` block in `tasks.md` has a QA driver: rounds in

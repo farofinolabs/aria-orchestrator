@@ -1,5 +1,6 @@
 {
   "description": "ARIA guards: approval channel, tool territory, push gate.",
+  "modules": ["./conversation-rows.mjs"],
   "hooks": {
     "UserPromptSubmit": [
       {
