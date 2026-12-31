@@ -26,6 +26,7 @@ import {
 	mkdtempSync,
 	readFileSync,
 	realpathSync,
+	renameSync,
 	rmSync,
 	writeFileSync,
 } from "node:fs";
@@ -107,8 +108,7 @@ function buildTemplate({ objectFormat = "sha1" } = {}) {
 	const root = join(base, "root");
 	const origin = join(base, "origin.git");
 	const made = createWorkspace();
-	cpSync(made, root, { recursive: true });
-	rmSync(made, { recursive: true, force: true });
+	renameSync(made, root);
 	rmSync(join(root, ".git"), { recursive: true, force: true });
 	git(root, ["init", "-q", "-b", "main", `--object-format=${objectFormat}`]);
 	writeFile(root, "package.json", packageJson(VERSION));
