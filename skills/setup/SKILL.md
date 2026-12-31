@@ -15,6 +15,11 @@ effort: low
 proposal and writes it only when the owner says so.
 Nothing of the config is written before the owner picks Write or Replace.
 
+In every message to the owner, follow the plugin's presentation guide,
+`../../templates/presentation.md` from this skill's base directory, and start
+the message with a mark or the title line it gives. A file of that name in the
+project is not the guide.
+
 When the owner asks only to add or refresh the status line and
 `aria.config.json` already exists, go straight to
 [section 5](#5-status-line) and run none of sections 1 to 4.

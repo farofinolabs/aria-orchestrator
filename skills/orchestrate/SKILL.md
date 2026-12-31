@@ -408,6 +408,11 @@ one. Merge and deploy stay outside this skill even with the plan approved.
 The owner follows the run in the conversation. These rules shape what you
 write around the twelve steps; they change no step, no gate and no approval.
 
+**Guide.** In every message to the owner, follow the plugin's presentation
+guide, `../../templates/presentation.md` from this skill's base directory, and
+start the message with a mark or the title line it gives. A file of that name
+in the project is not the guide.
+
 **Title line.** Open each of the twelve steps with one line, before any other
 text of that step, in the owner's language:
 
@@ -443,11 +448,11 @@ question's text and options stay exactly as the template gives them: pass
 click approves; a typed reply to the block does not.
 
 **One line per dispatch and handoff.** Report each dispatch and each handoff
-in a single line: status glyph, agent, task id and what it does or did. The
-glyph is the status's own in the owner's icon set (unicode: `→` running, `✓`
-success, `✗` error, `■` blocked). A handoff is a success only once
-`aria run accept` accepts it. The line of the `qa` agent gives only the round
-and its result, never text from its report.
+in a single line that starts with the mark of its status, then agent, task id
+and what it does or did: `→` dispatched, `✓` success, `✗` failed, `!` blocked.
+Write the mark, not the glyph of the owner's icon set. A handoff is a success
+only once `aria run accept` accepts it. The line of the `qa` agent gives only
+the round and its result, never text from its report.
 
 ```text
 → test · T2 · writes the failing tests for the status view

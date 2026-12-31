@@ -16,6 +16,11 @@ You, the main session, are the Lead. You run the steps below in order. The
 owner picks the version, merges the release pull request and approves the
 publication with a click.
 
+In every message to the owner, follow the plugin's presentation guide,
+`../../templates/presentation.md` from this skill's base directory, and start
+the message with a mark or the title line it gives. A file of that name in the
+project is not the guide.
+
 Adapted from `git-workflow-and-versioning` and `shipping-and-launch` in
 `addyosmani/agent-skills` (MIT); see `THIRD_PARTY_NOTICES.md` in the plugin.
 

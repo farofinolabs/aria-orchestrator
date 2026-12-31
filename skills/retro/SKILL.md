@@ -16,6 +16,11 @@ A run records every refusal, failure and attempt. This skill reads them once
 the run is closed and proposes changes to the agents' environment: checks,
 hooks, controller changes. It proposes. It never applies.
 
+In every message to the owner, follow the plugin's presentation guide,
+`../../templates/presentation.md` from this skill's base directory, and start
+the message with a mark or the title line it gives. A file of that name in the
+project is not the guide.
+
 The method is adapted from Matt Pocock's `retro` skill
 ([`mattpocock/skills`](https://github.com/mattpocock/skills), MIT): a
 mechanical mistake gets a check, and prose is for judgement calls only; wire

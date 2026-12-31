@@ -15,6 +15,11 @@ with `aria run select <run-id> [--pr <n>]`. The loop never picks a spec from
 the backlog, never creates an approval, and never publishes, merges or
 deploys.
 
+In every message to the owner, follow the plugin's presentation guide,
+`../../templates/presentation.md` from this skill's base directory, and start
+the message with a mark or the title line it gives. A file of that name in the
+project is not the guide.
+
 1. Summarise the checks of the selected pull request's head in one stable
    line, for example:
 
