@@ -35,5 +35,13 @@
       "failed": "failed",
       "cancelled": "cancelled"
     }
+  },
+  "release": {
+    "header": "Release",
+    "question": "Publish release {version} at commit {prefix}?",
+    "yes": "Yes, publish {version}",
+    "yesDescription": "Records the approval to publish this version at this commit.",
+    "no": "No",
+    "noDescription": "No release approval is recorded."
   }
 }

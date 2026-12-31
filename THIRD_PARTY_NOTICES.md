@@ -17,6 +17,7 @@ again here to be independent of any project's stack.
 | `skills/deprecation` | `skills/deprecation-and-migration/SKILL.md` | deciding, measuring usage, removing, expand and contract |
 | `skills/pr-review` | `agents/code-reviewer.md` | the five review axes, the `Critical`/`Required`/`Optional`/`Nit` scale, the verdict |
 | `skills/test` | `agents/test-engineer.md` | the Prove-It pattern: the new test fails before the change it proves |
+| `skills/release` | `skills/git-workflow-and-versioning/SKILL.md`, `skills/shipping-and-launch/SKILL.md` | the versioning rules; the rationalizations that apply to a tag release; checking readiness before shipping and the result after. Adapted here, not through bernardo-pet |
 | `lib/contracts.mjs` | `docs/skill-anatomy.md`, `scripts/validate-artifact-paths.js` | the skill anatomy checks (`name` matching the folder, a trigger in the description, the 1024-character cap) and the dead-path check; no code was copied |
 
 ## License

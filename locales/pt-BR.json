@@ -35,5 +35,13 @@
       "failed": "falhou",
       "cancelled": "cancelado"
     }
+  },
+  "release": {
+    "header": "Publicação",
+    "question": "Publicar a versão {version} no commit {prefix}?",
+    "yes": "Sim, publicar {version}",
+    "yesDescription": "Registra a aprovação para publicar esta versão neste commit.",
+    "no": "Não",
+    "noDescription": "Nenhuma aprovação de publicação é registrada."
   }
 }

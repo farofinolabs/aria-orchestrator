@@ -7,32 +7,60 @@
 // (`aria run accept` compares the real change) and in review.
 //
 // Rules:
-// - always, with or without a run, for any actor: nobody writes the approval
+// - for `aria-orchestrator:qa`, with or without a task (spec 0032): an allow
+//   list and nothing else (Read, Grep, Glob, ToolSearch, a few plain Bash
+//   reads, `aria run qa drive`, and the browser tools of the approved plan of
+//   the open round), refused when it cannot be decided;
+// - always, with or without a run, for any other actor: nobody writes the
+//   approval
 //   registry (`<git-common-dir>/aria/`), any `.git`, or a worktree pointer,
-//   and nobody calls the approval hooks or the registry library through Bash;
+//   and nobody calls the approval hooks or the registry library through Bash,
+//   by name or by a glob that matches one of their files (spec 0030);
 // - always, for a subagent: no write to run state (`.aria/`, except
-//   `.aria/handoffs/`), no lead-only run command, no opaque `node`;
+//   `.aria/handoffs/`), no lead-only run command, no `aria spec worktree`, no
+//   opaque `node`, no `git push`, `gh release` (but `view` and `list`) or
+//   `aria release plan`;
+// - for the main session, while a run of this worktree is unfinished: no `git
+//   switch` or `git checkout` that changes `HEAD`, and no write under another
+//   spec's directory (spec 0028);
 // - without a running task: nothing else is required;
 // - with a running task: writes only in the actor's territory (from the
 //   payload's `agent_type`; the main session is the `lead`), never in the
 //   sensitive set; `mcp__*` and `NotebookEdit` denied; read-only agents run
 //   only allow-listed read commands, with allowed flags per command; the
-//   `pr` agent only publishes and reads with `gh`.
+//   `pr` agent only publishes and reads with `gh`; no subagent runs
+//   `aria release prepare`, or a command with an operand in a `.git` or in the
+//   repository's git dir unless it only reads (spec 0030).
 //
 // Usage: node hooks/tool-guard.mjs   (hook: the event's JSON on stdin)
 // Registered with `|| exit 2`, so a crash, including a module that fails to
 // load, blocks the tool.
 
-import { existsSync, lstatSync, readdirSync, readFileSync, readlinkSync, realpathSync } from "node:fs";
-import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { existsSync, lstatSync, readdirSync, readFileSync, readlinkSync, realpathSync, statSync } from "node:fs";
+import { homedir } from "node:os";
+import { dirname, isAbsolute, join, posix, relative, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import { REGISTRY_DIR, resolveCommonDir } from "../lib/approval-registry.mjs";
-import { STATE_DIR, loadConfig } from "../lib/config.mjs";
+import { CONFIG_FILE, STATE_DIR, loadConfig } from "../lib/config.mjs";
 import { foldCase, pathFitsTerritory } from "../lib/execution-graph.mjs";
-import { approvedRunPlan } from "../lib/run-state.mjs";
+import {
+	isOneCommand,
+	joinContinuations,
+	prApiAllowed,
+	simpleCommands,
+	startsAnotherCommand,
+	subagentReleaseProblem,
+} from "../lib/push-gate.mjs";
+import { hardenedGit } from "../lib/run-evidence.mjs";
+import { TREE_ID, approvalStatus, approvedRunPlan, readManifest, unfinishedRunsHere } from "../lib/run-state.mjs";
 import { feedsInterpreterHeredoc, shellTokens, withoutHeredocBodies } from "../lib/shell-tokens.mjs";
 
 const WRITE_TOOLS = ["Write", "Edit", "MultiEdit", "NotebookEdit"];
+// The tools every rule but the `qa` one is about: the matcher of the first
+// `PreToolUse` entry. A second entry runs the guard for every tool.
+const GUARDED_TOOLS = /^(?:Write|Edit|MultiEdit|NotebookEdit|Bash|Monitor|mcp__.*)$/;
+// Compared exactly: a project's own agent named `qa` keeps its role.
+const QA_AGENT = "aria-orchestrator:qa";
 // Agents of the workflow control steps (and the generic ones of the manual
 // protocol): they write handoffs only.
 const CONTROLLER_AGENTS = ["general-purpose", "Explore", "claude", "controller"];
@@ -308,7 +336,241 @@ const CHANNEL_STEM = /prompt-hook|question-hook|approval-registry|approval-event
 const TEST_SUFFIX = ".test.mjs";
 const SHELL_REWRITE = /[$`{}|;&<>()\n]/;
 
-export function namesApprovalChannel(command) {
+// --- Globs of the channel's files (spec 0030, R4.1, R4.3 to R4.5) ------------
+
+const VARIABLE = /\$\{[^}]*\}|\$[A-Za-z_][A-Za-z0-9_]*|\$[0-9@*#?$!-]/g;
+const GLOB = /[*?]|\[[^\]]+\]/;
+// `*` with an optional extension stays allowed, as in spec 0009 R3.3.
+const ANY_NAME = /^\*+(\.[A-Za-z0-9]+)?$/;
+const BRACE_LIMIT = 256;
+
+const fold = (text) => text.toUpperCase().toLowerCase();
+
+// The first brace of a word a shell expands: its bounds and alternatives.
+function findBrace(word) {
+	for (let start = word.indexOf("{"); start >= 0; start = word.indexOf("{", start + 1)) {
+		if (word[start - 1] === "$") continue;
+		let depth = 0;
+		let from = start + 1;
+		const alternatives = [];
+		for (let at = start; at < word.length; at += 1) {
+			if (word[at] === "{") depth += 1;
+			else if (word[at] === "," && depth === 1) {
+				alternatives.push(word.slice(from, at));
+				from = at + 1;
+			} else if (word[at] === "}") {
+				depth -= 1;
+				if (depth > 0) continue;
+				const last = word.slice(from, at);
+				if (alternatives.length > 0) return { start, end: at + 1, alternatives: [...alternatives, last] };
+				const range = /^(?:(-?\d+)\.\.(-?\d+)|([A-Za-z])\.\.([A-Za-z]))(?:\.\.-?\d+)?$/.exec(last);
+				if (!range) break;
+				const [first, final] = range[1] === undefined ? [range[3], range[4]].map((c) => c.charCodeAt(0)) : [range[1], range[2]].map(Number);
+				const size = Math.abs(final - first) + 1;
+				const step = Math.sign(final - first);
+				// A step only leaves some of these out.
+				const values = Array.from({ length: Math.min(size, BRACE_LIMIT + 1) }, (_, index) => {
+					const value = first + step * index;
+					return range[1] === undefined ? String.fromCharCode(value) : String(value);
+				});
+				return { start, end: at + 1, alternatives: values };
+			}
+		}
+	}
+	return null;
+}
+
+// The words a shell makes of a word's braces; `null` when there are too many.
+function braceWords(word) {
+	// The search for a brace grows with the square of the word.
+	if (word.length > 4096 && word.includes("{")) return null;
+	const queue = [word];
+	const done = [];
+	while (queue.length > 0) {
+		const current = queue.pop();
+		const brace = findBrace(current);
+		if (!brace) {
+			done.push(current);
+			continue;
+		}
+		for (const alternative of brace.alternatives) queue.push(current.slice(0, brace.start) + alternative + current.slice(brace.end));
+		if (queue.length + done.length > BRACE_LIMIT) return null;
+	}
+	return done;
+}
+
+// `[…]` without its brackets, as a test of one character. A POSIX class takes
+// any.
+function classTest(body) {
+	if (body.includes("[")) return () => true;
+	const negated = /^[!^]/.test(body);
+	const set = negated ? body.slice(1) : body;
+	return (char) => {
+		let found = false;
+		for (let at = 0; at < set.length; at += 1) {
+			if (set[at + 1] === "-" && at + 2 < set.length) {
+				found ||= char >= set[at] && char <= set[at + 2];
+				at += 2;
+			} else found ||= char === set[at];
+		}
+		return found !== negated;
+	};
+}
+
+// A shell glob held against one name. No regular expression: many `*` would
+// make one backtrack for ever.
+function globMatches(pattern, name) {
+	const bracket = /\[[!^]?\]?(?:\[[:.=][^\]]*\]|[^\]])*\]/y;
+	let ends = new Set([0]);
+	for (let at = 0; at < pattern.length && ends.size > 0; at += 1) {
+		const char = pattern[at];
+		if (char === "*") {
+			const first = Math.min(...ends);
+			ends = new Set(Array.from({ length: name.length - first + 1 }, (_, index) => first + index));
+			continue;
+		}
+		let test = char === "?" ? () => true : (other) => other === char;
+		bracket.lastIndex = at;
+		const found = char === "[" ? bracket.exec(pattern) : null;
+		if (found) {
+			test = classTest(found[0].slice(1, -1));
+			at += found[0].length - 1;
+		}
+		ends = new Set([...ends].filter((end) => end < name.length && test(name[end])).map((end) => end + 1));
+	}
+	return ends.has(name.length);
+}
+
+// As the shell matches it, or as a file system that folds case would.
+const matchesName = (pattern, name) => globMatches(pattern, name) || globMatches(fold(pattern), fold(name));
+
+// Only names are read. A directory that is not there holds none; `null` is one
+// that cannot be read (R4.3).
+function namesIn(directory) {
+	try {
+		return readdirSync(directory);
+	} catch (error) {
+		return error.code === "ENOENT" || error.code === "ENOTDIR" ? [] : null;
+	}
+}
+
+// Whether a word holds a glob of a channel file. `dirs` are the directories it
+// may be read from; `unknown` says one of them cannot be told (R4.5).
+function globNamesChannel(piece, { dirs, unknown }) {
+	if (!/[*?[{]/.test(piece)) return false;
+	const expanded = braceWords(piece);
+	// Too many to expand: any name, and none of them is exempt.
+	const words = expanded ?? [`${piece.slice(0, piece.indexOf("{"))}*${piece.slice((piece.lastIndexOf("}") + 1) || piece.length)}`];
+	const braced = !expanded || expanded.length > 1 || expanded[0] !== piece;
+	return words.some((word) => {
+		const parts = word.split("/");
+		return parts.some((part, index) => {
+			if (part === "" || (!braced && !GLOB.test(part.replace(VARIABLE, "")))) return false;
+			if (expanded && ANY_NAME.test(part)) return false;
+			const pattern = part.replace(VARIABLE, "*");
+			if (!APPROVAL_CHANNEL_FILES.some((name) => matchesName(pattern, name))) return false;
+			const prefix = parts.slice(0, index).map((entry) => `${entry}/`).join("");
+			if (/[$`*?{]|\[[^\]]+\]/.test(prefix) || prefix.startsWith("~")) return true;
+			if (unknown && !isAbsolute(prefix)) return true;
+			return (isAbsolute(prefix) ? [prefix] : dirs.map((dir) => `${dir}/${prefix}`)).some((directory) => {
+				const names = namesIn(directory);
+				return names === null || names.some((name) => APPROVAL_CHANNEL_FILES.includes(fold(name)) && matchesName(pattern, name));
+			});
+		});
+	});
+}
+
+function isDirectory(path) {
+	try {
+		return statSync(path).isDirectory();
+	} catch {
+		return false;
+	}
+}
+
+// Reads the command's words in order, following `cd` and `pushd` (R4.5). A move
+// that may not happen keeps the directory it left as well.
+function globsApprovalChannel(command, cwd) {
+	// Substitutions are expansions of the word that holds them; what they run
+	// is read after the rest.
+	const inner = [];
+	let text = command.replace(QUOTING, "").replace(/\$\{[^}]*\}/g, "$_");
+	for (let round = 0; round < 16; round += 1) {
+		const next = text.replace(/\$\(([^()]*)\)|`([^`]*)`|[<>]\(([^()]*)\)/g, (_, dollar, tick, process) => {
+			inner.push(dollar ?? tick ?? process);
+			return "$_";
+		});
+		if (next === text) break;
+		text = next;
+	}
+	const seen = new Set([cwd]);
+	let dirs = [cwd];
+	let unknown = false;
+
+	const read = (source) => {
+		// A redirection starts no command, and `[[:alpha:]]` is not cut at `:`.
+		const parts = source
+			.replace(/\d*>&(\d+|-)?|&>>?/g, " > ")
+			.replace(/\[[!^]?(?:[^\][\s/]*\[:[a-z]+:\])+[^\][\s/]*\]/g, "?")
+			.split(/(\|\||&&|;|\||&|\n|\(|\))/);
+		let grouped = 0;
+		let conditional = false;
+		for (let at = 0; at < parts.length; at += 2) {
+			const before = parts[at - 1] ?? "";
+			const after = parts[at + 1] ?? "";
+			if (before === "(") grouped += 1;
+			if (before === ")") grouped -= 1;
+			if (before === ";" || before === "\n") conditional = false;
+			const words = parts[at].split(/[\s<>]+/).filter(Boolean);
+			const head = words.findIndex((word) => !/^\w+=/.test(word) && !SHELL_LEAD_WORDS.has(word) && word !== "{" && word !== "command");
+			for (const [index, word] of words.entries()) {
+				if (word.split(/[=:]/).some((piece) => globNamesChannel(piece, { dirs, unknown }))) return true;
+				if (word !== "cd" && word !== "pushd" && word !== "popd") continue;
+				const target = words.slice(index + 1).find((entry) => !entry.startsWith("-") || entry === "-");
+				// Run here for sure: the command's own `cd`, outside a group or a
+				// pipe, after nothing that may skip it.
+				const sure =
+					index === head &&
+					grouped <= 0 &&
+					before !== "(" &&
+					before !== "|" &&
+					after !== "|" &&
+					after !== "&" &&
+					before !== "||" &&
+					(before !== "&&" || !conditional);
+				if (word === "popd" || target === "-" || (word === "pushd" && target === undefined)) {
+					dirs = [...seen].slice(0, 16);
+					// Too many places to follow.
+					unknown ||= seen.size > 16;
+				} else if (target === undefined || /[$`*?[{]/.test(target) || target.startsWith("~")) {
+					unknown = true;
+				} else {
+					const moved = dirs.map((dir) => resolve(dir, target));
+					for (const dir of moved) seen.add(dir);
+					if (sure && moved.every(isDirectory)) {
+						dirs = moved;
+						if (isAbsolute(target)) unknown = false;
+					} else dirs = [...new Set([...dirs, ...moved])];
+					// Too many places to follow.
+					if (dirs.length > 16) {
+						dirs = [cwd];
+						unknown = true;
+					}
+				}
+			}
+			if (head >= 0 && !["cd", "pushd"].includes(words[head])) conditional = true;
+		}
+		return false;
+	};
+
+	if (read(text)) return true;
+	if (inner.length === 0) return false;
+	dirs = [...seen].slice(0, 16);
+	unknown ||= seen.size > 16;
+	return inner.some(read);
+}
+
+export function namesApprovalChannel(command, cwd = process.cwd()) {
 	// Lower case: on a case-insensitive file system (macOS by default)
 	// `PROMPT-HOOK.MJS` opens the same file. Upper case first, so the long s
 	// (U+017F), which APFS folds to `s`, becomes `s` too. Quotes and
@@ -335,7 +597,9 @@ export function namesApprovalChannel(command) {
 			if (naming && APPROVAL_CHANNEL_NAMES.some((name) => pattern.test(name))) return true;
 		}
 	}
-	return false;
+	// R4.1 (spec 0030): a glob, however short, read against the directory. The
+	// original text: a directory keeps its case.
+	return globsApprovalChannel(command, cwd);
 }
 
 // Code opaque to the guard, denied to a subagent in any state: `node` as a
@@ -493,7 +757,13 @@ function auditorSegmentProblem(tokens) {
 	// sed has `w`, `W`, `e`, `r` and `R` inside its script: no cheap proof of a
 	// pure read. Auditors read ranges with the Read tool.
 	if (command === "sed") return "sed is not in the read allow list (use Read)";
-	if (command === "uniq" && rest.filter((arg) => !arg.startsWith("-")).length > 1) return "uniq with an output file";
+	// The second operand of `uniq` is a file it writes. A lone `-` is an operand,
+	// and every word after the first one or after `--` counts (spec 0030, R4.6).
+	if (command === "uniq") {
+		const first = rest.findIndex((arg) => arg === "-" || arg === "--" || !arg.startsWith("-"));
+		const operands = first === -1 ? 0 : rest.length - first - (rest[first] === "--" ? 1 : 0);
+		if (operands > 1) return "uniq with an output file";
+	}
 	if (command === "find") {
 		return rest.some((arg) => /^-(exec|execdir|ok|okdir|delete|fprint|fprintf|fls)/.test(arg))
 			? "find with an action that runs or writes"
@@ -511,7 +781,7 @@ function auditorSegmentProblem(tokens) {
 export function auditorCommandProblem(command) {
 	if (/\$\(|`|<\(|>\(/.test(command)) return "command or process substitution is not allowed";
 	if (/(^|[^<>&\d])\d?>>?|&>/.test(command)) return "redirection to a file is not allowed";
-	if (/;|&&|\|\||&\s*$/.test(command)) return "chaining commands is not allowed";
+	if (/;|&&|\|\||&\s*$/.test(command) || startsAnotherCommand(command)) return "chaining commands is not allowed";
 	for (const segment of command.split("|")) {
 		const problem = auditorSegmentProblem(shellTokens(segment.trim()));
 		if (problem) return problem;
@@ -520,12 +790,15 @@ export function auditorCommandProblem(command) {
 }
 
 // The `pr` agent publishes and reads with `gh`, one plain command, nothing
-// chained; anything else is held to the auditors' read rules.
-const GH_PUBLISH_OR_READ =
-	/^gh (pr (create|ready|edit|comment|view|list|diff|checks)|issue view|api (-X GET )?repos\/[\w./-]+)(\s|$)/;
+// chained; anything else is held to the auditors' read rules. Its `gh api` is
+// a GET of a repository, judged as the push gate judges it (spec 0002, R3.4).
+const GH_PUBLISH_OR_READ = /^gh (pr (create|ready|edit|comment|view|list|diff|checks)|issue view)(\s|$)/;
+const GH_API = /^gh api(\s|$)/;
 
 export function prCommandProblem(command) {
-	if (GH_PUBLISH_OR_READ.test(command) && !/[;&|`>]|\$\(/.test(command)) return null;
+	const chained = /[;&|`>]|\$\(/.test(command);
+	if (GH_PUBLISH_OR_READ.test(command) && !chained && isOneCommand(command)) return null;
+	if (GH_API.test(command) && !chained && prApiAllowed(command)) return null;
 	return auditorCommandProblem(command);
 }
 
@@ -693,6 +966,9 @@ function ariaSubcommands(fullCommand, depth = 0) {
 
 const LEAD_ONLY_RUN_WORDS = new Set(["record-approval", "resume", "recover-lock", "cancel", "select"]);
 
+const runsAriaRelease = (command, subcommand) =>
+	ariaSubcommands(command).some(([first, second]) => first === "release" && second === subcommand);
+
 function subagentRunStateProblem(root, cwd, tool, input, path, agentType) {
 	if (WRITE_TOOLS.includes(tool)) {
 		return path !== null && isRunState(path) ? `${path} is in the run's sensitive set: run state is not written by a subagent` : null;
@@ -703,11 +979,16 @@ function subagentRunStateProblem(root, cwd, tool, input, path, agentType) {
 		return "run record-approval, resume, recover-lock, cancel and select belong to the main session";
 	}
 	for (const words of ariaSubcommands(command)) {
+		// Spec 0032 (R2.5): of `run qa`, a subagent only drives.
+		if (words[0] === "run" && words[1] === "qa" && words[2] !== "drive" && agentType !== CONTROLLER_TYPE) {
+			return "run qa start, record and route belong to the main session (and the plugin's controller agent)";
+		}
 		// The same lead-only commands, in the forms the text pattern misses.
 		if (words[0] === "run" && LEAD_ONLY_RUN_WORDS.has(words[1])) {
 			return "run record-approval, resume, recover-lock, cancel and select belong to the main session";
 		}
 		if (words[0] === "usage") return "aria usage belongs to the main session";
+		if (words[0] === "spec" && words[1] === "worktree") return "aria spec worktree belongs to the main session";
 		if (words[0] === "run" && ["create", "plan", "record-review"].includes(words[1]) && agentType !== CONTROLLER_TYPE) {
 			return "run create, run plan and run record-review belong to the main session (and the plugin's controller agent)";
 		}
@@ -721,9 +1002,631 @@ function subagentRunStateProblem(root, cwd, tool, input, path, agentType) {
 	return null;
 }
 
+// --- Operands in the git dir (spec 0030, R4.2) -------------------------------
+
+const WRITING_REDIRECTIONS = new Set([">", ">>", ">|", "&>", "&>>", "<>", ">&"]);
+// `sort` writes with its `-o` or `-T` inside a cluster or a shortened long
+// option too, which the auditors' check does not read.
+const SORT_WRITES = /^-[A-Za-z]*[oT]|^--(o|t|co)/;
+
+const onlyReads = (tokens) =>
+	auditorSegmentProblem(tokens) === null &&
+	!(tokens[0]?.replace(/^\/usr\/bin\//, "") === "sort" && tokens.some((token) => SORT_WRITES.test(token)));
+
+// The paths a word of a command may hand over: itself, or the value attached
+// to an option (`--log-file=.git/x`, `-o.git/x`).
+function operandPaths(word, optionsEnded) {
+	if (!word.startsWith("-")) return [word];
+	const paths = optionsEnded ? [word] : [];
+	const equals = word.indexOf("=");
+	if (equals > 0) paths.push(word.slice(equals + 1));
+	if (!word.startsWith("--")) {
+		for (let at = 2; at < Math.min(word.length, 32) && /[A-Za-z0-9]/.test(word[at - 1]); at += 1) paths.push(word.slice(at));
+	}
+	return paths;
+}
+
+function gitDirProblem(root, cwd, command) {
+	const realRoot = realTarget(root, root) ?? resolve(root);
+	const rootPath = foldCase(realRoot);
+	// Asked of git, not of `resolveCommonDir`: that one gives no answer for a
+	// separate git dir. A failure here denies the call.
+	let found;
+	const gitDirs = () =>
+		(found ??= hardenedGit(realRoot, ["rev-parse", "--path-format=absolute", "--git-dir", "--git-common-dir"], {
+			env: { GIT_DIR: undefined, GIT_COMMON_DIR: undefined, GIT_WORK_TREE: undefined },
+		})
+			.split("\n")
+			.filter(Boolean)
+			.map((dir) => foldCase(realTarget(realRoot, dir) ?? dir)));
+
+	// Symbolic links resolved. What cannot be resolved counts as inside.
+	const reaches = (base, path) =>
+		(braceWords(path) ?? [path]).some((word) => {
+			if (word === "") return false;
+			const real = realTarget(base, word.replace(/^~(?=\/|$)/, () => homedir()));
+			if (real === null) return true;
+			const target = foldCase(real);
+			const local = inside(target, rootPath);
+			// A worktree inside its common dir: its own paths are not in it.
+			if (gitDirs().some((dir) => inside(target, dir) && !(local && inside(rootPath, dir)))) return true;
+			return (local ? relative(rootPath, target) : target).split(sep).includes(".git");
+		});
+	const problem = (path) =>
+		`${path} is in a \`.git\` directory or in the repository's git dir: only a command that reads goes there`;
+
+	let base = cwd;
+	for (const { words, redirects, grouped } of simpleCommands(command)) {
+		for (const { op, target } of redirects) {
+			if (!target || !WRITING_REDIRECTIONS.has(op) || (op === ">&" && /^(\d+|-)$/.test(target.value))) continue;
+			if (reaches(base, target.value)) return problem(target.value);
+		}
+		let at = 0;
+		while (at < words.length && (SHELL_LEAD_WORDS.has(words[at].value) || words[at].value === "{")) at += 1;
+		const tokens = words.slice(at).map((word) => word.value);
+		if (!onlyReads(tokens)) {
+			let optionsEnded = false;
+			for (const token of tokens.slice(1)) {
+				const found = operandPaths(token, optionsEnded).find((path) => reaches(base, path));
+				if (found !== undefined) return problem(found);
+				optionsEnded ||= token === "--";
+			}
+		}
+		if (tokens[0] !== "cd" && tokens[0] !== "pushd") continue;
+		const target = tokens.slice(1).find((token) => !token.startsWith("-"));
+		if (!grouped && target !== undefined && isDirectory(resolve(base, target))) base = resolve(base, target);
+	}
+	return null;
+}
+
+// --- A run open in this worktree (spec 0028) --------------------------------
+
+// The options `git` takes before its subcommand that have a value of their own.
+const GIT_VALUE_OPTIONS = new Set([
+	"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--exec-path", "--config-env", "--super-prefix",
+	"--attr-source",
+]);
+
+// The line without its comments, and without the escaped quotes of a double
+// quoted text: `commandPieces` reads neither, and an apostrophe in a comment
+// would hide the lines after it.
+function withoutComments(line) {
+	let kept = "";
+	let quote = null;
+	for (let index = 0; index < line.length; index += 1) {
+		const char = line[index];
+		if (char === "\\" && quote !== "'") {
+			const next = line[index + 1] ?? "";
+			if (!(quote === '"' && next === '"')) kept += char + next;
+			index += 1;
+			continue;
+		}
+		if (quote) {
+			if (char === quote) quote = null;
+		} else if (char === "'" || char === '"') {
+			quote = char;
+		} else if (char === "#" && (index === 0 || " \t\n;|&(".includes(line[index - 1]))) {
+			const end = line.indexOf("\n", index);
+			index = (end < 0 ? line.length : end) - 1;
+			continue;
+		}
+		kept += char;
+	}
+	return kept;
+}
+
+// The targets of the output redirections outside quotes, `>|` included, with
+// the quotes of a quoted target removed.
+function redirectTargets(line) {
+	const targets = [];
+	let quote = null;
+	for (let index = 0; index < line.length; index += 1) {
+		const char = line[index];
+		if (char === "\\" && quote !== "'") {
+			index += 1;
+			continue;
+		}
+		if (quote) {
+			if (char === quote) quote = null;
+			continue;
+		}
+		if (char === "'" || char === '"') {
+			quote = char;
+			continue;
+		}
+		if (char !== ">") continue;
+		let at = index + 1;
+		const operator = [">", "|", "&"].includes(line[at]) ? line[at] : "";
+		if (operator) at += 1;
+		while (line[at] === " " || line[at] === "\t") at += 1;
+		let word = "";
+		let inner = null;
+		for (; at < line.length; at += 1) {
+			const next = line[at];
+			if (next === "\\" && inner !== "'") {
+				at += 1;
+				word += line[at] ?? "";
+			} else if (inner) {
+				if (next === inner) inner = null;
+				else word += next;
+			} else if (next === "'" || next === '"') {
+				inner = next;
+			} else if (" \t\n;&|<>()`".includes(next)) {
+				break;
+			} else {
+				word += next;
+			}
+		}
+		// `2>&1` and `>&-` name a file descriptor, not a file.
+		if (word && !(operator === "&" && /^(\d+|-)$/.test(word))) targets.push(word);
+		index = at - 1;
+	}
+	return targets;
+}
+
+// A shell line read, as `ariaSubcommands` reads it, for what this rule decides:
+// the `git` subcommands it runs and the paths it writes by a redirection or
+// `mkdir`. `bashWriteTargets` and `mkdirTargets` stay as the territory rules
+// need them.
+function openRunActions(fullCommand, depth = 0, found = { git: [], targets: [] }) {
+	// The braces of a revision or a variable (`stash@{0}`, `${BASE}`) do not
+	// cut the command.
+	const line = withoutComments(withoutHeredocBodies(fullCommand)).replace(/([@^$])\{([\w./-]*)\}/g, "$1$2");
+	for (const path of redirectTargets(line)) found.targets.push({ path, mkdir: false });
+	for (const piece of commandPieces(line)) {
+		const words = withoutRedirections(piece);
+		let index = 0;
+		while (index < words.length && (/^\w+=/.test(words[index]) || SHELL_LEAD_WORDS.has(words[index]))) index += 1;
+		if (words[index] === undefined) continue;
+		if (WRAPPER_PROGRAMS.has(baseName(words[index]))) {
+			index = words.findIndex(
+				(word, at) => at > index && (["git", "mkdir"].includes(baseName(word)) || SHELLS.has(baseName(word))),
+			);
+			if (index < 0) continue;
+		}
+		const name = baseName(words[index]);
+		const args = words.slice(index + 1);
+		if (SHELLS.has(name) && depth < 3) {
+			const flag = args.findIndex((word) => /^-[a-z]*c[a-z]*$/.test(word));
+			if (flag >= 0 && args[flag + 1] !== undefined) openRunActions(args[flag + 1], depth + 1, found);
+		} else if (name === "mkdir") {
+			for (const path of args.filter((word) => !word.startsWith("-"))) found.targets.push({ path, mkdir: true });
+		} else if (name === "git") {
+			let at = 0;
+			while (at < args.length && args[at].startsWith("-")) at += GIT_VALUE_OPTIONS.has(args[at]) ? 2 : 1;
+			// A redirection glued to the subcommand (`switch>log`) is not part of it.
+			if (at < args.length) found.git.push([args[at].split(/[<>]/)[0], ...args.slice(at + 1)]);
+		}
+	}
+	return found;
+}
+
+// `git switch`, and every `git checkout` but the one of paths after `--`.
+function changesHead([subcommand, ...args]) {
+	if (subcommand === "switch") return true;
+	if (subcommand !== "checkout") return false;
+	const separator = args.indexOf("--");
+	return separator < 0 || separator === args.length - 1;
+}
+
+function openRunReason(runs) {
+	const names = runs.map((run) => `${run.run_id}${run.spec === null ? "" : ` (${run.spec})`}`).join(", ");
+	const broken = runs.filter((run) => run.spec === null).map((run) => `${STATE_DIR}/runs/${run.run_id}`);
+	const repair =
+		broken.length > 0
+			? `. A run with no readable spec cannot be cancelled: repair or remove ${broken.join(", ")} from a terminal outside the session`
+			: "";
+	return `run ${names} is open in this worktree; write a new spec in a new worktree, from a session opened there: aria spec worktree <NNNN-slug>${repair}`;
+}
+
+// The segments of `path` below `specs.dir`, compared case-folded (R1.8), or
+// `null` when it lies elsewhere.
+function belowSpecs(path, specsDir) {
+	const base = posix.normalize(specsDir).split("/").filter((part) => part !== "" && part !== ".");
+	const parts = path.split("/");
+	const under = base.every((part, index) => foldCase(parts[index] ?? "") === foldCase(part));
+	return under ? parts.slice(base.length) : null;
+}
+
+// R1.1, R1.2 and R1.10 for the main session. It only denies: `null` leaves the
+// decision to the other rules.
+function openRunProblem(root, cwd, tool, input, path) {
+	const isBash = tool === "Bash";
+	if (!isBash && !["Write", "Edit", "MultiEdit"].includes(tool)) return null;
+	const runs = unfinishedRunsHere(root);
+	if (runs.length === 0) return null;
+	const actions = isBash ? openRunActions(String(input.command ?? "")) : null;
+	// Before the config is read: a broken config does not lift it (R1.10).
+	if (actions?.git.some(changesHead)) return openRunReason(runs);
+
+	// A target that starts with a variable is not readable here (requirements §5).
+	const targets = actions
+		? actions.targets
+				.filter((target) => !target.path.startsWith("$"))
+				.map((target) => ({
+					mkdir: target.mkdir,
+					path: canonicalPath(root, cwd, target.path.replace(/^~(?=\/|$)/, () => homedir())),
+				}))
+		: [{ mkdir: false, path }];
+	const inCheckout = targets.filter((target) => target.path !== null);
+	if (inCheckout.length === 0) return null;
+
+	let config;
+	try {
+		config = loadConfig(root);
+	} catch {
+		return inCheckout.some((target) => target.path !== CONFIG_FILE)
+			? `${CONFIG_FILE} is missing or invalid: only ${CONFIG_FILE} is written until it is repaired. ${openRunReason(runs)}`
+			: null;
+	}
+	const own = new Set(runs.filter((run) => run.spec !== null).map((run) => foldCase(run.spec)));
+	const unknownSpec = runs.some((run) => run.spec === null);
+	const foreign = inCheckout.some((target) => {
+		const rest = belowSpecs(target.path, config.specs.dir);
+		// A file directly under `specs.dir` is in no spec's directory.
+		if (!rest || rest.length === 0 || (rest.length === 1 && !target.mkdir)) return false;
+		return unknownSpec || !own.has(foldCase(rest[0]));
+	});
+	return foreign ? openRunReason(runs) : null;
+}
+
+// --- The `qa` agent (spec 0032) ---------------------------------------------
+//
+// An allow list: what is not named here is refused. Every function returns why
+// a call is refused, or `null`; what throws is a refusal too.
+
+// The only argument names a browser tool may get, at any depth (SEC-0032-P9).
+const BROWSER_ARGUMENTS = new Set([
+	"url", "element", "ref", "target", "uid", "selector", "text", "textGone", "time", "key", "value", "values",
+	"fields", "name", "type", "button", "modifiers", "doubleClick", "dblClick", "slowly", "submit", "fullPage",
+	"level", "all", "static", "width", "height", "index", "action", "startElement", "startRef", "endElement",
+	"endRef",
+]);
+const QA_PROGRAMS = new Set(["cat", "head", "ls", "grep", "rg"]);
+// The flags of the other three. A list, because the shell may have them as
+// aliases of tools that take a command in a flag, as `bat --pager` does.
+const QA_FLAGS = {
+	cat: /^-[nbsAetvET]+$/,
+	head: /^(-[qv]+|-[nc]\d*|-\d+)$/,
+	ls: /^(-[1aAlhrtSFdRGn]+|--color=never)$/,
+};
+// The flags of a search that take the next word as their value.
+const VALUE_FLAGS = new Set(["-A", "-B", "-C", "-m", "-e", "-t"]);
+// What a wildcard of a `Grep` glob must end in, so that it cannot name an
+// environment file or a key.
+const SEARCHED_EXTENSION =
+	/\.(?:[cm]?[jt]sx?|json|md|txt|ya?ml|toml|html|s?css|py|rb|go|rs|java|kt|swift|c|h|cpp|hpp|sh|sql|xml|svg|log|csv)$/;
+
+// Names a wildcard of a `Grep` glob must not take.
+const SECRET_SAMPLES = [".env", ".env.local", ".env.json", ".dev.vars"];
+
+// Whether every brace closes and none sits inside brackets, where the reader of
+// the glob and the guard could split it in different places.
+function plainBraces(glob) {
+	let depth = 0;
+	let bracket = false;
+	for (const char of glob) {
+		if (bracket) {
+			if (char === "{" || char === "}") return false;
+			bracket = char !== "]";
+		} else if (char === "[") bracket = true;
+		else if (char === "{") depth += 1;
+		else if (char === "}" && --depth < 0) return false;
+	}
+	return depth === 0;
+}
+
+// An environment file or a private key, with case folded.
+function namesSecret(name) {
+	const folded = foldCase(name);
+	return folded.startsWith(".env") || folded.startsWith(".dev.vars") || folded.endsWith(".pem") || folded.endsWith(".key");
+}
+
+// R1.11 for one path: inside the worktree and naming no secret, both as written
+// and with its links resolved.
+function qaPathProblem(root, cwd, raw) {
+	if (typeof raw !== "string" || raw === "" || raw.includes("\0")) return "no readable path";
+	if (raw.startsWith("~")) return "a path with ~ is refused";
+	// `..` after a link leaves where the text says it does.
+	if (raw.split("/").includes("..")) return "a path with .. is refused";
+	const realRoot = realpathSync(root);
+	const real = realTarget(cwd, raw);
+	if (real === null || !inside(real, realRoot)) return `${raw} is not inside the worktree`;
+	const written = isAbsolute(raw) ? [posix.basename(raw)] : raw.split("/");
+	if ([...relative(realRoot, real).split(sep), ...written].some(namesSecret)) {
+		return `${raw} is an environment file or a private key`;
+	}
+	return null;
+}
+
+// A glob is refused when a part of it points at a secret. `content`: the call
+// reads the files the glob takes, so each must also end in a plain extension.
+// `samples`: a wildcard part is also held against the names of secret files.
+function qaGlobProblem(glob, { content, samples = content }) {
+	if (glob.startsWith("~") || glob.split("/").includes("..")) return `${glob} leaves the worktree`;
+	if (/[\\()|]/.test(glob)) return `${glob} is not a glob the guard can read`;
+	const segments = glob.split("/").filter((segment) => segment !== "");
+	for (const [index, segment] of segments.entries()) {
+		const at = segment.search(/[*?[]/);
+		if (at < 0) {
+			if (namesSecret(segment)) return `${glob} names an environment file or a private key`;
+			continue;
+		}
+		// Not a plain `*.<ext>`, nor a `*` or `**` that only names directories.
+		const plain = /^\*\.\w+$/.test(segment) || (index < segments.length - 1 && /^\*+$/.test(segment));
+		if (samples && !plain && SECRET_SAMPLES.some((name) => globMatches(foldCase(segment), name))) {
+			return `${glob} can name an environment file or a private key`;
+		}
+		const prefix = foldCase(segment.slice(0, at));
+		const suffix = foldCase(segment.split(/[*?\]]/).at(-1));
+		const dotName = prefix.startsWith(".") && [".env", ".dev.vars"].some((name) => name.startsWith(prefix) || prefix.startsWith(name));
+		if (dotName || suffix.endsWith(".pem") || suffix.endsWith(".key")) {
+			return `${glob} can name an environment file or a private key`;
+		}
+		if (content && index === segments.length - 1 && !SEARCHED_EXTENSION.test(suffix)) {
+			return `${glob} can name an environment file or a private key: end it in a file extension, or give a path`;
+		}
+	}
+	return null;
+}
+
+function qaGrepProblem(root, cwd, input) {
+	const problem = qaPathProblem(root, cwd, input.path ?? cwd);
+	if (problem || input.glob === undefined) return problem;
+	if (typeof input.glob !== "string") return "the glob is not text";
+	// The tool reads several globs in one string, split at blanks and, outside
+	// braces, at commas.
+	const globs = input.glob.split(/\s+/).flatMap((part) => (part.includes("{") ? [part] : part.split(",")));
+	for (const glob of globs.filter(Boolean)) {
+		const words = glob.startsWith("!") || !plainBraces(glob) ? null : braceWords(glob);
+		if (words === null) return `the glob ${glob} cannot be judged`;
+		for (const word of words) {
+			const found = qaGlobProblem(word, { content: true });
+			if (found) return found;
+		}
+		// Each piece between commas too, however the tool reads the braces.
+		for (const piece of glob.split(",").map((part) => part.replace(/[{}]/g, ""))) {
+			const found = qaGlobProblem(piece, { content: false, samples: true });
+			if (found) return found;
+		}
+	}
+	return null;
+}
+
+function qaFindProblem(root, cwd, input) {
+	const base = input.path ?? cwd;
+	const problem = qaPathProblem(root, cwd, base);
+	if (problem) return problem;
+	if (typeof input.pattern !== "string" || input.pattern === "") return "no pattern";
+	const words = braceWords(input.pattern);
+	if (words === null) return "the pattern cannot be judged";
+	for (const word of words) {
+		const found = qaGlobProblem(word, { content: false });
+		if (found) return found;
+		// The directories the pattern names before its first wildcard.
+		const parts = word.split("/");
+		const wildcard = parts.findIndex((part) => /[*?[]/.test(part));
+		const literal = parts.slice(0, wildcard < 0 ? parts.length : wildcard).join("/") || (word.startsWith("/") ? "/" : "");
+		if (literal === "") continue;
+		const outside = qaPathProblem(root, cwd, isAbsolute(literal) ? literal : `${resolve(cwd, base)}/${literal}`);
+		if (outside) return outside;
+	}
+	return null;
+}
+
+// The words of one plain command: quotes group, and everything a shell would
+// expand or join is refused. `null` for a command that is not that.
+function plainWords(command) {
+	const words = [];
+	let word = null;
+	let quote = null;
+	for (const char of command) {
+		if (quote !== null) {
+			if (char === quote) quote = null;
+			else if (quote === '"' && "$`\\".includes(char)) return null;
+			else word += char;
+		} else if (char === "'" || char === '"') {
+			quote = char;
+			word ??= "";
+		} else if (char === " " || char === "\t") {
+			if (word !== null) words.push(word);
+			word = null;
+		} else if (";&|<>()\n\r$`\\*?[]{}~#!^".includes(char) || (char === "=" && word === null)) {
+			return null;
+		} else {
+			word = (word ?? "") + char;
+		}
+	}
+	if (quote !== null) return null;
+	if (word !== null) words.push(word);
+	return words;
+}
+
+// A `cat`, `head`, `ls`, `grep` or `rg` with the flags an auditor may use, on
+// paths R1.11 allows.
+function qaReadProblem(root, cwd, program, args) {
+	const search = SEARCH_READ[program];
+	const operands = [];
+	let optionsEnded = false;
+	let patternGiven = false;
+	for (let index = 0; index < args.length; index += 1) {
+		const arg = args[index];
+		if (optionsEnded || arg === "-" || !arg.startsWith("-")) {
+			operands.push(arg);
+			continue;
+		}
+		if (arg === "--") {
+			optionsEnded = true;
+			continue;
+		}
+		const refused = `the flag ${arg} is not allowed for ${program}`;
+		if (search) {
+			// PLAN-1: an option that takes a glob, or reaches hidden files, is not
+			// one of `qa`'s; nor is following every link.
+			if (!search.test(arg) || /^(-g$|--glob|--include|--hidden)/.test(arg) || /^-[^-]*R/.test(arg)) return refused;
+			if (arg === "--files") patternGiven = true;
+			if (VALUE_FLAGS.has(arg)) {
+				const value = args[(index += 1)];
+				if (value === undefined) return refused;
+				if (arg === "-e") patternGiven = true;
+				else if (!/^\w+$/.test(value)) return refused;
+			}
+		} else if (!QA_FLAGS[program].test(arg)) {
+			return refused;
+		}
+	}
+	// The first operand of a search is its pattern, unless a flag gave it.
+	const paths = search && !patternGiven ? operands.slice(1) : operands;
+	for (const path of paths) {
+		if (path === "-") continue;
+		const problem = qaPathProblem(root, cwd, path);
+		if (problem) return problem;
+	}
+	return null;
+}
+
+// The runs of this worktree with an open round. A run file that cannot be read
+// throws: nothing is decided on it.
+function qaOpenRounds(root) {
+	const base = join(root, STATE_DIR, "runs");
+	if (!existsSync(base)) return [];
+	const found = [];
+	for (const entry of readdirSync(base, { withFileTypes: true })) {
+		if (entry.isFile()) continue;
+		JSON.parse(readFileSync(join(base, entry.name, "manifest.json"), "utf8"));
+		const path = join(base, entry.name, "qa", "open.json");
+		if (!existsSync(path)) continue;
+		const open = JSON.parse(readFileSync(path, "utf8"));
+		if (!Number.isInteger(open?.round) || !TREE_ID.test(String(open?.tree)) || typeof open?.copy !== "string") {
+			throw new Error(`${STATE_DIR}/runs/${entry.name}/qa/open.json is not an open round`);
+		}
+		found.push(entry.name);
+	}
+	return found;
+}
+
+// The approved driver of the one open round, or why there is none.
+function qaDriver(root, rounds) {
+	if (rounds.length !== 1) return { problem: `this needs one open QA round in the worktree, and there are ${rounds.length}` };
+	const [runId] = rounds;
+	const manifest = readManifest(root, runId);
+	if (!["approved", "running"].includes(manifest.state) || !approvalStatus(root, manifest).valid) {
+		return { problem: "the run of the open round has no valid approval" };
+	}
+	const driver = approvedRunPlan(root, manifest)?.qa;
+	return driver ? { runId, driver } : { problem: "the approved plan of the run has no QA driver" };
+}
+
+function qaBashProblem(root, cwd, rounds, command) {
+	const words = plainWords(command);
+	if (words === null || words.length === 0) {
+		return "Bash takes one plain command: no pipe, chain, redirection, substitution, glob, brace, ~ or variable";
+	}
+	const [program, ...args] = words;
+	if (program === "aria") {
+		if (args.length !== 5 || args.slice(0, 3).join(" ") !== "run qa drive") return "the one aria command it has is run qa drive <run> <step>";
+		const found = qaDriver(root, rounds);
+		if (found.problem) return found.problem;
+		const [runId, step] = args.slice(3);
+		if (runId !== found.runId) return "that run is not the one of the open round";
+		return Object.hasOwn(found.driver.steps, step) ? null : "the approved plan has no such step";
+	}
+	if (!QA_PROGRAMS.has(program)) return `${program} is not one of its commands (cat, head, ls, grep, rg, aria run qa drive)`;
+	return qaPathProblem(root, cwd, cwd) ?? qaReadProblem(root, cwd, program, args);
+}
+
+// Only `http:` or `https:`, with no user, on loopback or a host of the plan
+// (SEC-0032-P12).
+function qaUrlProblem(value, hosts) {
+	const refused = "the url is not on a loopback address or a host of the approved plan";
+	if (typeof value !== "string" || !/^https?:\/\//i.test(value) || /[\\\s]/.test(value)) return refused;
+	let url;
+	try {
+		url = new URL(value);
+	} catch {
+		return refused;
+	}
+	if (!["http:", "https:"].includes(url.protocol) || url.username !== "" || url.password !== "") return refused;
+	const host = url.hostname;
+	const loopback = host === "localhost" || host === "[::1]" || /^127\.\d+\.\d+\.\d+$/.test(host);
+	return loopback || hosts.includes(host) ? null : refused;
+}
+
+function qaArgumentProblem(value, hosts, depth = 0) {
+	if (depth > 20) return "the arguments are nested too deep";
+	if (value === null || typeof value !== "object") return null;
+	for (const [name, child] of Object.entries(value)) {
+		if (!Array.isArray(value)) {
+			if (!BROWSER_ARGUMENTS.has(name)) return `the argument "${name}" is not in the allow list`;
+			const problem = name === "url" ? qaUrlProblem(child, hosts) : null;
+			if (problem) return problem;
+		}
+		const problem = qaArgumentProblem(child, hosts, depth + 1);
+		if (problem) return problem;
+	}
+	return null;
+}
+
+function qaProblem(payload, root) {
+	const tool = payload.tool_name ?? "";
+	const input = payload.tool_input ?? {};
+	const cwd = payload.cwd || root;
+	// Read first, for every call: a broken config or run refuses them all.
+	loadConfig(root);
+	const rounds = qaOpenRounds(root);
+	if (typeof input !== "object" || Array.isArray(input)) return "the arguments are not an object";
+	if (tool === "ToolSearch") return null;
+	if (tool === "Read") return qaPathProblem(root, cwd, input.file_path);
+	if (tool === "Grep") return qaGrepProblem(root, cwd, input);
+	if (tool === "Glob") return qaFindProblem(root, cwd, input);
+	if (tool === "Bash") {
+		const command = String(input.command ?? "");
+		if (namesApprovalChannel(command, cwd)) return "the approval channel is not called through Bash";
+		return qaBashProblem(root, cwd, rounds, command);
+	}
+	if (!tool.startsWith("mcp__")) return `${tool || "this tool"} is not one of its tools`;
+	const found = qaDriver(root, rounds);
+	if (found.problem) return found.problem;
+	if (!found.driver.browser_tools.includes(tool)) return `the approved plan does not name ${tool}`;
+	return qaArgumentProblem(input, found.driver.hosts);
+}
+
+function decideQa(payload, { root }) {
+	// R1.14: the one exception, compared exactly and decided before any state
+	// is read. It only sends text to the session that started the agent.
+	if (payload.tool_name === "SubagentHandback") return null;
+	try {
+		const problem = qaProblem(payload, root);
+		return problem ? deny(`qa: ${problem}`) : null;
+	} catch (error) {
+		// SEC-0032-P2: a call the guard cannot decide is refused.
+		return deny(`qa: the guard cannot decide: ${error.message}`);
+	}
+}
+
 // --- Decision ---------------------------------------------------------------
 
 export function decide(payload, { root }) {
+	// Before anything else: its rule does not depend on a running task.
+	if (payload.agent_type === QA_AGENT) return decideQa(payload, { root });
+	// For anyone else, a tool outside the matcher of the first entry is not
+	// judged, and no state is read.
+	if (!GUARDED_TOOLS.test(payload.tool_name ?? "")) return null;
+	// A Monitor command is a Bash command to every rule (spec 0002, R2.12).
+	const call =
+		payload.tool_name === "Monitor" && typeof payload.tool_input?.command === "string"
+			? { ...payload, tool_name: "Bash" }
+			: payload;
+	const verdict = decideCall(call, { root });
+	if (verdict || call.tool_name !== "Bash") return verdict;
+	// And it is read again with its continued lines joined, as the shell reads
+	// it (R2.9). The first reading stays, so joining never allows more.
+	const command = String(call.tool_input?.command ?? "");
+	const joined = joinContinuations(command);
+	return joined === command ? null : decideCall({ ...call, tool_input: { ...call.tool_input, command: joined } }, { root });
+}
+
+function decideCall(payload, { root }) {
 	const tool = payload.tool_name ?? "";
 	const input = payload.tool_input ?? {};
 	const cwd = payload.cwd || root;
@@ -732,7 +1635,7 @@ export function decide(payload, { root }) {
 	const path = isWrite ? canonicalPath(root, cwd, input.file_path ?? input.notebook_path) : null;
 
 	// In any state, for any actor.
-	if (tool === "Bash" && namesApprovalChannel(command)) {
+	if (tool === "Bash" && namesApprovalChannel(command, cwd)) {
 		return deny("the approval channel is not called through Bash");
 	}
 	const protectedTargets = isWrite
@@ -753,12 +1656,28 @@ export function decide(payload, { root }) {
 		}
 		const problem = subagentRunStateProblem(root, cwd, tool, input, path, payload.agent_type);
 		if (problem) return deny(problem);
+		// Pushes and releases are the main session's (spec 0002, R4.1).
+		if (tool === "Bash") {
+			const release = subagentReleaseProblem(command);
+			if (release) return deny(release);
+			if (runsAriaRelease(command, "plan")) return deny("aria release plan belongs to the main session");
+		}
+	} else {
+		// Ahead of the unreadable state denial, so that its reason is the one
+		// shown (spec 0028 R1.6).
+		const problem = openRunProblem(root, cwd, tool, input, path);
+		if (problem) return deny(problem);
 	}
 
 	const { tasks, unreadable } = activeTasks(root);
 	if (tasks.length === 0 && !unreadable) return null;
 	if (unreadable && (isWrite || tool === "Bash")) {
 		return deny("run state unreadable: writes are blocked until `aria run resume` revalidates it");
+	}
+
+	// Spec 0002, R4.2: no version is written under a running task.
+	if (payload.agent_id && tool === "Bash" && runsAriaRelease(command, "prepare")) {
+		return deny("aria release prepare is not run by a subagent while a task runs");
 	}
 
 	const config = loadConfig(root);
@@ -777,6 +1696,11 @@ export function decide(payload, { root }) {
 	}
 
 	if (tool === "Bash") {
+		// Spec 0030, R4.2: every subagent, whatever it may write.
+		if (payload.agent_id) {
+			const problem = gitDirProblem(root, cwd, command);
+			if (problem) return deny(problem);
+		}
 		if (actor === "pr") {
 			const problem = prCommandProblem(command);
 			return problem ? deny(`pr: ${problem}`) : null;
@@ -835,6 +1759,8 @@ function deny(reason) {
 // --- Entry ----------------------------------------------------------------
 
 function runHook() {
+	// No hook fetches a missing object by itself (spec 0002, R5.3).
+	process.env.GIT_NO_LAZY_FETCH = "1";
 	let payload;
 	try {
 		payload = JSON.parse(readFileSync(0, "utf8"));
@@ -860,8 +1786,12 @@ function runHook() {
 		} catch {
 			// Unreadable state counts as a run in progress.
 		}
+		// Nor does a failed check let a subagent publish (spec 0002, R4.1).
+		const publishes = payload.agent_id && /\b(git|gh|aria)\b/.test(String(payload.tool_input?.command ?? ""));
 		result =
-			running || WRITE_TOOLS.includes(payload.tool_name) ? deny(`internal error: ${error.message}`) : null;
+			running || publishes || WRITE_TOOLS.includes(payload.tool_name) || payload.agent_type === QA_AGENT
+				? deny(`internal error: ${error.message}`)
+				: null;
 	}
 	if (result) process.stdout.write(JSON.stringify(result));
 }

@@ -15,7 +15,8 @@ const RELEASE = {
 };
 // The plugin data the Overview reads (the hook count of section 03).
 const plugin = { groups: [], agents: [], hooks: [{}, {}, {}, {}], workflows: [] };
-const page = (options = {}) => render({ locale: "en-US", releases: [], tokens, plugin, ...options });
+const delivered = { total: 47, elsewhere: 23, asOf: "2026-12-28" };
+const page = (options = {}) => render({ locale: "en-US", releases: [], tokens, plugin, delivered, ...options });
 const section = (html, id) => html.match(new RegExp(`<section id="${id}"[\\s\\S]*?</section>`))[0];
 
 test("brand copy stays in English in every locale: meaning, descriptor and slogan", () => {
@@ -166,6 +167,14 @@ test("preloads stay on the site: the logo and the first screen's fonts", () => {
 
 test("provenance counts the hooks the plugin ships", () => {
 	assert.match(section(page(), "made"), /<p class="display stat-value">4<\/p>/);
+});
+
+test("provenance shows the delivered specs and when the other repositories were counted", () => {
+	const made = section(page(), "made");
+	assert.match(made, /stat-value">47<\/p><p class="stat-label">specs delivered with ARIA</);
+	assert.match(made, /stat-value">23<\/p>/);
+	assert.ok(made.includes("counted on Dec 28, 2026."));
+	for (const { code } of LOCALES) assert.ok(!section(page({ locale: code }), "made").includes("{date}"), code);
 });
 
 test("dark only: no theme toggle, one theme colour, colour-scheme dark", () => {

@@ -7,13 +7,18 @@ import { runWorkflow } from "./helpers/workflow-runtime.mjs";
 
 const RUN = "20261127T203321Z-4389bb";
 
-function statusWith(tasks, dispatchable) {
-	return { state: "approved", approval_valid: true, approval_reasons: [], dispatchable, tasks };
+// What a raw step returns: the command's stdout.
+const out = (value) => ({ stdout: JSON.stringify(value) });
+
+// What `aria status --json` prints.
+function statusWith(tasks, dispatchable, state = "approved") {
+	return { ok: true, run_id: RUN, state, approval: { valid: true, reasons: [] }, dispatchable, tasks };
 }
 
 // A run with one task: status, then start, work and accept; the second
-// status reports it completed.
-function executeTeam({ task, work, attempt = 1, previousFindings }) {
+// status reports it completed. `afterAccept` is the task's state in the status
+// read right after an accept that decided nothing (spec 0029, R4.1).
+function executeTeam({ task, work, attempt = 1, previousFindings, afterAccept }) {
 	let statusCalls = 0;
 	const calls = [];
 	const agentImpl = async (prompt, options) => {
@@ -21,16 +26,16 @@ function executeTeam({ task, work, attempt = 1, previousFindings }) {
 		const [kind] = options.label.split(":");
 		if (kind === "status") {
 			statusCalls += 1;
-			return statusCalls === 1
-				? statusWith([{ ...task, state: "pending" }], [task.id])
-				: { ...statusWith([{ ...task, state: "completed" }], []), state: "running" };
+			if (statusCalls === 1) return out(statusWith([{ ...task, state: "pending" }], [task.id]));
+			const state = statusCalls === 2 && afterAccept ? afterAccept : "completed";
+			return out(statusWith([{ ...task, state }], [], "running"));
 		}
 		if (kind === "start") {
 			return previousFindings ? { ok: true, attempt, previous_findings: previousFindings } : { ok: true, attempt };
 		}
 		if (kind === "work") return work(options);
 		if (kind === "accept") return { ok: true, findings: [] };
-		if (kind === "fail") return { ok: true, routing: { decision: "route_to_owner", owner: task.owner } };
+		if (kind === "fail") return out({ ok: true, run_id: RUN, task: task.id, routing: { decision: "route_to_owner", owner: task.owner } });
 		throw new Error(`unexpected agent ${options.label}`);
 	};
 	return { agentImpl, calls };
@@ -76,10 +81,10 @@ test("aria-review asks for the exit code the Bash tool does not show", async () 
 	const prompts = [];
 	const agentImpl = async (prompt, options) => {
 		prompts.push({ label: options.label, prompt });
-		if (options.label.startsWith("spec:")) return { spec: "0002-slugify-transliteration" };
+		if (options.label.startsWith("spec:")) return out({ ok: true, run_id: RUN, spec: "0002-slugify-transliteration" });
 		if (options.label.startsWith("gate:")) return { command: "x", exit_code: 0 };
 		if (options.label.startsWith("scope:")) return { error: "no range" };
-		if (options.label.startsWith("close:")) return { ok: true, state: "ready_for_review" };
+		if (options.label.startsWith("close:")) return out({ ok: true, run_id: RUN, state: "ready_for_review" });
 		return { findings: [], blocks_closing: false };
 	};
 	const { result } = await runWorkflow("aria-review", { run: RUN, checks: ["npm test"] }, agentImpl);
@@ -98,7 +103,7 @@ test("aria-review stops before the security review when the accepted change is n
 	const labels = [];
 	const agentImpl = async (prompt, options) => {
 		labels.push(options.label);
-		if (options.label.startsWith("spec:")) return { spec: "0002-slugify-transliteration" };
+		if (options.label.startsWith("spec:")) return out({ ok: true, run_id: RUN, spec: "0002-slugify-transliteration" });
 		if (options.label.startsWith("gate:")) return { command: "x", exit_code: 0 };
 		if (options.label.startsWith("scope:")) {
 			assert.match(prompt, /git status --porcelain/);
@@ -126,7 +131,7 @@ test("aria-execute has the handoff written with the Write tool, not through the 
 // Round 3: accept exited with a usage error (an empty handoff), the task
 // stayed running, and the Lead waited on it.
 test("aria-execute records a failure when the accept command itself errors", async () => {
-	const team = executeTeam({ task: { id: "T1", owner: "test", agent_type: "test" }, work: () => handoff });
+	const team = executeTeam({ task: { id: "T1", owner: "test", agent_type: "test" }, work: () => handoff, afterAccept: "running" });
 	const base = team.agentImpl;
 	const agentImpl = (prompt, options) =>
 		options.label === "accept:T1" ? { ok: false, error: 'handoff is not valid JSON: Unexpected end of JSON input' } : base(prompt, options);
@@ -217,9 +222,11 @@ test("aria-execute stops after maxRounds rounds, and says why a token limit disp
 		const [kind] = options.label.split(":");
 		if (kind === "status") {
 			statusCalls += 1;
-			return statusCalls === 1
-				? statusWith([{ ...t1, state: "pending" }, { ...t2, state: "pending" }], ["T1"])
-				: { ...statusWith([{ ...t1, state: "completed" }, { ...t2, state: "pending" }], ["T2"]), state: "running" };
+			return out(
+				statusCalls === 1
+					? statusWith([{ ...t1, state: "pending" }, { ...t2, state: "pending" }], ["T1"])
+					: statusWith([{ ...t1, state: "completed" }, { ...t2, state: "pending" }], ["T2"], "running"),
+			);
 		}
 		if (kind === "start") return { ok: true, attempt: 1 };
 		if (kind === "work") return { ...handoff, task: options.label.split(":")[1] };
@@ -245,10 +252,10 @@ function reviewTeam({ gateExit = 0 } = {}) {
 	const labels = [];
 	const agentImpl = async (prompt, options) => {
 		labels.push({ label: options.label, prompt });
-		if (options.label.startsWith("spec:")) return { spec: "0003-slugify-separator" };
+		if (options.label.startsWith("spec:")) return out({ ok: true, run_id: RUN, spec: "0003-slugify-separator" });
 		if (options.label.startsWith("gate:")) return { command: "x", exit_code: gateExit };
 		if (options.label.startsWith("scope:")) return { base: "a".repeat(40), head: "b".repeat(40), files: [], uncommitted: [] };
-		if (options.label.startsWith("close:")) return { ok: true, state: "ready_for_review" };
+		if (options.label.startsWith("close:")) return out({ ok: true, run_id: RUN, state: "ready_for_review" });
 		return { findings: [], blocks_closing: false };
 	};
 	return { agentImpl, labels };

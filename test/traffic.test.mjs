@@ -8,6 +8,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "no
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
+import { inspect } from "node:util";
 
 const mod = await import(new URL("../.github/scripts/traffic.mjs", import.meta.url).href);
 
@@ -61,16 +62,20 @@ function fakeFetch({ status = {}, body = responses() } = {}) {
 	return fn;
 }
 
-// Runs main and captures everything it prints; a rejection or a non-zero
-// returned code both count as a failure.
+// Runs main and captures the arguments of every function of console; a
+// rejection or a non-zero returned code both count as a failure. Non-strings
+// are inspected, so a token inside an object or an array stays visible.
+// process.stdout.write and process.stderr.write stay in place: node:test
+// reports through them.
 async function run({ file, repo = REPO, env = { TRAFFIC_TOKEN: TOKEN }, fetch = fakeFetch() }) {
 	const out = [];
-	const origLog = console.log, origErr = console.error, origWarn = console.warn;
-	const origOut = process.stdout.write, origErrW = process.stderr.write;
-	const sink = (...a) => out.push(a.map(String).join(" "));
-	console.log = console.error = console.warn = sink;
-	process.stdout.write = (c) => (out.push(String(c)), true);
-	process.stderr.write = (c) => (out.push(String(c)), true);
+	const originals = Object.getOwnPropertyNames(console)
+		.filter((name) => typeof console[name] === "function")
+		.map((name) => [name, console[name]]);
+	const full = { depth: Infinity, breakLength: Infinity, maxArrayLength: Infinity, maxStringLength: Infinity };
+	const show = (a) => (typeof a === "string" ? a : inspect(a, full));
+	const sink = (...a) => out.push(a.map(show).join(" "));
+	for (const [name] of originals) console[name] = sink;
 	let failed = false, error = null;
 	try {
 		const code = await mod.main({ argv: ["--repo", repo, "--file", file], env, fetch });
@@ -79,8 +84,7 @@ async function run({ file, repo = REPO, env = { TRAFFIC_TOKEN: TOKEN }, fetch = 
 		failed = true;
 		error = e;
 	} finally {
-		console.log = origLog; console.error = origErr; console.warn = origWarn;
-		process.stdout.write = origOut; process.stderr.write = origErrW;
+		for (const [name, original] of originals) console[name] = original;
 	}
 	const text = out.join("\n") + (error ? `\n${error.message}\n${error.stack ?? ""}` : "");
 	return { failed, error, text, fetch };

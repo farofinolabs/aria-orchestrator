@@ -44,9 +44,10 @@
   "made": {
     "label": "Provenance",
     "title": "Built with itself.",
-    "text": "Extracted from the orchestrator that builds bernardo-pet and validated on six real specs in a sandbox. Since spec 0004, every ARIA spec has gone through its own plan, approval and evidence-based acceptance.",
-    "specs": "real specs validated",
-    "since": "self-built since spec",
+    "text": "Extracted from the orchestrator that builds bernardo-pet and first validated on six real specs in a sandbox. ARIA has been built with itself since spec 0004, and it now delivers bernardo-pet's specs too.",
+    "specs": "specs delivered with ARIA",
+    "elsewhere": "of them outside ARIA's own repository",
+    "counted": "A spec counts when it is implemented on the default branch and cites its ARIA run. Other repositories counted on {date}.",
     "click": "1 click",
     "clickLabel": "to approve a plan",
     "hooks": "hooks guard every tool call",

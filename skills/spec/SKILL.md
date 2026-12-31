@@ -40,9 +40,35 @@ architecture, search the existing specs and ADRs for the topic, and list
 which specs say `Status: Implemented`. Cite the earlier spec instead of
 rewriting its decision.
 
+## Where a new spec is written
+
+Before writing a new spec, run `aria status` to check this worktree for an
+unfinished run: one whose state is not `cancelled`, `failed` or
+`ready_for_review`. It shows the most recent run; the tool guard counts every
+unfinished one. With no unfinished run, write the spec here. With one, never
+switch this checkout's branch or create the new spec's directory in it
+(spec 0028):
+
+1. `git fetch`, because the next two commands use the remote refs already
+   there.
+2. `aria spec next` prints the next free number.
+3. `aria spec worktree <NNNN-slug>` creates a worktree and the branch
+   `spec-<NNNN-slug>` from `origin/main` (`main` without it), and prints the
+   path. Pass `--base <ref>` when the spec builds on other work.
+4. Write the spec from a session opened in the new worktree. The tool guard
+   denies this session a write outside its checkout while a task runs.
+
+The command creates no spec directory, installs no dependencies and copies no
+untracked files. Later, push the new branch with `git push origin HEAD`. Leave
+out `-u` until no task is running: `git push -u` writes the shared
+`.git/config`, which can make the open run refuse its task (issue #127).
+
 ## Numbering and status
 
 - Four digits, sequential, **never reused**. Gaps are permanent.
+- `aria spec next` prints the next number: one above the highest used by a
+  spec directory in any worktree or by a local or remote-tracking
+  `spec-NNNN-…` branch.
 - A slug that names the subject, not the verb: `0013-partner-registration`.
 - The id never changes once created; commits and other specs cite it.
 
@@ -190,6 +216,30 @@ again with a property test or an assertion (see the `test` skill).
   `repeat` runs a check several times so a flaky one is refused; a
   verification entry written `check:<layer>` runs the project's `checks`
   entries for that layer from `aria.config.json`.
+- `allows_shortcuts` lists exact file paths, inside the task's
+  `allowed_paths`, where `aria run accept` refuses no added shortcut: a line
+  that focuses or skips a test, or silences a check. Use it only for a line
+  the spec needs; the owner sees the paths before approving the plan.
+
+**Close-out is not a task.** The `Status:` lines of the spec's three files
+are always written by the Lead at close-out, after `aria run close`, never
+by a task. Where the project releases on every merge (a rule in its
+`CLAUDE.md` or `AGENTS.md`), the version bump and the released CHANGELOG
+section are the Lead's too, written at the same point and before the pull
+request is marked ready, so there the Lead marks it ready, not the last task.
+A task may still add an entry under `## Unreleased`. Without such a rule,
+leave versions and released CHANGELOG sections alone, as the `orchestrate`
+skill's close-out says.
+
+**Checks run without git.** Every verification, and every `expect_red`
+command, runs in a snapshot of the tree with no git repository, so a command
+that names a git ref such as `origin/main` or `HEAD~1` cannot work there. A
+check comparing against a branch is therefore neither a task's verification
+nor a `run.closeChecks` command, which both run in that snapshot: it belongs
+in the `aria-review` checks or in a CI job.
+
+A spec that adds or changes a file under `.github/workflows/` fills in the
+CI pipeline checklist of `templates/spec/design.md`.
 
 Check the result with `aria validate spec <spec>` and
 `aria validate graph <spec>`.

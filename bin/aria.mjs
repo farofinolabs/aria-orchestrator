@@ -33,7 +33,10 @@ import {
 	verifyCommand,
 	selectCommand,
 	observeCommand,
+	qaRouteCommand,
+	qaStartCommand,
 } from "../lib/run-controller.mjs";
+import { driveCommand, recordRoundCommand } from "../lib/qa-rounds.mjs";
 import { retroJson, retroReport, retroText } from "../lib/retro.mjs";
 import { collectUsage, logFiles, renderNotes, renderTable, sessionsDir } from "../lib/token-usage.mjs";
 import { renderRunMarkdown } from "../lib/experience/run-markdown.mjs";
@@ -41,8 +44,16 @@ import { renderRunStatus } from "../lib/experience/run-status.mjs";
 import { readStatusInput, statusLine } from "../lib/experience/status-line.mjs";
 import { buildRunView } from "../lib/experience/run-view.mjs";
 import { loadStrings } from "../lib/experience/strings.mjs";
+import { createSpecWorktree, nextSpecNumber } from "../lib/spec-worktree.mjs";
 import { manualGate } from "../lib/push-gate.mjs";
-import { checkRelease, prepareRelease, releaseNotes, safeText } from "../lib/release.mjs";
+import {
+	checkRelease,
+	planRelease,
+	prepareRelease,
+	releaseNotes,
+	safeText,
+	verifyRelease,
+} from "../lib/release.mjs";
 import { escapeControl, jsonText } from "../lib/terminal-text.mjs";
 import { REQUIRED_WORKFLOWS, workflowProblems } from "../lib/workflow-check.mjs";
 import { contractFindings } from "../lib/contracts.mjs";
@@ -59,13 +70,18 @@ import {
 	writeJsonAtomic,
 } from "../lib/run-state.mjs";
 import {
+	citationFindings,
 	graphFindings,
 	handoffOwnershipFindings,
 	handoffShapeFindings,
 	listRunIds,
 	runFindings,
+	planPath,
+	planRuleFindings,
+	snapshotFindings,
 	specCategory,
 	specFindings,
+	specSnapshotFindings,
 } from "../lib/validate.mjs";
 
 // A static import of `node:util`, here or in `lib/init.mjs`, makes Node read the
@@ -94,6 +110,13 @@ Commands:
            [--files <list.json>]        ...from a JSON list of files instead
            [--manual <reviewers.json>]  ...plus {"required": [...]} from the spec
 
+Specs:
+  spec next                             The next spec number no worktree and no
+                                        branch uses
+  spec worktree <NNNN-slug>             A new worktree and branch spec-<NNNN-slug>
+           [--base <ref>]               ...from this ref (default: origin/main,
+                                        then main)
+
 Setup:
   init [--dry-run] [--from <file>]      Propose and write aria.config.json, the
        [--replace]                      .aria/ ignore line and agent files; adopts
@@ -114,6 +137,11 @@ Release:
   release prepare <version>             Write the version into the version files
                                         and the CHANGELOG, or write nothing
   release notes <version>               A version's CHANGELOG section
+  release plan <version>                The question that approves releasing
+                                        <version> at the default branch's commit
+  release verify <version>              Whether the tag, the version files, the
+                                        CHANGELOG and the GitHub release agree
+                                        with the approved commit
 
 Status:
   status [<run-id>]                     A run at a glance and its next step
@@ -157,6 +185,11 @@ Run commands (one orchestration run of a spec):
   run select <run-id> [--pr <n>]        Name the run /loop follows
   run observe [--checks <text>]         One loop tick: work, idle or stop
            [--head <sha>]               ...for this head (default: HEAD)
+  run qa start <run-id>                 Open a QA round on a copy of HEAD
+  run qa drive <run-id> <step>          Run the approved start, observe or stop
+                                        command in the round's copy
+  run qa record <run-id> --file <path>  Store the report of the open round
+  run qa route <run-id>                 Open a batch for its BUGs, or stop
 
 Options:
   --root <dir>      Repository root (default: the git top level of the
@@ -215,9 +248,9 @@ function report(ctx, { subject, findings, info = [], extra = {} }) {
 	if (ctx.json) {
 		ctx.out.stdout(JSON.stringify({ ok: findings.length === 0, ...extra, findings, info }));
 	} else {
-		for (const line of info) ctx.out.stdout(`  info  ${line}`);
-		for (const line of findings) ctx.out.stdout(`  fail  ${line}`);
-		ctx.out.stdout(`${subject}: ${plural(findings.length, "finding")}.`);
+		for (const line of info) ctx.out.stdout(`  info  ${escapeControl(line)}`);
+		for (const line of findings) ctx.out.stdout(`  fail  ${escapeControl(line)}`);
+		ctx.out.stdout(`${escapeControl(subject)}: ${plural(findings.length, "finding")}.`);
 	}
 	return findings.length === 0 ? 0 : 1;
 }
@@ -257,9 +290,10 @@ function validateSpec(ctx, [arg]) {
 	const findings = [];
 	const info = [];
 	for (const name of names) {
-		const result = specFindings(specsDir, name);
-		findings.push(...result.findings);
-		info.push(...result.info);
+		for (const result of [specFindings(specsDir, name), specSnapshotFindings(specsDir, name, ctx.config())]) {
+			findings.push(...result.findings);
+			info.push(...result.info);
+		}
 	}
 	return report(ctx, { subject: plural(names.length, "spec"), findings, info, extra: { specs: names } });
 }
@@ -276,17 +310,33 @@ function deadlockFindings(graph) {
 function validateGraph(ctx, [arg]) {
 	const name = resolveSpecName(ctx, arg);
 	const specsDir = specsDirOf(ctx);
-	if (specCategory(specsDir, name) === "Superseded") {
+	const category = specCategory(specsDir, name);
+	if (category === "Superseded") {
 		const info = [`${name}: Status Superseded; graph not checked`];
 		return report(ctx, { subject: name, findings: [], info, extra: { spec: name, tasks: 0 } });
 	}
 	const graph = graphOf(ctx, name);
-	const findings = [...graphFindings(graph, ctx.config()), ...deadlockFindings(graph)];
+	const snapshot = snapshotFindings(graph, category);
+	const plan = planRuleFindings(graph, category, planPath(ctx.config(), name));
+	const findings = [...graphFindings(graph, ctx.config()), ...deadlockFindings(graph), ...snapshot.findings, ...plan.findings];
 	return report(ctx, {
 		subject: `${name}, ${plural(graph.tasks.length, "task")}`,
 		findings,
+		info: [...snapshot.info, ...plan.info],
 		extra: { spec: name, tasks: graph.tasks.length },
 	});
+}
+
+// The tree of `--base` when given, else of `HEAD`; null in a repository with no
+// commit.
+function readTree(ctx) {
+	const { base } = ctx.options;
+	try {
+		return hardenedGit(ctx.root, ["rev-parse", "--verify", `${base ?? "HEAD"}^{tree}`]).trim();
+	} catch {
+		if (base) throw new UsageError(`--base "${base}" is not a commit or tree`);
+		return null;
+	}
 }
 
 function validateHandoff(ctx, [arg, file]) {
@@ -298,14 +348,13 @@ function validateHandoff(ctx, [arg, file]) {
 		findings.push(...handoffOwnershipFindings(handoff, graph));
 		const task = graph.tasks.find((candidate) => candidate.id === handoff.task);
 		if (ctx.options.base && task) {
-			let baseTree;
-			try {
-				baseTree = hardenedGit(ctx.root, ["rev-parse", "--verify", `${ctx.options.base}^{tree}`]).trim();
-			} catch {
-				throw new UsageError(`--base "${ctx.options.base}" is not a commit or tree`);
-			}
-			const delta = treeDelta(ctx.root, baseTree, snapshotTree(ctx.root));
+			const delta = treeDelta(ctx.root, readTree(ctx), snapshotTree(ctx.root));
 			findings.push(...compareHandoffToDelta(handoff, delta, task));
+		}
+		// Spec 0031 (R3.2): whatever the status.
+		if (Array.isArray(handoff.findings) && handoff.findings.some((item) => item?.bucket === "INTENDED")) {
+			const read = { tree: readTree(ctx), specsDir: ctx.config().specs.dir, spec: name };
+			findings.push(...citationFindings(ctx.root, handoff, read));
 		}
 	}
 	return report(ctx, { subject: file, findings, extra: { spec: name, task: handoff?.task ?? null } });
@@ -456,13 +505,46 @@ function runCreate(ctx, [arg]) {
 	]);
 }
 
+// What the owner must see of the guard rails before approving (spec 0031).
+function guardRailLines(plan) {
+	const exempt = plan.tasks.filter((task) => task.allows_shortcuts);
+	return [
+		...(exempt.length > 0
+			? [
+					"Shortcuts allowed (accept refuses none in these paths):",
+					...exempt.map((task) => `  ${task.id}: ${escapeControl(task.allows_shortcuts.join(", "))}`),
+				]
+			: []),
+		...(plan.shortcuts === "off" ? ["guardRails.shortcuts: off"] : []),
+		...(plan.close_build !== undefined ? [`run.closeBuild: ${escapeControl(plan.close_build)}`] : []),
+	];
+}
+
+// The QA driver as the owner reads it before approving (spec 0032, R1.7).
+function qaPlanLines(qa) {
+	if (!qa) return [];
+	const section = (title, items) => (items.length > 0 ? [`${title}:`, ...items.map((item) => `  ${escapeControl(item)}`)] : []);
+	return [
+		"QA driver:",
+		...section("Steps", Object.entries(qa.steps).map(([name, command]) => `${name}: ${command}`)),
+		...section("Browser tools", qa.browser_tools),
+		...(qa.browser_tools.length > 0 ? [qa.notice] : []),
+		...section("Hosts (besides loopback)", qa.hosts),
+		...section("Scenarios", qa.scenarios.map(({ id, criterion, expected }) => `${id} ${criterion}: ${expected}`)),
+		...section("Not observable", qa.not_observable.map(({ criterion, reason }) => `${criterion}: ${reason}`)),
+		`QA test task: ${qa.test_task}; QA fix tasks: ${list(qa.fix_tasks)}`,
+	];
+}
+
 function runPlan(ctx, [runId]) {
 	return runCommand(ctx, () => planCommand(ctx.root, { runId }), (plan) => [
 		...plan.tasks.map(
 			(task) =>
-				`  ${task.id}  ${task.owner}  depends on: ${list(task.depends_on)}  paths: ${list(task.allowed_paths)}`,
+				`  ${task.id}  ${task.owner}  depends on: ${list(task.depends_on)}  paths: ${list(task.allowed_paths)}${task.dormant ? "  (dormant until a QA batch opens it)" : ""}`,
 		),
+		...qaPlanLines(plan.qa),
 		...plan.carried.map((entry) => `  carried ${entry.task} from run ${entry.source_run} (tree ${entry.end_tree})`),
+		...guardRailLines(plan),
 		`Run ${runId} (${plan.spec}): ${plan.state}, approval prefix ${plan.approval_prefix}.`,
 		`Ask the owner with AskUserQuestion, exactly: header "${plan.approval_question.header}", question "${plan.approval_question.question}", options ${plan.approval_question.options.map((option) => `"${option.label}" (${option.description})`).join(" and ")}. Use --json for the exact object.`,
 		`Only their click approves; then run "aria run record-approval ${runId}".`,
@@ -481,6 +563,7 @@ function runStatus(ctx, [runId]) {
 		if (status.invalid_event_lines > 0) {
 			lines.push(`events: ${plural(status.invalid_event_lines, "unreadable line")}`);
 		}
+		if (status.dormant?.length > 0) lines.push(`dormant QA tasks: ${list(status.dormant)}`);
 		return lines;
 	});
 }
@@ -524,8 +607,10 @@ function runAccept(ctx, [runId, taskId, file]) {
 	}
 	return runCommand(ctx, () => acceptCommand(ctx.root, { runId, taskId, handoff }), (result) => {
 		const lines = [
-			...result.delta.map((path) => `  changed  ${path}`),
-			...result.findings.map((finding) => `  fail  ${finding}`),
+			// A file name reaches both: its control characters are shown, never run
+			// (spec 0031, R1.14). Escaping twice changes nothing.
+			...result.delta.map((path) => `  changed  ${escapeControl(path)}`),
+			...result.findings.map((finding) => `  fail  ${escapeControl(finding)}`),
 			...checkLines((result.verification?.results ?? []).filter((check) => !check.passed)),
 		];
 		if (result.ok) lines.push(`${taskId} accepted: ${plural(result.delta.length, "file")} changed.`);
@@ -610,6 +695,7 @@ function runCancel(ctx, [runId]) {
 				...Object.entries(result.unaccepted_paths).map(
 					([task, paths]) => `  ${task} left unaccepted: ${paths === null ? "unknown" : list(paths)}`,
 				),
+				...cleanupLines(result.qa_cleanup),
 			];
 		},
 	);
@@ -622,11 +708,120 @@ function runClose(ctx, [runId]) {
 		() => closeCommand(ctx.root, { runId }),
 		(result) =>
 			result.ok
-				? [`Run ${runId} is ready for review.`]
+				? [
+						`Run ${runId} is ready for review.`,
+						...(result.shortcuts === null
+							? [`The shortcut list is not available: ${escapeControl(result.shortcuts_error)}`]
+							: []),
+						...(result.shortcuts?.length > 0 ? ["Shortcuts added (listed, not refused):"] : []),
+						...(result.shortcuts ?? []).map((entry) => `  ${entry.path}:${entry.line} ${entry.rule}`),
+						...qaCloseLines(result),
+					]
 				: [
 						`Run ${runId} not closed: ${result.reason}.`,
 						...(result.uncommitted ?? []).map((path) => `  uncommitted: ${path}`),
+						...(result.findings ?? []).map((finding) => `  fail  ${escapeControl(finding)}`),
+						...(result.failed ?? []).map((check) =>
+							escapeControl(`  failed  ${check.layer}: ${check.command ?? "no command"} (exit ${check.exit_code ?? "none"})`),
+						),
 					],
+	);
+}
+
+// --- QA rounds (spec 0032) --------------------------------------------------------
+
+// What a round left running or on disk.
+function cleanupLines(problems) {
+	return (problems ?? []).map((problem) => `  left behind: ${escapeControl(problem)}`);
+}
+
+// Spec 0032 (R4.4, R4.5).
+function qaCloseLines({ qa, qa_note: note }) {
+	if (!qa) return note ? [note] : [];
+	return [
+		`QA rounds that counted: ${list(qa.rounds)}.`,
+		...qa.listed.map((entry) =>
+			escapeControl(
+				`  ${entry.bucket}  ${entry.id}  ${entry.scenario}  round ${entry.round}  ${entry.observed}${entry.citation ? ` (citation ${entry.citation})` : ""}`,
+			),
+		),
+		qa.note,
+	];
+}
+
+// The four commands write run state or run the plan's commands, so they only
+// act on the repository they run in.
+function qaCommand(ctx, execute, render) {
+	return runCommand(
+		ctx,
+		() => {
+			requireOwnCheckout(ctx);
+			return execute();
+		},
+		render,
+	);
+}
+
+function runQaStart(ctx, [runId]) {
+	return qaCommand(ctx, () => qaStartCommand(ctx.root, { runId }), (result) => [
+		...cleanupLines(result.cleanup),
+		`Round ${result.round} of run ${runId} is open on tree ${result.tree}; the copy is ${escapeControl(result.copy)}.`,
+		...(result.token_limit
+			? [
+					`qa.tokenLimit is ${result.token_limit.limit}${result.token_limit.counted ? "" : "; the tokens cannot be counted now, and no further round opens while they cannot"}.`,
+				]
+			: []),
+	]);
+}
+
+function runQaDrive(ctx, [runId, step]) {
+	return qaCommand(ctx, () => driveCommand(ctx.root, { runId, step }), (result) => [
+		...result.output.split("\n").filter(Boolean),
+		`Step ${result.step} of round ${result.round}: ${result.exit_code === undefined ? "started" : `exit ${result.exit_code ?? "none"}`}.`,
+	]);
+}
+
+function runQaRecord(ctx, [runId]) {
+	const file = resolve(ctx.cwd, ctx.options.file);
+	return qaCommand(ctx, () => recordRoundCommand(ctx.root, { runId, file }), (result) => [
+		...result.findings.map((finding) => `  ${finding.bucket}  ${finding.id}  ${finding.scenario}`),
+		`new: ${list(result.new)}`,
+		`repeated: ${list(result.repeated)}`,
+		`resolved: ${list(result.resolved)}`,
+		...cleanupLines(result.cleanup),
+		`Round ${result.round} of run ${runId} recorded: ${result.clean ? "clean" : "not clean"}; tokens so far: ${result.tokens ?? "not counted"}.`,
+	]);
+}
+
+function runQaRoute(ctx, [runId]) {
+	return qaCommand(ctx, () => qaRouteCommand(ctx.root, { runId }), (result) =>
+		result.opened
+			? [
+					...result.findings.map((finding) => `  ${finding.id}  ${finding.scenario}  ${finding.task}`),
+					`Batch ${result.batch} of run ${runId} is open: ${list(result.tasks)}.`,
+				]
+			: [`The loop stops: ${escapeControl(result.stop)}.`, `Open findings: ${list(result.open)}.`],
+	);
+}
+
+// --- Specs -------------------------------------------------------------------------
+
+function specNext(ctx) {
+	return runCommand(ctx, () => ({ next: nextSpecNumber(ctx.root, ctx.config()) }), ({ next }) => [next]);
+}
+
+// Creates a branch and a directory, so only for the current directory's checkout.
+function specWorktree(ctx, [name]) {
+	return runCommand(
+		ctx,
+		() => {
+			requireOwnCheckout(ctx);
+			return createSpecWorktree(ctx.root, name, { config: ctx.config(), base: ctx.options.base });
+		},
+		({ path, branch, base }) => [
+			escapeControl(`Worktree ${path} on branch ${branch}, from ${base}.`),
+			"Write the spec from a session opened there.",
+		],
 	);
 }
 
@@ -695,6 +890,41 @@ function releaseNotesCommand(ctx, [version]) {
 		(config) => releaseNotes(ctx.root, config, version),
 		(result) => (result.ok ? [result.notes] : failLines(result.findings)),
 	);
+}
+
+// The config is read at the commit being released, never from the working tree
+// (spec 0002, R1.6).
+function releasePlan(ctx, [version]) {
+	const result = planRelease(ctx.root, version);
+	if (ctx.json) ctx.out.stdout(jsonText(result));
+	else if (!result.ok) {
+		for (const line of [...failLines(result.findings), "release plan: refused."]) ctx.out.stdout(safeText(line));
+	} else {
+		const { header, question, options } = result.approval_question;
+		const choices = options.map((option) => `"${option.label}" (${option.description})`).join(" and ");
+		for (const line of [
+			`Release ${result.version} at commit ${result.commit}, tag ${result.tag}.`,
+			`Ask the owner with AskUserQuestion, exactly: header "${header}", question "${question}", options ${choices}. Use --json for the exact object.`,
+			`Only their click approves; then run: git push origin ${result.commit}:refs/tags/${result.tag}`,
+		]) {
+			ctx.out.stdout(safeText(line));
+		}
+	}
+	return result.ok ? 0 : 1;
+}
+
+// Like `plan`, never the working tree's config (spec 0003, R1.6). The user's git
+// config variables, dropped with the location ones, count for gh's default
+// repository (R1.9).
+function releaseVerify(ctx, [version]) {
+	const result = verifyRelease(ctx.root, version, { ...process.env, ...ctx.env.gitConfig });
+	if (ctx.json) ctx.out.stdout(jsonText(result));
+	else {
+		for (const line of [...failLines(result.findings), `release verify: ${plural(result.findings.length, "finding")}.`]) {
+			ctx.out.stdout(safeText(line));
+		}
+	}
+	return result.ok ? 0 : 1;
 }
 
 // --- Init --------------------------------------------------------------------------
@@ -965,14 +1195,17 @@ function status(ctx, [given]) {
 		const color = ctx.terminal.color && !ctx.options.markdown;
 		const theme = createTheme({ ...ctx.terminal, color, icons });
 		if (ctx.options.markdown) return renderRunMarkdown(view, { theme, icons, verbosity });
-		return renderRunStatus(view, {
-			summary,
-			theme,
-			icons,
-			verbosity,
-			terminal: ctx.terminal,
-			runDir: `.aria/runs/${runId}`,
-		});
+		return [
+			...renderRunStatus(view, {
+				summary,
+				theme,
+				icons,
+				verbosity,
+				terminal: ctx.terminal,
+				runDir: `.aria/runs/${runId}`,
+			}),
+			...(summary.dormant?.length > 0 ? [`Dormant QA tasks: ${list(summary.dormant)}.`] : []),
+		];
 	});
 }
 
@@ -1054,12 +1287,16 @@ const COMMANDS = {
 	"validate run": { run: validateRun, args: ["run-id?"] },
 	"validate workflows": { run: validateWorkflows, args: [] },
 	"validate contracts": { run: validateContracts, args: [] },
+	"spec next": { run: specNext, args: [] },
+	"spec worktree": { run: specWorktree, args: ["name"], options: ["base"] },
 	scope: { run: scope, args: [], options: ["base", "head"], requires: ["base", "head"] },
 	classify: { run: classify, args: [], options: ["base", "head", "files", "manual"] },
 	gate: { run: gateCommand, args: [] },
 	"release check": { run: releaseCheck, args: [] },
 	"release prepare": { run: releasePrepare, args: ["version"] },
 	"release notes": { run: releaseNotesCommand, args: ["version"] },
+	"release plan": { run: releasePlan, args: ["version"] },
+	"release verify": { run: releaseVerify, args: ["version"] },
 	init: { run: init, args: [], options: ["dry-run", "from", "replace"] },
 	cleanup: { run: cleanup, args: ["id*"], options: ["dry-run", "remove"] },
 	status: { run: status, args: ["run-id?"], options: ["verbose", "debug", "markdown"] },
@@ -1087,6 +1324,10 @@ const COMMANDS = {
 	"run cancel": { run: runCancel, args: ["run-id"], options: ["reason"], requires: ["reason"] },
 	"run select": { run: runSelect, args: ["run-id"], options: ["pr"] },
 	"run observe": { run: runObserve, args: [], options: ["head", "checks"] },
+	"run qa start": { run: runQaStart, args: ["run-id"] },
+	"run qa drive": { run: runQaDrive, args: ["run-id", "step"] },
+	"run qa record": { run: runQaRecord, args: ["run-id"], options: ["file"], requires: ["file"] },
+	"run qa route": { run: runQaRoute, args: ["run-id"] },
 };
 
 const OPTIONS = {
@@ -1131,7 +1372,7 @@ const OPTION_PATTERNS = {
 };
 
 function findCommand(positionals) {
-	for (const length of [2, 1]) {
+	for (const length of [3, 2, 1]) {
 		const name = positionals.slice(0, length).join(" ");
 		if (Object.hasOwn(COMMANDS, name)) return { name, command: COMMANDS[name], rest: positionals.slice(length) };
 	}
@@ -1214,6 +1455,11 @@ export function main(
 		terminal = { env: process.env, isTTY: process.stdout.isTTY, platform: process.platform },
 	} = {},
 ) {
+	const gitConfig = Object.fromEntries(
+		Object.entries(process.env).filter(([key]) =>
+			/^GIT_CONFIG_(GLOBAL|SYSTEM|NOSYSTEM|COUNT|KEY_\d+|VALUE_\d+|PARAMETERS)$/.test(key),
+		),
+	);
 	// Inherited GIT_DIR and the like never choose the repository.
 	scrubGitLocationEnv();
 	let values;
@@ -1244,7 +1490,7 @@ export function main(
 		root,
 		cwd,
 		command: found.name,
-		env: { pluginRoot },
+		env: { pluginRoot, gitConfig },
 		// The environment `main` was given: `ARIA_ICONS` is read from it.
 		ownerEnv: terminal.env,
 		ownerTerminal: terminal,

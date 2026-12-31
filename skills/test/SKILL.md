@@ -73,6 +73,14 @@ right. Each new test meets this contract:
   task's verification. Ask the Lead to move it; do not shorten the suite by
   skipping tests.
 
+### Capturing output
+
+Under `node:test`, a test must not replace `process.stdout.write` or
+`process.stderr.write`: the runner reports results through the process's own
+output, so a replaced writer can drop tests from the report, including a
+failing one. Capture output through `console.*`, or through a writer injected
+into the code under test.
+
 ## Integration: real dependencies
 
 An integration test checks that the parts work together, so it uses the

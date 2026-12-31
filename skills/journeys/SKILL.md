@@ -100,6 +100,11 @@ or entry point to open, how to observe it and how to stop it. When the
 project has no command for a step, write that step as `none yet`.
 Never invent a command and never install one.
 
+Write each command as a code span in its item. A spec's QA driver
+(`qa-meta`) takes only those commands, and an item with no code span counts
+as `none yet`. The driver runs a command without a shell, so write one plain
+command: no pipe and no `&&`.
+
 Journeys already in the file keep their numbers: new ones continue the
 sequence, and a removed journey is marked `Retired`, never renumbered.
 When the registry already has a feature map, the skill
