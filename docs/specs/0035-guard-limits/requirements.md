@@ -93,8 +93,10 @@ closes both groups.
   the command. `aria run accept` then accepts nothing and writes no evidence
   for that check. (Seen once: `git add --pathspec-from-file=-` waited on its
   input for 80 minutes.)
-- **R5.3** The fixture copy of `test/release-gate.test.mjs` SHALL NOT fail
-  when git removes a file of `.git/objects` while it is copied (#143).
+- **R5.3** The two fixture copies in `project()` of
+  `test/release-gate.test.mjs` SHALL NOT fail when git removes a file of
+  `.git/objects` while it is copied. (The copy that failed in #143, in
+  `buildTemplate`, was removed by commit db233f9 in 3.0.0.)
 
 ## 5. Constraints and assumptions
 
@@ -105,11 +107,11 @@ closes both groups.
 - The guard fails closed: a new false refusal with an easy way around is
   accepted, and the CHANGELOG lists it.
 
-## 6. Open questions
+## 6. Decisions
 
-For the owner, before the plan:
+Taken by the owner on 2027-01-01, after the reality check against 3.0.0:
 
-1. R3.4 also refuses some honest commands that use a variable. Keep it, or
-   leave variables as a documented limit? Proposed: keep it for `.git` only.
-2. Is 2 minutes enough for R5.2 on your largest repository? Proposed: yes; the
-   longest `git` call seen in this repository ends in seconds.
+1. R3.4 stays, for `.git` only, although it also refuses some honest commands
+   that use a variable.
+2. The limit of R5.2 is 2 minutes.
+3. R5.3 covers only the two copies left in `project()`.

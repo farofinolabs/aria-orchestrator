@@ -12,9 +12,10 @@
 
   - `test/guard-limits.test.mjs` (R1 to R4): both sides of each criterion,
     with every example of the text.
-  - `test/controller-limits.test.mjs` (R5.1, R5.2).
-  - `test/release-gate.test.mjs` (R5.3): only how the fixture is copied may
-    change. Every case keeps its assertions.
+  - `test/controller-limits.test.mjs` (R5.1, R5.2): R5.2 also for the two
+    `git archive` calls, and for the shorter limit a caller asks for.
+  - `test/release-gate.test.mjs` (R5.3): only how `project()` copies the
+    fixture may change. Every case keeps its assertions.
 
   ```yaml task-meta
   id: T1
