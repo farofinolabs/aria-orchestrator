@@ -8,21 +8,11 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, lstatSync, readFileSync, readdirSync, realpathSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { parseArgs } from "node:util";
 import { RUN_ID_PATTERN, scrubGitLocationEnv } from "../lib/approval-registry.mjs";
 import { CONFIG_FILE, ConfigError, loadConfig, normalizeConfig, releaseFileProblems } from "../lib/config.mjs";
 import { buildExecutionGraph, listSpecDirs, resolveSpec } from "../lib/execution-graph.mjs";
 import { CleanupError, cleanupCandidates, removeCandidates } from "../lib/cleanup.mjs";
 import { ScopeError, changedScope, classifyImpact } from "../lib/impact.mjs";
-import {
-	InitWriteError,
-	adoptConfig,
-	inferConfig,
-	initWriteProblem,
-	planInit,
-	redactProblems,
-	writeInit,
-} from "../lib/init.mjs";
 import {
 	TASK_ID_PATTERN,
 	acceptCommand,
@@ -43,10 +33,26 @@ import {
 	verifyCommand,
 	selectCommand,
 	observeCommand,
+	qaRouteCommand,
+	qaStartCommand,
 } from "../lib/run-controller.mjs";
+import { driveCommand, recordRoundCommand } from "../lib/qa-rounds.mjs";
 import { retroJson, retroReport, retroText } from "../lib/retro.mjs";
 import { collectUsage, logFiles, renderNotes, renderTable, sessionsDir } from "../lib/token-usage.mjs";
+import {
+	decorate,
+	marked,
+	readyLines,
+	stateStatus,
+	verbatim,
+	verdict,
+	withText,
+} from "../lib/experience/command-output.mjs";
+import { renderRunMarkdown } from "../lib/experience/run-markdown.mjs";
 import { renderRunStatus } from "../lib/experience/run-status.mjs";
+import { readStatusInput, statusLine } from "../lib/experience/status-line.mjs";
+import { buildRunView } from "../lib/experience/run-view.mjs";
+import { loadStrings } from "../lib/experience/strings.mjs";
 import { createSpecWorktree, nextSpecNumber } from "../lib/spec-worktree.mjs";
 import { manualGate } from "../lib/push-gate.mjs";
 import {
@@ -60,7 +66,7 @@ import {
 import { escapeControl, jsonText } from "../lib/terminal-text.mjs";
 import { REQUIRED_WORKFLOWS, workflowProblems } from "../lib/workflow-check.mjs";
 import { contractFindings } from "../lib/contracts.mjs";
-import { createTheme, detectTerminal } from "../lib/experience/terminal.mjs";
+import { createTheme, detectTerminal, resolveIconSet } from "../lib/experience/terminal.mjs";
 import { compareHandoffToDelta, hardenedGit, snapshotTree, treeDelta } from "../lib/run-evidence.mjs";
 import {
 	DEFECT_CATEGORIES,
@@ -68,10 +74,12 @@ import {
 	activeRuns,
 	deadlockProblems,
 	readManifest,
+	runContract,
 	runPath,
 	writeJsonAtomic,
 } from "../lib/run-state.mjs";
 import {
+	citationFindings,
 	graphFindings,
 	handoffOwnershipFindings,
 	handoffShapeFindings,
@@ -84,6 +92,14 @@ import {
 	specFindings,
 	specSnapshotFindings,
 } from "../lib/validate.mjs";
+
+// A static import of `node:util`, here or in `lib/init.mjs`, makes Node read the
+// colour depth while linking, which warns on standard error when NO_COLOR and
+// FORCE_COLOR are both set. `aria statusline` must write nothing there (spec
+// 0027, R2.7), so neither is imported statically.
+const { parseArgs } = process.getBuiltinModule("node:util");
+const require = process.getBuiltinModule("node:module").createRequire(import.meta.url);
+const initLibrary = () => require("../lib/init.mjs");
 
 const USAGE = `Usage: aria <command> [options]
 
@@ -140,6 +156,10 @@ Status:
   status [<run-id>]                     A run at a glance and its next step
                                         (default: the most recent run)
            [--verbose | --debug]        ...every task, or also digests and paths
+           [--markdown]                 ...as Markdown without colour, for the
+                                        conversation (not with --json)
+  statusline                            One line for Claude Code's status line,
+                                        from its JSON on standard input
 
 Retro:
   retro <run-id>                        What a closed run recorded: defects,
@@ -174,6 +194,11 @@ Run commands (one orchestration run of a spec):
   run select <run-id> [--pr <n>]        Name the run /loop follows
   run observe [--checks <text>]         One loop tick: work, idle or stop
            [--head <sha>]               ...for this head (default: HEAD)
+  run qa start <run-id>                 Open a QA round on a copy of HEAD
+  run qa drive <run-id> <step>          Run the approved start, observe or stop
+                                        command in the round's copy
+  run qa record <run-id> --file <path>  Store the report of the open round
+  run qa route <run-id>                 Open a batch for its BUGs, or stop
 
 Options:
   --root <dir>      Repository root (default: the git top level of the
@@ -232,9 +257,9 @@ function report(ctx, { subject, findings, info = [], extra = {} }) {
 	if (ctx.json) {
 		ctx.out.stdout(JSON.stringify({ ok: findings.length === 0, ...extra, findings, info }));
 	} else {
-		for (const line of info) ctx.out.stdout(`  info  ${escapeControl(line)}`);
-		for (const line of findings) ctx.out.stdout(`  fail  ${escapeControl(line)}`);
-		ctx.out.stdout(`${escapeControl(subject)}: ${plural(findings.length, "finding")}.`);
+		for (const line of info) ctx.print(marked("info", `  info  ${escapeControl(line)}`));
+		for (const line of findings) ctx.print(marked("error", `  fail  ${escapeControl(line)}`));
+		ctx.print(verdict(findings.length === 0, `${escapeControl(subject)}: ${plural(findings.length, "finding")}.`));
 	}
 	return findings.length === 0 ? 0 : 1;
 }
@@ -258,11 +283,14 @@ function validateConfig(ctx) {
 	if (ctx.json) {
 		ctx.out.stdout(JSON.stringify({ ok: true, file: CONFIG_FILE, summary }));
 	} else {
-		ctx.out.stdout(
-			`${CONFIG_FILE} is valid: ${plural(summary.agents, "agent")} ` +
-				`(${summary.writeAgents} write, ${summary.readOnlyAgents} read-only), ` +
-				`${plural(summary.impactRules, "impact rule")}, specs in ${summary.specsDir}/, ` +
-				`locale ${summary.locale}.`,
+		ctx.print(
+			marked(
+				"success",
+				`${CONFIG_FILE} is valid: ${plural(summary.agents, "agent")} ` +
+					`(${summary.writeAgents} write, ${summary.readOnlyAgents} read-only), ` +
+					`${plural(summary.impactRules, "impact rule")}, specs in ${summary.specsDir}/, ` +
+					`locale ${summary.locale}.`,
+			),
 		);
 	}
 	return 0;
@@ -311,6 +339,18 @@ function validateGraph(ctx, [arg]) {
 	});
 }
 
+// The tree of `--base` when given, else of `HEAD`; null in a repository with no
+// commit.
+function readTree(ctx) {
+	const { base } = ctx.options;
+	try {
+		return hardenedGit(ctx.root, ["rev-parse", "--verify", `${base ?? "HEAD"}^{tree}`]).trim();
+	} catch {
+		if (base) throw new UsageError(`--base "${base}" is not a commit or tree`);
+		return null;
+	}
+}
+
 function validateHandoff(ctx, [arg, file]) {
 	const name = resolveSpecName(ctx, arg);
 	const handoff = readJsonFile(resolve(file), "handoff");
@@ -320,14 +360,13 @@ function validateHandoff(ctx, [arg, file]) {
 		findings.push(...handoffOwnershipFindings(handoff, graph));
 		const task = graph.tasks.find((candidate) => candidate.id === handoff.task);
 		if (ctx.options.base && task) {
-			let baseTree;
-			try {
-				baseTree = hardenedGit(ctx.root, ["rev-parse", "--verify", `${ctx.options.base}^{tree}`]).trim();
-			} catch {
-				throw new UsageError(`--base "${ctx.options.base}" is not a commit or tree`);
-			}
-			const delta = treeDelta(ctx.root, baseTree, snapshotTree(ctx.root));
+			const delta = treeDelta(ctx.root, readTree(ctx), snapshotTree(ctx.root));
 			findings.push(...compareHandoffToDelta(handoff, delta, task));
+		}
+		// Spec 0031 (R3.2): whatever the status.
+		if (Array.isArray(handoff.findings) && handoff.findings.some((item) => item?.bucket === "INTENDED")) {
+			const read = { tree: readTree(ctx), specsDir: ctx.config().specs.dir, spec: name };
+			findings.push(...citationFindings(ctx.root, handoff, read));
 		}
 	}
 	return report(ctx, { subject: file, findings, extra: { spec: name, task: handoff?.task ?? null } });
@@ -375,11 +414,14 @@ function scope(ctx) {
 	if (ctx.json) {
 		ctx.out.stdout(JSON.stringify(result));
 	} else {
-		for (const file of result.files) ctx.out.stdout(`  ${file}`);
-		ctx.out.stdout(
-			`${plural(result.files.length, "file")} changed since ${result.base.slice(0, 12)}` +
-				`; specs: ${result.specs.join(", ") || "none"}` +
-				`; governance files changed: ${result.governanceChanged ? "yes" : "no"}.`,
+		for (const file of result.files) ctx.print(`  ${file}`);
+		ctx.print(
+			marked(
+				"success",
+				`${plural(result.files.length, "file")} changed since ${result.base.slice(0, 12)}` +
+					`; specs: ${result.specs.join(", ") || "none"}` +
+					`; governance files changed: ${result.governanceChanged ? "yes" : "no"}.`,
+			),
 		);
 	}
 	return 0;
@@ -409,13 +451,14 @@ function classify(ctx) {
 	} else {
 		for (const reason of result.reasons) {
 			const where = reason.files.length > 0 ? `: ${reason.files.join(", ")}` : "";
-			ctx.out.stdout(`  ${reason.agent} (${reason.rule})${where}`);
+			ctx.print(`  ${reason.agent} (${reason.rule})${where}`);
 		}
-		ctx.out.stdout(
-			`required: ${result.required.join(", ") || "none"}; recommended: ${result.recommended.join(", ") || "none"}.`,
-		);
+		const required = `required: ${result.required.join(", ") || "none"}; recommended: ${result.recommended.join(", ") || "none"}.`;
 		if (result.undeclared.length > 0) {
-			ctx.out.stdout(`not declared in ${CONFIG_FILE}: ${result.undeclared.join(", ")}.`);
+			ctx.print(required);
+			ctx.print(marked("error", `not declared in ${CONFIG_FILE}: ${result.undeclared.join(", ")}.`));
+		} else {
+			ctx.print(marked("success", required));
 		}
 	}
 	// A required reviewer that cannot be dispatched blocks the change.
@@ -439,13 +482,13 @@ function runCommand(ctx, execute, render) {
 		if (ctx.json) {
 			ctx.out.stdout(jsonText({ ok: false, error: error.message, problems: error.problems }));
 		} else {
-			ctx.out.stderr(`aria ${ctx.command}: ${escapeControl(error.message)}`);
+			ctx.printError(marked("error", `aria ${ctx.command}: ${escapeControl(error.message)}`));
 			for (const problem of error.problems ?? []) ctx.out.stderr(`  - ${escapeControl(problem)}`);
 		}
 		return 1;
 	}
 	if (ctx.json) ctx.out.stdout(JSON.stringify(result));
-	else for (const line of render(result)) ctx.out.stdout(line);
+	else for (const line of render(result)) ctx.print(line);
 	return result.ok === false ? 1 : 0;
 }
 
@@ -460,7 +503,7 @@ function requireOwnCheckout(ctx) {
 function checkLines(results) {
 	const lines = [];
 	for (const result of results) {
-		lines.push(`  ${result.passed ? "pass" : "fail"}  ${result.command}`);
+		lines.push(verdict(result.passed, `  ${result.passed ? "pass" : "fail"}  ${result.command}`));
 		if (!result.passed) {
 			if (result.error) lines.push(`        ${result.error}`);
 			for (const line of (result.output_tail ?? "").split("\n").filter(Boolean)) lines.push(`        ${line}`);
@@ -472,37 +515,85 @@ function checkLines(results) {
 function runCreate(ctx, [arg]) {
 	const spec = resolveSpecName(ctx, arg);
 	return runCommand(ctx, () => createCommand(ctx.root, { spec, carry: ctx.options.carry }), ({ run, carried }) => [
-		`Run ${run.run_id} created for ${run.spec}: ${run.state}.`,
+		marked("success", `Run ${run.run_id} created for ${run.spec}: ${run.state}.`),
 		...carried.map((entry) => `Carried ${entry.task} from run ${entry.source_run}.`),
 		`Next: aria run plan ${run.run_id}`,
 	]);
 }
 
+// What the owner must see of the guard rails before approving (spec 0031).
+function guardRailLines(plan) {
+	const exempt = plan.tasks.filter((task) => task.allows_shortcuts);
+	return [
+		...(exempt.length > 0
+			? [
+					"Shortcuts allowed (accept refuses none in these paths):",
+					...exempt.map((task) => `  ${task.id}: ${escapeControl(task.allows_shortcuts.join(", "))}`),
+				]
+			: []),
+		...(plan.shortcuts === "off" ? ["guardRails.shortcuts: off"] : []),
+		...(plan.close_build !== undefined ? [`run.closeBuild: ${escapeControl(plan.close_build)}`] : []),
+	];
+}
+
+// The QA driver as the owner reads it before approving (spec 0032, R1.7).
+function qaPlanLines(qa) {
+	if (!qa) return [];
+	const section = (title, items) => (items.length > 0 ? [`${title}:`, ...items.map((item) => `  ${escapeControl(item)}`)] : []);
+	return [
+		"QA driver:",
+		...section("Steps", Object.entries(qa.steps).map(([name, command]) => `${name}: ${command}`)),
+		...section("Browser tools", qa.browser_tools),
+		...(qa.browser_tools.length > 0 ? [qa.notice] : []),
+		...section("Hosts (besides loopback)", qa.hosts),
+		...section("Scenarios", qa.scenarios.map(({ id, criterion, expected }) => `${id} ${criterion}: ${expected}`)),
+		...section("Not observable", qa.not_observable.map(({ criterion, reason }) => `${criterion}: ${reason}`)),
+		`QA test task: ${qa.test_task}; QA fix tasks: ${list(qa.fix_tasks)}`,
+	];
+}
+
+// The state on a task's line in `run plan`, read without writing anything; a
+// task with no state file is pending.
+function planTaskState(root, runId, taskId) {
+	try {
+		return JSON.parse(readFileSync(join(runPath(root, runId), "tasks", `${taskId}.json`), "utf8")).state;
+	} catch {
+		return "pending";
+	}
+}
+
 function runPlan(ctx, [runId]) {
 	return runCommand(ctx, () => planCommand(ctx.root, { runId }), (plan) => [
-		...plan.tasks.map(
-			(task) =>
-				`  ${task.id}  ${task.owner}  depends on: ${list(task.depends_on)}  paths: ${list(task.allowed_paths)}`,
+		...plan.tasks.map((task) =>
+			marked(
+				stateStatus(planTaskState(ctx.root, runId, task.id)),
+				`  ${task.id}  ${task.owner}  depends on: ${list(task.depends_on)}  paths: ${list(task.allowed_paths)}${task.dormant ? "  (dormant until a QA batch opens it)" : ""}`,
+			),
 		),
+		...qaPlanLines(plan.qa),
 		...plan.carried.map((entry) => `  carried ${entry.task} from run ${entry.source_run} (tree ${entry.end_tree})`),
-		`Run ${runId} (${plan.spec}): ${plan.state}, approval prefix ${plan.approval_prefix}.`,
-		`Ask the owner with AskUserQuestion, exactly: header "${plan.approval_question.header}", question "${plan.approval_question.question}", options ${plan.approval_question.options.map((option) => `"${option.label}" (${option.description})`).join(" and ")}. Use --json for the exact object.`,
-		`Only their click approves; then run "aria run record-approval ${runId}".`,
+		...guardRailLines(plan),
+		marked("success", `Run ${runId} (${plan.spec}): ${plan.state}, approval prefix ${plan.approval_prefix}.`),
+		verbatim(
+			`Ask the owner with AskUserQuestion, exactly: header "${plan.approval_question.header}", question "${plan.approval_question.question}", options ${plan.approval_question.options.map((option) => `"${option.label}" (${option.description})`).join(" and ")}. Use --json for the exact object.`,
+		),
+		verbatim(`Only their click approves; then run "aria run record-approval ${runId}".`),
 	]);
 }
 
 function runStatus(ctx, [runId]) {
 	return runCommand(ctx, () => statusCommand(ctx.root, { runId }), (status) => {
 		const lines = [`Run ${runId} (${status.spec}): ${status.state}`];
-		if (!status.approval) lines.push("approval: none");
-		else if (status.approval.valid) lines.push(`approval: valid (event ${status.approval.event_id})`);
-		else lines.push(`approval: not valid — ${status.approval.reasons.join("; ")}`);
+		if (!status.approval) lines.push(marked("pending", "approval: none"));
+		else if (status.approval.valid) lines.push(marked("success", `approval: valid (event ${status.approval.event_id})`));
+		else lines.push(marked("error", `approval: not valid — ${status.approval.reasons.join("; ")}`));
 		if (status.plan_digest_current !== status.plan_digest_recorded) {
-			lines.push("plan: changed since it was last recorded; present it again");
+			lines.push(marked("error", "plan: changed since it was last recorded; present it again"));
 		}
 		if (status.invalid_event_lines > 0) {
-			lines.push(`events: ${plural(status.invalid_event_lines, "unreadable line")}`);
+			lines.push(marked("error", `events: ${plural(status.invalid_event_lines, "unreadable line")}`));
 		}
+		if (status.dormant?.length > 0) lines.push(`dormant QA tasks: ${list(status.dormant)}`);
 		return lines;
 	});
 }
@@ -514,28 +605,31 @@ function runRecordApproval(ctx, [runId]) {
 			requireOwnCheckout(ctx);
 			return recordApprovalCommand(ctx.root, { runId, eventId: ctx.options.event }, ctx.env);
 		},
-		(result) => [`Run ${runId}: ${result.state} (event ${result.approval.event_id}).`],
+		(result) => [marked("success", `Run ${runId}: ${result.state} (event ${result.approval.event_id}).`)],
 	);
 }
 
 function runRecordReview(ctx, [runId]) {
 	const file = resolve(ctx.cwd, ctx.options.file);
 	return runCommand(ctx, () => recordReviewCommand(ctx.root, { runId, file }), (result) => [
-		`Run ${runId}: security pre-review recorded for plan ${result.plan_digest.slice(0, 12)}` +
-			`${result.blocks_dispatch ? "; it blocks dispatch" : ""}.`,
+		verdict(
+			!result.blocks_dispatch,
+			`Run ${runId}: security pre-review recorded for plan ${result.plan_digest.slice(0, 12)}` +
+				`${result.blocks_dispatch ? "; it blocks dispatch" : ""}.`,
+		),
 	]);
 }
 
 function runStart(ctx, [runId, taskId]) {
 	return runCommand(ctx, () => startCommand(ctx.root, { runId, taskId }), (result) => [
-		`${taskId} started in run ${runId}, attempt ${result.attempt}.`,
+		marked("success", `${taskId} started in run ${runId}, attempt ${result.attempt}.`),
 	]);
 }
 
 function runVerify(ctx, [runId, taskId]) {
 	return runCommand(ctx, () => verifyCommand(ctx.root, { runId, taskId }), (result) => [
 		...checkLines(result.results),
-		`${taskId}: verification ${result.passed ? "passed" : "failed"}.`,
+		verdict(result.passed, `${taskId}: verification ${result.passed ? "passed" : "failed"}.`),
 	]);
 }
 
@@ -546,43 +640,56 @@ function runAccept(ctx, [runId, taskId, file]) {
 	}
 	return runCommand(ctx, () => acceptCommand(ctx.root, { runId, taskId, handoff }), (result) => {
 		const lines = [
-			...result.delta.map((path) => `  changed  ${path}`),
-			...result.findings.map((finding) => `  fail  ${finding}`),
+			// A file name reaches both: its control characters are shown, never run
+			// (spec 0031, R1.14). Escaping twice changes nothing.
+			...result.delta.map((path) => `  changed  ${escapeControl(path)}`),
+			...result.findings.map((finding) => marked("error", `  fail  ${escapeControl(finding)}`)),
 			...checkLines((result.verification?.results ?? []).filter((check) => !check.passed)),
 		];
-		if (result.ok) lines.push(`${taskId} accepted: ${plural(result.delta.length, "file")} changed.`);
+		if (result.ok) lines.push(marked("success", `${taskId} accepted: ${plural(result.delta.length, "file")} changed.`));
 		else {
 			lines.push(
-				`${taskId} refused: ${plural(result.findings.length, "finding")}; ` +
-					`${result.routing.decision}: ${result.routing.reason}.`,
+				marked(
+					"error",
+					`${taskId} refused: ${plural(result.findings.length, "finding")}; ` +
+						`${result.routing.decision}: ${result.routing.reason}.`,
+				),
 			);
 		}
 		return lines;
 	});
 }
 
+// In a terminal the tasks say "can start" and "waits for" (spec 0027, R11.4).
 function runReady(ctx, [runId]) {
-	return runCommand(ctx, () => readyCommand(ctx.root, { runId }), (result) => [
-		...result.tasks.map((task) => {
-			const why = [...task.blockers, ...task.conflicts];
-			if (task.defect_blocked) why.push("attempt limit reached");
-			return `  ${task.id}  ${task.state}${why.length > 0 ? `  (blocked: ${why.join("; ")})` : ""}`;
-		}),
-		`Run ${runId}: ${result.state}; dispatchable: ${list(result.dispatchable)}.`,
-	]);
+	return runCommand(ctx, () => readyCommand(ctx.root, { runId }), (result) =>
+		ctx.decorated
+			? readyLines(result, loadStrings(ctx.presentationConfig()?.locale).words)
+			: [
+					...result.tasks.map((task) => {
+						const why = [...task.blockers, ...task.conflicts];
+						if (task.defect_blocked) why.push("attempt limit reached");
+						return `  ${task.id}  ${task.state}${why.length > 0 ? `  (blocked: ${why.join("; ")})` : ""}`;
+					}),
+					`Run ${runId}: ${result.state}; dispatchable: ${list(result.dispatchable)}.`,
+				],
+	);
 }
 
 function runSelect(ctx, [runId]) {
 	const pr = ctx.options.pr === undefined ? null : Number(ctx.options.pr);
 	return runCommand(ctx, () => selectCommand(ctx.root, { runId, pr }), ({ target }) => [
-		`The loop follows run ${target.run_id} (spec ${target.spec}, branch ${target.branch}${target.pr ? `, PR #${target.pr}` : ""}).`,
+		marked(
+			"success",
+			`The loop follows run ${target.run_id} (spec ${target.spec}, branch ${target.branch}${target.pr ? `, PR #${target.pr}` : ""}).`,
+		),
 	]);
 }
 
 function runObserve(ctx) {
 	const { head = null, checks = "unknown" } = ctx.options;
 	return runCommand(ctx, () => observeCommand(ctx.root, { head, checks, pluginRoot: ctx.env.pluginRoot }), (result) => [
-		`${result.action}: ${result.reason}`,
+		marked("success", `${result.action}: ${result.reason}`),
 		...(result.dispatchable?.length > 0 ? [`Dispatchable: ${list(result.dispatchable)}.`] : []),
 	]);
 }
@@ -592,25 +699,25 @@ function runFail(ctx, [runId, taskId]) {
 	return runCommand(
 		ctx,
 		() => failCommand(ctx.root, { runId, taskId, category, reproduction, requirement }),
-		({ routing }) => [`${taskId} failed in run ${runId}: ${routing.decision} (${routing.reason}).`],
+		({ routing }) => [marked("error", `${taskId} failed in run ${runId}: ${routing.decision} (${routing.reason}).`)],
 	);
 }
 
 function runResume(ctx, [runId]) {
 	return runCommand(ctx, () => resumeCommand(ctx.root, { runId }), (result) => {
-		if (!result.ok) return [`Run ${runId} not resumed: ${result.reason}`];
+		if (!result.ok) return [marked("error", `Run ${runId} not resumed: ${result.reason}`)];
 		const lines = [
-			...result.tasks.map((task) => `  ${task.id}  ${task.state}`),
-			`Run ${runId} resumed: ${result.state}.`,
+			...result.tasks.map((task) => marked(stateStatus(task.state), `  ${task.id}  ${task.state}`)),
+			marked("success", `Run ${runId} resumed: ${result.state}.`),
 		];
-		if (!result.approval.valid) lines.push(`approval: not valid — ${result.approval.reasons.join("; ")}`);
+		if (!result.approval.valid) lines.push(marked("error", `approval: not valid — ${result.approval.reasons.join("; ")}`));
 		return lines;
 	});
 }
 
 function runRecoverLock(ctx, [key]) {
 	return runCommand(ctx, () => recoverLockCommand(ctx.root, { key }), (result) => [
-		`Lock ${key} ${result.recovered ? "recovered" : "not recovered"}: ${result.reason}.`,
+		verdict(result.recovered, `Lock ${key} ${result.recovered ? "recovered" : "not recovered"}: ${result.reason}.`),
 	]);
 }
 
@@ -624,14 +731,15 @@ function runCancel(ctx, [runId]) {
 			return cancelCommand(ctx.root, { runId, reason });
 		},
 		(result) => {
-			if (!result.ok) return [`Run ${runId} not cancelled: ${result.reason}.`];
+			if (!result.ok) return [marked("error", `Run ${runId} not cancelled: ${result.reason}.`)];
 			return [
-				`Run ${runId} cancelled.`,
+				marked("success", `Run ${runId} cancelled.`),
 				`released locks: ${list(result.released)}`,
 				`tasks now unknown: ${list(result.unknown_tasks)}`,
 				...Object.entries(result.unaccepted_paths).map(
 					([task, paths]) => `  ${task} left unaccepted: ${paths === null ? "unknown" : list(paths)}`,
 				),
+				...cleanupLines(result.qa_cleanup),
 			];
 		},
 	);
@@ -644,18 +752,115 @@ function runClose(ctx, [runId]) {
 		() => closeCommand(ctx.root, { runId }),
 		(result) =>
 			result.ok
-				? [`Run ${runId} is ready for review.`]
+				? [
+						marked("success", `Run ${runId} is ready for review.`),
+						...(result.shortcuts === null
+							? [`The shortcut list is not available: ${escapeControl(result.shortcuts_error)}`]
+							: []),
+						...(result.shortcuts?.length > 0 ? ["Shortcuts added (listed, not refused):"] : []),
+						...(result.shortcuts ?? []).map((entry) => `  ${entry.path}:${entry.line} ${entry.rule}`),
+						...qaCloseLines(result),
+					]
 				: [
-						`Run ${runId} not closed: ${result.reason}.`,
+						marked("error", `Run ${runId} not closed: ${result.reason}.`),
 						...(result.uncommitted ?? []).map((path) => `  uncommitted: ${path}`),
+						...(result.findings ?? []).map((finding) => marked("error", `  fail  ${escapeControl(finding)}`)),
+						...(result.failed ?? []).map((check) =>
+							marked(
+								"error",
+								escapeControl(`  failed  ${check.layer}: ${check.command ?? "no command"} (exit ${check.exit_code ?? "none"})`),
+							),
+						),
 					],
+	);
+}
+
+// --- QA rounds (spec 0032) --------------------------------------------------------
+
+// What a round left running or on disk.
+function cleanupLines(problems) {
+	return (problems ?? []).map((problem) => `  left behind: ${escapeControl(problem)}`);
+}
+
+// Spec 0032 (R4.4, R4.5).
+function qaCloseLines({ qa, qa_note: note }) {
+	if (!qa) return note ? [note] : [];
+	return [
+		`QA rounds that counted: ${list(qa.rounds)}.`,
+		...qa.listed.map((entry) =>
+			escapeControl(
+				`  ${entry.bucket}  ${entry.id}  ${entry.scenario}  round ${entry.round}  ${entry.observed}${entry.citation ? ` (citation ${entry.citation})` : ""}`,
+			),
+		),
+		qa.note,
+	];
+}
+
+// The four commands write run state or run the plan's commands, so they only
+// act on the repository they run in.
+function qaCommand(ctx, execute, render) {
+	return runCommand(
+		ctx,
+		() => {
+			requireOwnCheckout(ctx);
+			return execute();
+		},
+		render,
+	);
+}
+
+function runQaStart(ctx, [runId]) {
+	return qaCommand(ctx, () => qaStartCommand(ctx.root, { runId }), (result) => [
+		...cleanupLines(result.cleanup),
+		marked("success", `Round ${result.round} of run ${runId} is open on tree ${result.tree}; the copy is ${escapeControl(result.copy)}.`),
+		...(result.token_limit
+			? [
+					`qa.tokenLimit is ${result.token_limit.limit}${result.token_limit.counted ? "" : "; the tokens cannot be counted now, and no further round opens while they cannot"}.`,
+				]
+			: []),
+	]);
+}
+
+function runQaDrive(ctx, [runId, step]) {
+	return qaCommand(ctx, () => driveCommand(ctx.root, { runId, step }), (result) => [
+		...result.output.split("\n").filter(Boolean),
+		verdict(
+			result.exit_code === undefined || result.exit_code === 0,
+			`Step ${result.step} of round ${result.round}: ${result.exit_code === undefined ? "started" : `exit ${result.exit_code ?? "none"}`}.`,
+		),
+	]);
+}
+
+function runQaRecord(ctx, [runId]) {
+	const file = resolve(ctx.cwd, ctx.options.file);
+	return qaCommand(ctx, () => recordRoundCommand(ctx.root, { runId, file }), (result) => [
+		...result.findings.map((finding) => `  ${finding.bucket}  ${finding.id}  ${finding.scenario}`),
+		`new: ${list(result.new)}`,
+		`repeated: ${list(result.repeated)}`,
+		`resolved: ${list(result.resolved)}`,
+		...cleanupLines(result.cleanup),
+		verdict(
+			result.clean,
+			`Round ${result.round} of run ${runId} recorded: ${result.clean ? "clean" : "not clean"}; tokens so far: ${result.tokens ?? "not counted"}.`,
+		),
+	]);
+}
+
+function runQaRoute(ctx, [runId]) {
+	return qaCommand(ctx, () => qaRouteCommand(ctx.root, { runId }), (result) =>
+		result.opened
+			? [
+					...result.findings.map((finding) => `  ${finding.id}  ${finding.scenario}  ${finding.task}`),
+					marked("success", `Batch ${result.batch} of run ${runId} is open: ${list(result.tasks)}.`),
+				]
+			: [marked("error", `The loop stops: ${escapeControl(result.stop)}.`), `Open findings: ${list(result.open)}.`],
 	);
 }
 
 // --- Specs -------------------------------------------------------------------------
 
 function specNext(ctx) {
-	return runCommand(ctx, () => ({ next: nextSpecNumber(ctx.root, ctx.config()) }), ({ next }) => [next]);
+	return runCommand(ctx, () => ({ next: nextSpecNumber(ctx.root, ctx.config()) }), ({ next }) => [marked("success", next)]);
 }
 
 // Creates a branch and a directory, so only for the current directory's checkout.
@@ -667,7 +872,7 @@ function specWorktree(ctx, [name]) {
 			return createSpecWorktree(ctx.root, name, { config: ctx.config(), base: ctx.options.base });
 		},
 		({ path, branch, base }) => [
-			escapeControl(`Worktree ${path} on branch ${branch}, from ${base}.`),
+			marked("success", escapeControl(`Worktree ${path} on branch ${branch}, from ${base}.`)),
 			"Write the spec from a session opened there.",
 		],
 	);
@@ -681,9 +886,9 @@ function gateCommand(ctx) {
 	if (ctx.json) {
 		ctx.out.stdout(JSON.stringify(result));
 	} else {
-		for (const check of result.checks) ctx.out.stdout(`  pass  ${check}`);
-		if (result.allow) ctx.out.stdout(`gate: ${plural(result.checks.length, "check")} passed.`);
-		else ctx.out.stderr(result.message);
+		for (const check of result.checks) ctx.print(marked("success", `  pass  ${check}`));
+		if (result.allow) ctx.print(marked("success", `gate: ${plural(result.checks.length, "check")} passed.`));
+		else ctx.printError(marked("error", result.message));
 	}
 	return result.allow ? 0 : 1;
 }
@@ -698,15 +903,15 @@ function releaseCommand(ctx, execute, render) {
 	} catch (error) {
 		if (!(error instanceof ConfigError)) throw error;
 		if (ctx.json) ctx.out.stdout(jsonText({ ok: false, file: CONFIG_FILE, problems: error.problems }));
-		else ctx.out.stderr(safeText(error.message));
+		else ctx.printError(marked("error", safeText(error.message)));
 		return 1;
 	}
 	if (ctx.json) ctx.out.stdout(jsonText(result));
-	else for (const line of render(result)) ctx.out.stdout(safeText(line));
+	else for (const line of render(result)) ctx.print(withText(line, safeText));
 	return result.ok ? 0 : 1;
 }
 
-const failLines = (findings) => findings.map((finding) => `  fail  ${finding}`);
+const failLines = (findings) => findings.map((finding) => marked("error", `  fail  ${finding}`));
 
 function releaseCheck(ctx) {
 	return releaseCommand(
@@ -716,7 +921,7 @@ function releaseCheck(ctx) {
 			...(result.current === null ? [] : [`current version: ${result.current}`]),
 			...(result.proposed === null ? [] : [`proposed bump: ${result.bump}`, `proposed version: ${result.proposed}`]),
 			...failLines(result.findings),
-			`release check: ${plural(result.findings.length, "finding")}.`,
+			verdict(result.findings.length === 0, `release check: ${plural(result.findings.length, "finding")}.`),
 		],
 	);
 }
@@ -727,8 +932,8 @@ function releasePrepare(ctx, [version]) {
 		(config) => prepareRelease(ctx.root, config, version),
 		(result) =>
 			result.ok
-				? [`Prepared ${result.version} (${result.date}): wrote ${list(result.files)}.`]
-				: [...failLines(result.findings), "release prepare: refused."],
+				? [marked("success", `Prepared ${result.version} (${result.date}): wrote ${list(result.files)}.`)]
+				: [...failLines(result.findings), marked("error", "release prepare: refused.")],
 	);
 }
 
@@ -746,16 +951,18 @@ function releasePlan(ctx, [version]) {
 	const result = planRelease(ctx.root, version);
 	if (ctx.json) ctx.out.stdout(jsonText(result));
 	else if (!result.ok) {
-		for (const line of [...failLines(result.findings), "release plan: refused."]) ctx.out.stdout(safeText(line));
+		for (const line of [...failLines(result.findings), marked("error", "release plan: refused.")]) ctx.print(withText(line, safeText));
 	} else {
 		const { header, question, options } = result.approval_question;
 		const choices = options.map((option) => `"${option.label}" (${option.description})`).join(" and ");
 		for (const line of [
-			`Release ${result.version} at commit ${result.commit}, tag ${result.tag}.`,
-			`Ask the owner with AskUserQuestion, exactly: header "${header}", question "${question}", options ${choices}. Use --json for the exact object.`,
-			`Only their click approves; then run: git push origin ${result.commit}:refs/tags/${result.tag}`,
+			marked("success", `Release ${result.version} at commit ${result.commit}, tag ${result.tag}.`),
+			verbatim(
+				`Ask the owner with AskUserQuestion, exactly: header "${header}", question "${question}", options ${choices}. Use --json for the exact object.`,
+			),
+			verbatim(`Only their click approves; then run: git push origin ${result.commit}:refs/tags/${result.tag}`),
 		]) {
-			ctx.out.stdout(safeText(line));
+			ctx.print(withText(line, safeText));
 		}
 	}
 	return result.ok ? 0 : 1;
@@ -768,8 +975,9 @@ function releaseVerify(ctx, [version]) {
 	const result = verifyRelease(ctx.root, version, { ...process.env, ...ctx.env.gitConfig });
 	if (ctx.json) ctx.out.stdout(jsonText(result));
 	else {
-		for (const line of [...failLines(result.findings), `release verify: ${plural(result.findings.length, "finding")}.`]) {
-			ctx.out.stdout(safeText(line));
+		const summary = verdict(result.findings.length === 0, `release verify: ${plural(result.findings.length, "finding")}.`);
+		for (const line of [...failLines(result.findings), summary]) {
+			ctx.print(withText(line, safeText));
 		}
 	}
 	return result.ok ? 0 : 1;
@@ -782,15 +990,15 @@ function releaseVerify(ctx, [version]) {
 function refuseInit(ctx, problems) {
 	if (ctx.json) ctx.out.stdout(jsonText({ ok: false, problems }));
 	else {
-		ctx.out.stderr(
-			`aria init: nothing was written:\n${problems.map((problem) => `  - ${escapeControl(problem)}`).join("\n")}`,
+		ctx.printError(
+			marked("error", `aria init: nothing was written:\n${problems.map((problem) => `  - ${escapeControl(problem)}`).join("\n")}`),
 		);
 	}
 	return 1;
 }
 
 function failInitWrite(ctx, error) {
-	const problems = [initWriteProblem(error)];
+	const problems = [initLibrary().initWriteProblem(error)];
 	if (ctx.json) {
 		ctx.out.stdout(JSON.stringify({ ok: false, problems, written: error.written }));
 		return 1;
@@ -799,7 +1007,7 @@ function failInitWrite(ctx, error) {
 		error.written.length > 0
 			? `\n  written before the failure:\n${error.written.map((path) => `    ${path}`).join("\n")}`
 			: "";
-	ctx.out.stderr(`aria init: ${problems[0]}${written}`);
+	ctx.printError(marked("error", `aria init: ${problems[0]}${written}`));
 	return 1;
 }
 
@@ -820,6 +1028,7 @@ function hasEntry(path) {
 }
 
 function init(ctx) {
+	const { InitWriteError, adoptConfig, inferConfig, planInit, redactProblems, writeInit } = initLibrary();
 	let top;
 	try {
 		top = execFileSync("git", ["rev-parse", "--show-toplevel"], {
@@ -917,8 +1126,8 @@ function init(ctx) {
 	}
 	const written = !dryRun;
 	if (!written) ctx.out.stdout(escapeControl(`Proposed ${CONFIG_FILE}:\n${JSON.stringify(config, null, 2)}`));
-	ctx.out.stdout(written ? "Wrote:" : "Would write:");
-	for (const file of files) ctx.out.stdout(`  ${file.action.padEnd(7)} ${file.path}`);
+	ctx.print(marked("success", written ? "Wrote:" : "Would write:"));
+	for (const file of files) ctx.print(`  ${file.action.padEnd(7)} ${file.path}`);
 	if (plan.changes) {
 		const { added, removed, changed, impactRules } = plan.changes;
 		ctx.out.stdout(
@@ -927,7 +1136,7 @@ function init(ctx) {
 			),
 		);
 	}
-	for (const warning of warnings) ctx.out.stdout(escapeControl(`  warn  ${warning}`));
+	for (const warning of warnings) ctx.print(marked("warning", escapeControl(`  warn  ${warning}`)));
 	return 0;
 }
 
@@ -939,8 +1148,8 @@ function refuseCleanup(ctx, problems) {
 	if (ctx.json) {
 		ctx.out.stdout(jsonText({ ok: false, problems }));
 	} else {
-		ctx.out.stderr(
-			`aria cleanup: nothing was changed:\n${problems.map((problem) => `  - ${escapeControl(problem)}`).join("\n")}`,
+		ctx.printError(
+			marked("error", `aria cleanup: nothing was changed:\n${problems.map((problem) => `  - ${escapeControl(problem)}`).join("\n")}`),
 		);
 	}
 	return 1;
@@ -975,7 +1184,7 @@ function cleanup(ctx, ids) {
 			ctx.out.stdout(jsonText(result));
 			return result.ok ? 0 : 1;
 		}
-		ctx.out.stdout("Removed:");
+		ctx.print(verdict(result.ok, "Removed:"));
 		for (const entry of result.removed) {
 			const detail = entry.command === undefined ? "" : `  (hook: ${entry.command})`;
 			ctx.out.stdout(escapeControl(`  ${entry.category.padEnd(9)} ${entry.path}${detail}`));
@@ -988,7 +1197,9 @@ function cleanup(ctx, ids) {
 		}
 		const paths = [...new Set(result.removed.map((entry) => entry.path))];
 		ctx.out.stdout(escapeControl(`To undo, run: git restore -- ${paths.join(" ")}`));
-		for (const problem of result.failed) ctx.out.stderr(escapeControl(`aria cleanup: could not remove ${problem}`));
+		for (const problem of result.failed) {
+			ctx.printError(marked("error", escapeControl(`aria cleanup: could not remove ${problem}`)));
+		}
 		return result.ok ? 0 : 1;
 	} catch (error) {
 		if (error instanceof CleanupError) return refuseCleanup(ctx, error.problems);
@@ -997,7 +1208,7 @@ function cleanup(ctx, ids) {
 }
 
 function printCleanupListing(ctx, { candidates, references, warnings }) {
-	if (candidates.length === 0) ctx.out.stdout("Nothing to remove.");
+	if (candidates.length === 0) ctx.print(marked("success", "Nothing to remove."));
 	for (const category of CLEANUP_GROUPS) {
 		const group = candidates.filter((candidate) => candidate.category === category);
 		if (group.length === 0) continue;
@@ -1016,7 +1227,7 @@ function printCleanupListing(ctx, { candidates, references, warnings }) {
 			ctx.out.stdout(escapeControl(`  ${reference.path}:${reference.line}  names ${reference.target}`));
 		}
 	}
-	for (const warning of warnings) ctx.out.stdout(escapeControl(`  warn  ${warning}`));
+	for (const warning of warnings) ctx.print(marked("warning", escapeControl(`  warn  ${warning}`)));
 }
 
 // --- Status ------------------------------------------------------------------------
@@ -1028,14 +1239,38 @@ function status(ctx, [given]) {
 		return 1;
 	}
 	const verbosity = ctx.options.debug ? "debug" : ctx.options.verbose ? "standard" : "minimal";
-	return runCommand(ctx, () => summaryCommand(ctx.root, { runId, pluginRoot: ctx.env.pluginRoot }), (summary) =>
-		renderRunStatus(summary, {
-			theme: createTheme(ctx.terminal),
+	const { pluginRoot } = ctx.env;
+	return runCommand(ctx, () => summaryCommand(ctx.root, { runId, pluginRoot }), (summary) => {
+		const config = ctx.config();
+		const view = buildRunView(summary, {
+			contract: runContract(ctx.root, readManifest(ctx.root, runId)),
+			strings: loadStrings(config.locale),
+			root: ctx.root,
+			pluginRoot,
+		});
+		const icons = resolveIconSet({ config, env: ctx.ownerEnv, terminal: ctx.terminal });
+		// Markdown goes into the conversation: never colour, whatever the terminal says.
+		const color = ctx.terminal.color && !ctx.options.markdown;
+		const theme = createTheme({ ...ctx.terminal, color, icons });
+		if (ctx.options.markdown) return renderRunMarkdown(view, { theme, icons, verbosity });
+		return renderRunStatus(view, {
+			summary,
+			theme,
+			icons,
 			verbosity,
 			terminal: ctx.terminal,
 			runDir: `.aria/runs/${runId}`,
-		}),
-	);
+		});
+	});
+}
+
+// Claude Code's status line (spec 0027, R2): one line and exit 0, whatever the
+// input, config or run state are. The only command that waits on stdin, so the
+// only one `main` returns a promise for.
+async function statusline(ctx) {
+	const input = await readStatusInput().catch(() => "");
+	ctx.out.stdout(statusLine(input, { cwd: ctx.cwd, terminal: ctx.ownerTerminal }));
+	return 0;
 }
 
 // Read-only: prints nothing to stdout when the run cannot be read.
@@ -1044,7 +1279,7 @@ function retro(ctx, [runId]) {
 	try {
 		output = ctx.json ? [retroJson(retroReport(ctx.root, runId))] : retroText(ctx.root, runId);
 	} catch (error) {
-		ctx.out.stderr(`aria retro: ${escapeControl(error.message)}`);
+		ctx.printError(marked("error", `aria retro: ${escapeControl(error.message)}`));
 		return 1;
 	}
 	for (const line of output) ctx.out.stdout(line);
@@ -1077,7 +1312,7 @@ function usage(ctx, [runId]) {
 		};
 		writeJsonAtomic(join(runPath(ctx.root, runId), "usage.json"), saved);
 	} catch (error) {
-		ctx.out.stderr(`aria usage: ${escapeControl(error.message)}`);
+		ctx.printError(marked("error", `aria usage: ${escapeControl(error.message)}`));
 		return 1;
 	}
 	if (ctx.json) ctx.out.stdout(jsonText(saved));
@@ -1119,7 +1354,8 @@ const COMMANDS = {
 	"release verify": { run: releaseVerify, args: ["version"] },
 	init: { run: init, args: [], options: ["dry-run", "from", "replace"] },
 	cleanup: { run: cleanup, args: ["id*"], options: ["dry-run", "remove"] },
-	status: { run: status, args: ["run-id?"], options: ["verbose", "debug"] },
+	status: { run: status, args: ["run-id?"], options: ["verbose", "debug", "markdown"] },
+	statusline: { run: statusline, args: [], ownRoot: true },
 	retro: { run: retro, args: ["run-id"] },
 	usage: { run: usage, args: ["run-id"], options: ["sessions-dir"] },
 	"run create": { run: runCreate, args: ["spec"], options: ["carry"] },
@@ -1143,6 +1379,10 @@ const COMMANDS = {
 	"run cancel": { run: runCancel, args: ["run-id"], options: ["reason"], requires: ["reason"] },
 	"run select": { run: runSelect, args: ["run-id"], options: ["pr"] },
 	"run observe": { run: runObserve, args: [], options: ["head", "checks"] },
+	"run qa start": { run: runQaStart, args: ["run-id"] },
+	"run qa drive": { run: runQaDrive, args: ["run-id", "step"] },
+	"run qa record": { run: runQaRecord, args: ["run-id"], options: ["file"], requires: ["file"] },
+	"run qa route": { run: runQaRoute, args: ["run-id"] },
 };
 
 const OPTIONS = {
@@ -1162,6 +1402,7 @@ const OPTIONS = {
 	carry: { type: "string" },
 	verbose: { type: "boolean", short: "v" },
 	debug: { type: "boolean" },
+	markdown: { type: "boolean" },
 	pr: { type: "string" },
 	checks: { type: "string" },
 	from: { type: "string" },
@@ -1186,7 +1427,7 @@ const OPTION_PATTERNS = {
 };
 
 function findCommand(positionals) {
-	for (const length of [2, 1]) {
+	for (const length of [3, 2, 1]) {
 		const name = positionals.slice(0, length).join(" ");
 		if (Object.hasOwn(COMMANDS, name)) return { name, command: COMMANDS[name], rest: positionals.slice(length) };
 	}
@@ -1208,6 +1449,9 @@ function checkUsage(name, command, rest, values) {
 	for (const option of command.requires ?? []) {
 		if (!values[option]) throw new UsageError(`${name}: --${option} is required`);
 	}
+	if (values.markdown && values.json) {
+		throw new UsageError(`${name}: --markdown and --json cannot be used together`);
+	}
 	// Run commands and `status` act on what they name. `validate run` only
 	// inspects, and reports a malformed run id as a finding instead.
 	const actsOnIds = name.startsWith("run ") || name === "status";
@@ -1227,6 +1471,14 @@ function checkUsage(name, command, rest, values) {
 	}
 	if (name === "classify" && values.files && (values.base || values.head)) {
 		throw new UsageError("classify: --files replaces --base/--head; give one or the other");
+	}
+}
+
+function currentDirectory() {
+	try {
+		return process.cwd();
+	} catch {
+		return null;
 	}
 }
 
@@ -1253,7 +1505,7 @@ export function main(
 	argv,
 	out = { stdout: console.log, stderr: console.error },
 	{
-		cwd = process.cwd(),
+		cwd: givenCwd,
 		pluginRoot = PLUGIN_ROOT,
 		terminal = { env: process.env, isTTY: process.stdout.isTTY, platform: process.platform },
 	} = {},
@@ -1283,18 +1535,49 @@ export function main(
 		out.stderr(`${given}\n\n${USAGE}`);
 		return 2;
 	}
-	const root = values.root ? resolve(cwd, values.root) : gitTopLevel(cwd);
+	// `ownRoot`: the command takes its root from its input, and runs even when
+	// the current directory is gone.
+	const { ownRoot } = found.command;
+	const cwd = givenCwd ?? (ownRoot ? currentDirectory() : process.cwd());
+	const root = ownRoot ? null : values.root ? resolve(cwd, values.root) : gitTopLevel(cwd);
 	let config;
+	// Icons and colour (spec 0027, R11) need a terminal; `status` and
+	// `statusline` draw their own.
+	const decorated = !values.json && Boolean(terminal.isTTY) && !["status", "statusline"].includes(found.name);
+	// Read for presentation only: a command that needs no valid config still runs.
+	const presentationConfig = () => {
+		try {
+			return loadConfig(root);
+		} catch {
+			return null;
+		}
+	};
+	let theme;
+	const themeOf = () => {
+		if (!decorated) return null;
+		theme ??= createTheme({
+			...ctx.terminal,
+			icons: resolveIconSet({ config: presentationConfig(), env: ctx.ownerEnv, terminal: ctx.terminal }),
+		});
+		return theme;
+	};
 	const ctx = {
 		root,
 		cwd,
 		command: found.name,
 		env: { pluginRoot, gitConfig },
+		// The environment `main` was given: `ARIA_ICONS` is read from it.
+		ownerEnv: terminal.env,
+		ownerTerminal: terminal,
 		// `--json` never carries colour, whatever the terminal says.
 		terminal: values.json ? { color: false, truecolor: false, unicode: true } : detectTerminal(terminal),
 		json: values.json,
 		options: values,
 		out,
+		decorated,
+		presentationConfig,
+		print: (line) => out.stdout(decorate(line, themeOf())),
+		printError: (line) => out.stderr(decorate(line, themeOf())),
 		config: () => {
 			config ??= loadConfig(root);
 			return config;
@@ -1318,7 +1601,7 @@ export function main(
 						: { ok: false, problems: [error.message] };
 				out.stdout(JSON.stringify(payload));
 			} else {
-				out.stderr(error.message);
+				ctx.printError(marked("error", error.message));
 			}
 			return 1;
 		}
@@ -1327,5 +1610,5 @@ export function main(
 }
 
 if (import.meta.main) {
-	process.exitCode = main(process.argv.slice(2));
+	process.exitCode = await main(process.argv.slice(2));
 }

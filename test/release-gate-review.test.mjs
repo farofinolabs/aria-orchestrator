@@ -11,7 +11,7 @@
 
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { chmodSync, cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
@@ -54,8 +54,7 @@ function buildTemplate() {
 	const root = join(base, "root");
 	const origin = join(base, "origin.git");
 	const made = createWorkspace();
-	cpSync(made, root, { recursive: true });
-	rmSync(made, { recursive: true, force: true });
+	renameSync(made, root);
 	mkdirSync(origin);
 	git(origin, ["init", "-q", "--bare", "-b", "main"]);
 	git(root, ["remote", "add", "origin", origin]);

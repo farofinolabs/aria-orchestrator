@@ -124,6 +124,41 @@ record the failure (`aria run fail` with `--category stalled`), keep waiting
 or, after an interrupted session, resume the run. `aria status` shows how long
 each running task has gone without progress.
 
+`display.icons` (`unicode`, the default, `nerd` or `ascii`, spec 0027) chooses
+the icons of `aria status` and `aria statusline`:
+
+```json
+{ "display": { "icons": "nerd" } }
+```
+
+`nerd` needs a [Nerd Font](https://www.nerdfonts.com/) in your terminal; ARIA
+ships none. The `ARIA_ICONS` environment variable overrides the setting, and a
+terminal without Unicode always gets `ascii`.
+
+`guardRails.shortcuts` (`"refuse"`, the default, or `"off"`, spec 0031) says
+what happens to a line a task adds that focuses or skips a test (`.only(`,
+`.skip(`, a `skip:` key and the like, in test files) or silences a check
+(`eslint-disable`, `@ts-ignore`, `# noqa`, `--no-verify` and the like, in any
+file but `*.md`). With `"refuse"`, `aria run accept` refuses the task and names
+the file, the line and the rule, and `aria run close` lists such lines in the
+whole change without refusing. A task exempts exact files inside its
+`allowed_paths` with `allows_shortcuts` in its `task-meta`. It is a text rule:
+a shortcut inside a string counts, and a rule turned off in a lint config is
+not noticed.
+
+`run.closeBuild` (spec 0031) is one command, held to the same rules as a
+verification (`npm`, `node` or `npx`, no shell). `aria run close` then builds
+the committed `HEAD` tree once and runs every `run.closeChecks` command on
+that build, restored before each check. A failed build, or a build or check
+that changes a file git tracks, refuses the close. `aria run plan` shows this
+command, and `guardRails.shortcuts` when it is `"off"`, before you approve.
+
+Three settings limit a QA loop (spec 0032). `qa.cleanRounds` (an integer of 1
+or more, default 2) is how many clean rounds in a row `aria run close` needs.
+`qa.maxRounds` (default 5, never below `qa.cleanRounds`) and `qa.tokenLimit`
+(an integer of 1 or more, not set by default) stop the loop. The loop also
+stops when a set token limit cannot be counted.
+
 ## Command line
 
 `node bin/aria.mjs --help` lists every command. All of them take `--root`
@@ -136,8 +171,8 @@ checks below are read-only.
 | `init [--dry-run] [--from <file>]` | Proposes and writes `aria.config.json`, the `.aria/` ignore line and agent files; `--dry-run` writes nothing |
 | `validate config` | `aria.config.json` |
 | `validate spec [<spec>]` | Spec IDs and status agree; every task cites requirements that exist; every requirement is covered |
-| `validate graph <spec>` | Owners, dependencies, cycles, territories, and parallel tasks that write the same paths |
-| `validate handoff <spec> <file> [--base <ref>]` | A worker's handoff: shape, owner, territory, and with `--base`, the real change |
+| `validate graph <spec>` | Owners, dependencies, cycles, territories, `allows_shortcuts` entries, and parallel tasks that write the same paths |
+| `validate handoff <spec> <file> [--base <ref>]` | A worker's handoff: shape, owner, territory, each finding's `bucket` and an `INTENDED` finding's `citation`, and with `--base`, the real change |
 | `validate run [<run-id>]` | A run's manifest, events and approval provenance |
 | `validate contracts` | Agents, skills, `CLAUDE.md` and `AGENTS.md`: skill anatomy, the model policy, read-only agents' tools, preloaded skills, paths that do not exist, and the project's `contracts.forbidden` rules |
 | `validate workflows` | The plugin's workflows and the repository's `.claude/workflows/`, against the rules of the workflow runtime; every `agent()` names its model |
@@ -168,15 +203,40 @@ HEAD`, without `-u` unless no task is running: `git push -u` writes the shared
 
 ### Runs
 
-`aria status [<run-id>]` shows a run at a glance: its state, the approval,
-the tasks that need attention, the last failure and the next command to
+`aria status [<run-id>]` shows a run at a glance: its step of the twelve, a
+progress bar, the tasks not yet accepted with their agents, the skills the
+running agents declare, the approval, the last failure and the next command to
 run. Without a run id it shows the most recent run. `--verbose` lists every
-task and `--debug` adds the plan digest and paths. A pending or voided
+task and `--debug` adds the plan digest and paths. `--markdown` prints the
+title, progress, agents, skills, Activity and dormant QA tasks as Markdown with no escape code, for the
+conversation; it leaves out the approval, the last failure and the next
+command, and cannot be combined with `--json`. A pending or voided
 approval and failures show at every level. Colour and symbols come from the
 brand tokens; colour follows `NO_COLOR`, `FORCE_COLOR` and whether the
 output is a terminal, symbols fall back to ASCII where Unicode is not safe,
 and `--json` output never carries an escape code.
 
+Once a run has started a task, `aria status` also has an Activity section:
+the last six attempts, oldest first, each with its time, state, task, owner
+and duration. It comes from the run's recorded events. `--json` does not have
+it.
+
+In a terminal, the other commands open their status lines with the same icons,
+in colour; `NO_COLOR` keeps the icons and removes the colour. The lines that
+carry an approval question are not decorated. When standard output is not a
+terminal, or with `--json`, every command but `status` and `statusline` prints
+the same standard output as before 3.0, so a script that reads it does not
+change. This follows standard output only: while it is a terminal, a
+redirected standard error can still be decorated. A script should read
+`aria status --json`, since the text of `status` is new in 3.0.
+
+`aria statusline` prints one line for Claude Code's status line, from the JSON
+Claude Code sends it: the spec, the step, the running tasks and a pending
+approval. `/aria-orchestrator:setup` offers to add it to your
+`.claude/settings.local.json`; delete the `statusLine` key to remove it, and
+run that step again after a plugin upgrade. It shows a run only when Claude
+Code's current directory is the folder that holds `aria.config.json`. It only
+reads, and follows `NO_COLOR`.
 
 `aria retro <run-id> [--json]` lists what a closed run got wrong: every
 defect with its attempts and findings, tasks accepted after a retry and
@@ -194,21 +254,37 @@ dir, so every worktree sees them.
 | Command | Does |
 |---|---|
 | `run create <spec>` | Creates a run from the spec's plan; an invalid graph refuses it |
-| `run plan <run-id>` | Presents the plan and gives the prefix the owner approves |
+| `run plan <run-id>` | Presents the plan, with the paths that allow shortcuts and the guard-rail settings, and gives the prefix the owner approves |
 | `run status <run-id>` | State, plan digests and whether the approval still holds |
 | `run record-review <run-id> --file <path>` | Records the plan's `security` pre-review, which a plan with a `lead` task needs before approval |
 | `run record-approval <run-id> [--event <id>]` | Records the owner's click on the plan |
 | `run start <run-id> <task>` | Dispatches a task whose dependencies are accepted |
 | `run verify <run-id> <task>` | Runs the task's checks on a snapshot of the current tree |
-| `run accept <run-id> <task> <handoff.json>` | Compares the handoff with the real change, runs the checks, accepts or routes a defect |
+| `run accept <run-id> <task> <handoff.json>` | Compares the handoff with the real change, refuses added shortcuts, runs the checks, accepts or routes a defect |
 | `run ready <run-id>` | Each task's state and which can be dispatched now |
 | `run fail <run-id> <task> --category <c> --repro <case>` | Records a failure; the third of the same defect, or a task's fifth failure, blocks the run |
 | `run resume <run-id>` | Revalidates every task after an interruption |
 | `run recover-lock <key>` | Frees a lock only when its holder provably stopped using it |
 | `run cancel <run-id> --reason <text>` | Ends a superseded run and releases its locks |
-| `run close <run-id>` | Every task accepted and its change committed: `ready_for_review`, locks released |
+| `run close <run-id>` | Every task accepted, its change committed and the close checks green (on one build with `run.closeBuild`): `ready_for_review`, locks released, added shortcuts listed |
 | `run select <run-id> [--pr <n>]` | Names the run `/loop` follows |
 | `run observe [--checks <text>] [--head <sha>]` | One loop tick: `work`, `idle` or `stop`, with the reason |
+| `run qa start <run-id>` | Opens a QA round on a copy of the committed `HEAD`, built first with `run.closeBuild` |
+| `run qa drive <run-id> <step>` | Runs the approved `start`, `observe` or `stop` command in the round's copy |
+| `run qa record <run-id> --file <path>` | Stores the report of the open round and compares it with the one before |
+| `run qa route <run-id>` | Opens a batch of test and fix tasks for the round's BUGs, or says why the loop stops |
+
+A plan with a `yaml qa-meta` block in `tasks.md` has a QA driver (spec 0032).
+The `qa` agent explores the running app scenario by scenario and only reports.
+Findings inside the approved criteria are fixed and verified without a new
+click; a `SPEC` finding, a limit or a third repeat goes to you. `run close`
+then needs clean rounds in a row. A round is the agent's judgement, not a
+check. The plan shows the commands, browser tools, hosts and scenarios before
+you approve, and each browser tool acts with your own access. The agent may
+not read environment files or private keys by name, but a recursive search
+can still show a line of one. Keep QA tests in a directory that
+`tests.protected` does not cover. Without a driver, `run close` behaves as
+before and says that no QA round ran.
 
 Only the owner's click on the approval question approves a plan. The
 plugin's question hook records it, and `record-approval` accepts only events
@@ -274,11 +350,12 @@ controller.
 | Skill | `pr-review` | Five axes, a severity scale and a verdict |
 | Skill | `debugging`, `deprecation` | Root-cause debugging; removing code without breaking its users |
 | Skill | `test`, `security`, `presenter` | The method of each reviewing or testing role |
-| Skill | `follow-run` | One `/loop` tick over the selected run |
+| Skill | `follow-run` | One `/loop` tick over the selected run, a step of the QA loop included |
 | Skill | `release` | `/aria-orchestrator:release` takes a ready default branch to a verified release; only you can start it |
 | Skill | `retro` | Turns a closed run's mistakes into proposed checks and, if the owner keeps any, one draft spec |
 | Skill | `help` | `/aria-orchestrator:help` lists every slash command and every `aria` command |
 | Agent | `controller` | Runs the one `aria` command a workflow step gives it |
+| Agent | `qa` | Explores the running app against the approved criteria and only reports |
 | Agent | `security`, `test`, `pr`, `presenter` | The core roles; the project's own agents (`backend`, `frontend`…) live in its `.claude/agents/` |
 | Workflow | `aria-plan`, `aria-execute`, `aria-review` | Plan and impact, dispatch and accept, closing gates and the final security review |
 
@@ -293,6 +370,7 @@ contracts` holds the plugin's agents and skills to it:
 | `controller` | Haiku / low | runs one given command and returns its JSON |
 | `presenter` | Haiku / low | mechanical coherence checks |
 | `test`, `pr` | Sonnet / medium | writes tests; reviews a diff |
+| `qa` | Sonnet / medium | explores the running app and reports |
 | `security` | Opus / high | the judgement that blocks or allows |
 
 Skills run on the session's model with a fixed effort: `low` for
@@ -314,9 +392,44 @@ repository with the plugin installed, workflows run as
 `/aria-orchestrator:aria-plan` and the loop as
 `/loop /aria-orchestrator:follow-run`.
 
+## Rows of the conversation
+
+In a project with an `aria.config.json`, a hooks module of the plugin draws
+rows of Claude Code in the terminal with an icon that says what each one is:
+
+- **Messages and list items** that start with a mark (`◎ ✓ ✗ → ○ ! ?`, see
+  [`templates/presentation.md`](templates/presentation.md)) open with its icon.
+  A reply that starts with no mark opens with a message icon.
+- **A background command or agent** that ends shows its result, its name, the
+  exit code when it is not 0 and, when Claude Code gives it, the duration.
+- **A call of** `Bash`, `Read`, `Write`, `Edit`, `Glob`, `Grep`, `Agent`,
+  `WebFetch` or `WebSearch` shows the icon of its kind in the colour of its
+  state, and the first line of what it acts on, with the number of lines left
+  out.
+- **A finished group** of those calls, all ended well, counts them by kind.
+- **A question** gets a "Decision needed" line above its dialog.
+
+Claude Code still draws a session in a subfolder of the project, any surface
+but the terminal, a row drawn in full, and a group with another tool or with a
+running, failed or interrupted call.
+
+The icons follow `display.icons` and `ARIA_ICONS`. The config, the brand
+tokens and the words are read once per session directory, so a change to
+`aria.config.json` reaches the rows in a new session. The rows need a Claude
+Code that supports hooks modules (seen on 2.1.358); an older one shows its own
+rows. `ARIA_ROWS=off` turns them off.
+
 ## Hooks
 
-`hooks/hooks.json` wires four scripts in seven entries. They are operational
+`hooks/hooks.json` also names one hooks module, `conversation-rows.mjs`, which
+draws the [rows of the conversation](#rows-of-the-conversation). It hooks one
+event, `ui.render`, and of `$` it calls only `ui.resolve`, `fs.read`,
+`env.get` and `session.cwd`. It denies nothing and writes nothing. Set
+`ARIA_ROWS=off` to get Claude Code's own rows; only that exact value counts,
+and ARIA's other hooks run as before. `disableAllHooks` and disabling the
+plugin also turn off ARIA's guards, so use neither to change the rows.
+
+`hooks/hooks.json` wires four scripts in eight entries. They are operational
 controls, not a sandbox: `aria run accept` still compares the real change.
 Paths under `.git/aria/` are in the git common dir, shared by every worktree.
 
@@ -326,6 +439,7 @@ Paths under `.git/aria/` are in the git common dir, shared by every worktree.
 | `PreToolUse` | `Write\|Edit\|MultiEdit\|NotebookEdit\|Bash\|mcp__.*\|Monitor` | `tool-guard.mjs` | Writes to `.git` and the approval registry; for subagents, run state, lead-only commands, `aria spec worktree`, pushes and releases; for the main session while a run is unfinished, a branch switch and another spec's directory; during a task, work outside the agent's role (below) | Nothing |
 | `PreToolUse` | `Bash\|Monitor` | `push-gate.mjs` | A `git push`, `gh release` or `gh api` command that fails the checks or is not in an accepted form, and other `git` and `gh` commands it cannot judge (below) | A consumption line in `.git/aria/approval-events.jsonl` and a file in `.git/aria/consumed/` when a tag push uses up a release approval; otherwise nothing |
 | `PreToolUse` | `AskUserQuestion` | `question-hook.mjs` | A question that arrives with answers already filled in, or with any other extra field | A pre-check mark in `.git/aria/pre-checked/` for an approval question; a rejection line in `.git/aria/approval-events.jsonl` for a refused one |
+| `PreToolUse` | `*` | `tool-guard.mjs` | Limits only the plugin's `qa` agent (`aria-orchestrator:qa`): every tool outside its allow list, with `SubagentHandback` as the one exception. It runs on every tool call of every session | Nothing |
 | `PostToolUse` | `AskUserQuestion` | `question-hook.mjs` | Nothing: the question is already answered | The owner's click on a plan or release approval, or why it was rejected, in `.git/aria/approval-events.jsonl`; removes the pre-check mark |
 | `Stop` | — | `tool-guard.mjs` | The first stop while a task is still running, to have it accepted or failed | Nothing |
 | `SubagentStop` | — | `tool-guard.mjs` | Nothing: a subagent's stop is let through | Nothing |
@@ -339,10 +453,19 @@ fetch a missing object in a partial clone.
 
 A Monitor command is checked like a Bash command.
 
+The `*` entry decides nothing for any other actor. But a guard that cannot
+load blocks every tool, reads included, in every session.
+
 ### What the tool guard denies
 
 - Always: writes to the approval registry, `.git`, worktree pointers and
   hardlinked files, and commands that name the approval hooks or their files.
+- To the `qa` agent, with or without a task: everything but Read, Grep, Glob,
+  ToolSearch, a few plain Bash reads, `aria run qa drive`, the browser tools
+  the approved plan names and `SubagentHandback`. Also a read outside the
+  worktree or of an environment file or key by name, and a browser address
+  that is not loopback or a host of the plan. A call the guard cannot decide
+  is refused.
 - To the main session, while a run of the worktree is unfinished: a `git
   switch` or `git checkout` that changes `HEAD`, and writes under another
   spec's directory. With `aria.config.json` missing or invalid, every other
@@ -454,9 +577,9 @@ Beyond those forms:
 
 Everything the plugin shows is in English: commands, skills, agents and the
 approval question. Another language is used only when the project asks for
-it: `"locale": "pt-BR"` in `aria.config.json` switches the approval question
-to Brazilian Portuguese. `aria run plan` gives the question as
-`approval_question`.
+it: `"locale": "pt-BR"` in `aria.config.json` switches the approval question,
+the titles and words of `aria status` and `aria statusline`, and the words of
+the rows, to Brazilian Portuguese. `aria run plan` gives the question as `approval_question`.
 
 ## Development
 

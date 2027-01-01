@@ -68,6 +68,50 @@ Unicode or colour.
 
 Colour is never the only signal: the symbol or the word carries the state.
 
+## Icon sets
+
+There are three sets: Unicode symbols (the default), Nerd Font glyphs (the
+Font Awesome code points of Nerd Fonts v3) and ASCII. `display.icons` in
+`aria.config.json` or the `ARIA_ICONS` environment variable chooses one, and a
+terminal without Unicode always gets ASCII. The first nine rows are the
+states, the `icon.` rows the icons of the sections and of the conversation's
+rows. `icon.aria` is the brand's mark, so the Nerd Font set keeps U+25C6.
+
+| Key | Unicode | Nerd Font | ASCII | Colour |
+|---|---|---|---|---|
+| `success` | ✓ | U+F00C | `[ok]` | success |
+| `warning` | ! | U+F071 | `[!]` | warning |
+| `error` | ✗ | U+F00D | `[x]` | error |
+| `info` | i | U+F05A | `[i]` | info |
+| `pending` | ○ | U+F10C | `[ ]` | pending |
+| `running` | → | U+F04B | `[>]` | running |
+| `awaiting_approval` | ◆ | U+F023 | `[?]` | awaiting_approval |
+| `skipped` | – | U+F068 | `[-]` | skipped |
+| `blocked` | ■ | U+F05E | `[#]` | blocked |
+| `icon.aria` | ◆ | U+25C6 | (none) | violet |
+| `icon.step` | ◆ | U+F0AE | `>>` | cyan |
+| `icon.progress` | ≡ | U+F080 | `%` | lavender |
+| `icon.agents` | ◉ | U+F0C0 | `@` | cyan |
+| `icon.skills` | ◈ | U+F0AD | `+` | cyan |
+| `icon.decision` | ◆ | U+F059 | `[?]` | warning |
+| `icon.activity` | ◌ | U+F017 | `~` | cyan |
+| `icon.message` | • | U+F075 | `-` | muted |
+| `icon.terminal` | ❯ | U+F120 | `$` | cyan |
+| `icon.file` | ◇ | U+F15B | `=` | cyan |
+| `icon.search` | ◎ | U+F002 | `/` | cyan |
+| `icon.agent` | ◉ | U+F0C0 | `@` | cyan |
+| `icon.web` | ◈ | U+F0AC | `^` | cyan |
+
+Rules:
+
+- The Nerd Font set is opt-in, never the default: without such a font its
+  glyphs show as empty boxes.
+- It is for semantic icons only, a state, a section or the kind of a row,
+  never decoration.
+- ARIA ships no font and no glyph: it prints code points, and the owner's
+  terminal font draws them.
+- Emojis stay excluded, in every set.
+
 ## Typography
 
 | Family | Use | Fallback |

@@ -7,7 +7,12 @@
 // (`aria run accept` compares the real change) and in review.
 //
 // Rules:
-// - always, with or without a run, for any actor: nobody writes the approval
+// - for `aria-orchestrator:qa`, with or without a task (spec 0032): an allow
+//   list and nothing else (Read, Grep, Glob, ToolSearch, a few plain Bash
+//   reads, `aria run qa drive`, and the browser tools of the approved plan of
+//   the open round), refused when it cannot be decided;
+// - always, with or without a run, for any other actor: nobody writes the
+//   approval
 //   registry (`<git-common-dir>/aria/`), any `.git`, or a worktree pointer,
 //   and nobody calls the approval hooks or the registry library through Bash,
 //   by name or by a glob that matches one of their files (spec 0030);
@@ -47,10 +52,15 @@ import {
 	subagentReleaseProblem,
 } from "../lib/push-gate.mjs";
 import { hardenedGit } from "../lib/run-evidence.mjs";
-import { approvedRunPlan, unfinishedRunsHere } from "../lib/run-state.mjs";
+import { TREE_ID, approvalStatus, approvedRunPlan, readManifest, unfinishedRunsHere } from "../lib/run-state.mjs";
 import { feedsInterpreterHeredoc, shellTokens, withoutHeredocBodies } from "../lib/shell-tokens.mjs";
 
 const WRITE_TOOLS = ["Write", "Edit", "MultiEdit", "NotebookEdit"];
+// The tools every rule but the `qa` one is about: the matcher of the first
+// `PreToolUse` entry. A second entry runs the guard for every tool.
+const GUARDED_TOOLS = /^(?:Write|Edit|MultiEdit|NotebookEdit|Bash|Monitor|mcp__.*)$/;
+// Compared exactly: a project's own agent named `qa` keeps its role.
+const QA_AGENT = "aria-orchestrator:qa";
 // Agents of the workflow control steps (and the generic ones of the manual
 // protocol): they write handoffs only.
 const CONTROLLER_AGENTS = ["general-purpose", "Explore", "claude", "controller"];
@@ -969,6 +979,10 @@ function subagentRunStateProblem(root, cwd, tool, input, path, agentType) {
 		return "run record-approval, resume, recover-lock, cancel and select belong to the main session";
 	}
 	for (const words of ariaSubcommands(command)) {
+		// Spec 0032 (R2.5): of `run qa`, a subagent only drives.
+		if (words[0] === "run" && words[1] === "qa" && words[2] !== "drive" && agentType !== CONTROLLER_TYPE) {
+			return "run qa start, record and route belong to the main session (and the plugin's controller agent)";
+		}
 		// The same lead-only commands, in the forms the text pattern misses.
 		if (words[0] === "run" && LEAD_ONLY_RUN_WORDS.has(words[1])) {
 			return "run record-approval, resume, recover-lock, cancel and select belong to the main session";
@@ -1256,9 +1270,348 @@ function openRunProblem(root, cwd, tool, input, path) {
 	return foreign ? openRunReason(runs) : null;
 }
 
+// --- The `qa` agent (spec 0032) ---------------------------------------------
+//
+// An allow list: what is not named here is refused. Every function returns why
+// a call is refused, or `null`; what throws is a refusal too.
+
+// The only argument names a browser tool may get, at any depth (SEC-0032-P9).
+const BROWSER_ARGUMENTS = new Set([
+	"url", "element", "ref", "target", "uid", "selector", "text", "textGone", "time", "key", "value", "values",
+	"fields", "name", "type", "button", "modifiers", "doubleClick", "dblClick", "slowly", "submit", "fullPage",
+	"level", "all", "static", "width", "height", "index", "action", "startElement", "startRef", "endElement",
+	"endRef",
+]);
+const QA_PROGRAMS = new Set(["cat", "head", "ls", "grep", "rg"]);
+// The flags of the other three. A list, because the shell may have them as
+// aliases of tools that take a command in a flag, as `bat --pager` does.
+const QA_FLAGS = {
+	cat: /^-[nbsAetvET]+$/,
+	head: /^(-[qv]+|-[nc]\d*|-\d+)$/,
+	ls: /^(-[1aAlhrtSFdRGn]+|--color=never)$/,
+};
+// The flags of a search that take the next word as their value.
+const VALUE_FLAGS = new Set(["-A", "-B", "-C", "-m", "-e", "-t"]);
+// What a wildcard of a `Grep` glob must end in, so that it cannot name an
+// environment file or a key.
+const SEARCHED_EXTENSION =
+	/\.(?:[cm]?[jt]sx?|json|md|txt|ya?ml|toml|html|s?css|py|rb|go|rs|java|kt|swift|c|h|cpp|hpp|sh|sql|xml|svg|log|csv)$/;
+
+// Names a wildcard of a `Grep` glob must not take.
+const SECRET_SAMPLES = [".env", ".env.local", ".env.json", ".dev.vars"];
+
+// Whether every brace closes and none sits inside brackets, where the reader of
+// the glob and the guard could split it in different places.
+function plainBraces(glob) {
+	let depth = 0;
+	let bracket = false;
+	for (const char of glob) {
+		if (bracket) {
+			if (char === "{" || char === "}") return false;
+			bracket = char !== "]";
+		} else if (char === "[") bracket = true;
+		else if (char === "{") depth += 1;
+		else if (char === "}" && --depth < 0) return false;
+	}
+	return depth === 0;
+}
+
+// An environment file or a private key, with case folded.
+function namesSecret(name) {
+	const folded = foldCase(name);
+	return folded.startsWith(".env") || folded.startsWith(".dev.vars") || folded.endsWith(".pem") || folded.endsWith(".key");
+}
+
+// R1.11 for one path: inside the worktree and naming no secret, both as written
+// and with its links resolved.
+function qaPathProblem(root, cwd, raw) {
+	if (typeof raw !== "string" || raw === "" || raw.includes("\0")) return "no readable path";
+	if (raw.startsWith("~")) return "a path with ~ is refused";
+	// `..` after a link leaves where the text says it does.
+	if (raw.split("/").includes("..")) return "a path with .. is refused";
+	const realRoot = realpathSync(root);
+	const real = realTarget(cwd, raw);
+	if (real === null || !inside(real, realRoot)) return `${raw} is not inside the worktree`;
+	const written = isAbsolute(raw) ? [posix.basename(raw)] : raw.split("/");
+	if ([...relative(realRoot, real).split(sep), ...written].some(namesSecret)) {
+		return `${raw} is an environment file or a private key`;
+	}
+	return null;
+}
+
+// A glob is refused when a part of it points at a secret. `content`: the call
+// reads the files the glob takes, so each must also end in a plain extension.
+// `samples`: a wildcard part is also held against the names of secret files.
+function qaGlobProblem(glob, { content, samples = content }) {
+	if (glob.startsWith("~") || glob.split("/").includes("..")) return `${glob} leaves the worktree`;
+	if (/[\\()|]/.test(glob)) return `${glob} is not a glob the guard can read`;
+	const segments = glob.split("/").filter((segment) => segment !== "");
+	for (const [index, segment] of segments.entries()) {
+		const at = segment.search(/[*?[]/);
+		if (at < 0) {
+			if (namesSecret(segment)) return `${glob} names an environment file or a private key`;
+			continue;
+		}
+		// Not a plain `*.<ext>`, nor a `*` or `**` that only names directories.
+		const plain = /^\*\.\w+$/.test(segment) || (index < segments.length - 1 && /^\*+$/.test(segment));
+		if (samples && !plain && SECRET_SAMPLES.some((name) => globMatches(foldCase(segment), name))) {
+			return `${glob} can name an environment file or a private key`;
+		}
+		const prefix = foldCase(segment.slice(0, at));
+		const suffix = foldCase(segment.split(/[*?\]]/).at(-1));
+		const dotName = prefix.startsWith(".") && [".env", ".dev.vars"].some((name) => name.startsWith(prefix) || prefix.startsWith(name));
+		if (dotName || suffix.endsWith(".pem") || suffix.endsWith(".key")) {
+			return `${glob} can name an environment file or a private key`;
+		}
+		if (content && index === segments.length - 1 && !SEARCHED_EXTENSION.test(suffix)) {
+			return `${glob} can name an environment file or a private key: end it in a file extension, or give a path`;
+		}
+	}
+	return null;
+}
+
+function qaGrepProblem(root, cwd, input) {
+	const problem = qaPathProblem(root, cwd, input.path ?? cwd);
+	if (problem || input.glob === undefined) return problem;
+	if (typeof input.glob !== "string") return "the glob is not text";
+	// The tool reads several globs in one string, split at blanks and, outside
+	// braces, at commas.
+	const globs = input.glob.split(/\s+/).flatMap((part) => (part.includes("{") ? [part] : part.split(",")));
+	for (const glob of globs.filter(Boolean)) {
+		const words = glob.startsWith("!") || !plainBraces(glob) ? null : braceWords(glob);
+		if (words === null) return `the glob ${glob} cannot be judged`;
+		for (const word of words) {
+			const found = qaGlobProblem(word, { content: true });
+			if (found) return found;
+		}
+		// Each piece between commas too, however the tool reads the braces.
+		for (const piece of glob.split(",").map((part) => part.replace(/[{}]/g, ""))) {
+			const found = qaGlobProblem(piece, { content: false, samples: true });
+			if (found) return found;
+		}
+	}
+	return null;
+}
+
+function qaFindProblem(root, cwd, input) {
+	const base = input.path ?? cwd;
+	const problem = qaPathProblem(root, cwd, base);
+	if (problem) return problem;
+	if (typeof input.pattern !== "string" || input.pattern === "") return "no pattern";
+	const words = braceWords(input.pattern);
+	if (words === null) return "the pattern cannot be judged";
+	for (const word of words) {
+		const found = qaGlobProblem(word, { content: false });
+		if (found) return found;
+		// The directories the pattern names before its first wildcard.
+		const parts = word.split("/");
+		const wildcard = parts.findIndex((part) => /[*?[]/.test(part));
+		const literal = parts.slice(0, wildcard < 0 ? parts.length : wildcard).join("/") || (word.startsWith("/") ? "/" : "");
+		if (literal === "") continue;
+		const outside = qaPathProblem(root, cwd, isAbsolute(literal) ? literal : `${resolve(cwd, base)}/${literal}`);
+		if (outside) return outside;
+	}
+	return null;
+}
+
+// The words of one plain command: quotes group, and everything a shell would
+// expand or join is refused. `null` for a command that is not that.
+function plainWords(command) {
+	const words = [];
+	let word = null;
+	let quote = null;
+	for (const char of command) {
+		if (quote !== null) {
+			if (char === quote) quote = null;
+			else if (quote === '"' && "$`\\".includes(char)) return null;
+			else word += char;
+		} else if (char === "'" || char === '"') {
+			quote = char;
+			word ??= "";
+		} else if (char === " " || char === "\t") {
+			if (word !== null) words.push(word);
+			word = null;
+		} else if (";&|<>()\n\r$`\\*?[]{}~#!^".includes(char) || (char === "=" && word === null)) {
+			return null;
+		} else {
+			word = (word ?? "") + char;
+		}
+	}
+	if (quote !== null) return null;
+	if (word !== null) words.push(word);
+	return words;
+}
+
+// A `cat`, `head`, `ls`, `grep` or `rg` with the flags an auditor may use, on
+// paths R1.11 allows.
+function qaReadProblem(root, cwd, program, args) {
+	const search = SEARCH_READ[program];
+	const operands = [];
+	let optionsEnded = false;
+	let patternGiven = false;
+	for (let index = 0; index < args.length; index += 1) {
+		const arg = args[index];
+		if (optionsEnded || arg === "-" || !arg.startsWith("-")) {
+			operands.push(arg);
+			continue;
+		}
+		if (arg === "--") {
+			optionsEnded = true;
+			continue;
+		}
+		const refused = `the flag ${arg} is not allowed for ${program}`;
+		if (search) {
+			// PLAN-1: an option that takes a glob, or reaches hidden files, is not
+			// one of `qa`'s; nor is following every link.
+			if (!search.test(arg) || /^(-g$|--glob|--include|--hidden)/.test(arg) || /^-[^-]*R/.test(arg)) return refused;
+			if (arg === "--files") patternGiven = true;
+			if (VALUE_FLAGS.has(arg)) {
+				const value = args[(index += 1)];
+				if (value === undefined) return refused;
+				if (arg === "-e") patternGiven = true;
+				else if (!/^\w+$/.test(value)) return refused;
+			}
+		} else if (!QA_FLAGS[program].test(arg)) {
+			return refused;
+		}
+	}
+	// The first operand of a search is its pattern, unless a flag gave it.
+	const paths = search && !patternGiven ? operands.slice(1) : operands;
+	for (const path of paths) {
+		if (path === "-") continue;
+		const problem = qaPathProblem(root, cwd, path);
+		if (problem) return problem;
+	}
+	return null;
+}
+
+// The runs of this worktree with an open round. A run file that cannot be read
+// throws: nothing is decided on it.
+function qaOpenRounds(root) {
+	const base = join(root, STATE_DIR, "runs");
+	if (!existsSync(base)) return [];
+	const found = [];
+	for (const entry of readdirSync(base, { withFileTypes: true })) {
+		if (entry.isFile()) continue;
+		JSON.parse(readFileSync(join(base, entry.name, "manifest.json"), "utf8"));
+		const path = join(base, entry.name, "qa", "open.json");
+		if (!existsSync(path)) continue;
+		const open = JSON.parse(readFileSync(path, "utf8"));
+		if (!Number.isInteger(open?.round) || !TREE_ID.test(String(open?.tree)) || typeof open?.copy !== "string") {
+			throw new Error(`${STATE_DIR}/runs/${entry.name}/qa/open.json is not an open round`);
+		}
+		found.push(entry.name);
+	}
+	return found;
+}
+
+// The approved driver of the one open round, or why there is none.
+function qaDriver(root, rounds) {
+	if (rounds.length !== 1) return { problem: `this needs one open QA round in the worktree, and there are ${rounds.length}` };
+	const [runId] = rounds;
+	const manifest = readManifest(root, runId);
+	if (!["approved", "running"].includes(manifest.state) || !approvalStatus(root, manifest).valid) {
+		return { problem: "the run of the open round has no valid approval" };
+	}
+	const driver = approvedRunPlan(root, manifest)?.qa;
+	return driver ? { runId, driver } : { problem: "the approved plan of the run has no QA driver" };
+}
+
+function qaBashProblem(root, cwd, rounds, command) {
+	const words = plainWords(command);
+	if (words === null || words.length === 0) {
+		return "Bash takes one plain command: no pipe, chain, redirection, substitution, glob, brace, ~ or variable";
+	}
+	const [program, ...args] = words;
+	if (program === "aria") {
+		if (args.length !== 5 || args.slice(0, 3).join(" ") !== "run qa drive") return "the one aria command it has is run qa drive <run> <step>";
+		const found = qaDriver(root, rounds);
+		if (found.problem) return found.problem;
+		const [runId, step] = args.slice(3);
+		if (runId !== found.runId) return "that run is not the one of the open round";
+		return Object.hasOwn(found.driver.steps, step) ? null : "the approved plan has no such step";
+	}
+	if (!QA_PROGRAMS.has(program)) return `${program} is not one of its commands (cat, head, ls, grep, rg, aria run qa drive)`;
+	return qaPathProblem(root, cwd, cwd) ?? qaReadProblem(root, cwd, program, args);
+}
+
+// Only `http:` or `https:`, with no user, on loopback or a host of the plan
+// (SEC-0032-P12).
+function qaUrlProblem(value, hosts) {
+	const refused = "the url is not on a loopback address or a host of the approved plan";
+	if (typeof value !== "string" || !/^https?:\/\//i.test(value) || /[\\\s]/.test(value)) return refused;
+	let url;
+	try {
+		url = new URL(value);
+	} catch {
+		return refused;
+	}
+	if (!["http:", "https:"].includes(url.protocol) || url.username !== "" || url.password !== "") return refused;
+	const host = url.hostname;
+	const loopback = host === "localhost" || host === "[::1]" || /^127\.\d+\.\d+\.\d+$/.test(host);
+	return loopback || hosts.includes(host) ? null : refused;
+}
+
+function qaArgumentProblem(value, hosts, depth = 0) {
+	if (depth > 20) return "the arguments are nested too deep";
+	if (value === null || typeof value !== "object") return null;
+	for (const [name, child] of Object.entries(value)) {
+		if (!Array.isArray(value)) {
+			if (!BROWSER_ARGUMENTS.has(name)) return `the argument "${name}" is not in the allow list`;
+			const problem = name === "url" ? qaUrlProblem(child, hosts) : null;
+			if (problem) return problem;
+		}
+		const problem = qaArgumentProblem(child, hosts, depth + 1);
+		if (problem) return problem;
+	}
+	return null;
+}
+
+function qaProblem(payload, root) {
+	const tool = payload.tool_name ?? "";
+	const input = payload.tool_input ?? {};
+	const cwd = payload.cwd || root;
+	// Read first, for every call: a broken config or run refuses them all.
+	loadConfig(root);
+	const rounds = qaOpenRounds(root);
+	if (typeof input !== "object" || Array.isArray(input)) return "the arguments are not an object";
+	if (tool === "ToolSearch") return null;
+	if (tool === "Read") return qaPathProblem(root, cwd, input.file_path);
+	if (tool === "Grep") return qaGrepProblem(root, cwd, input);
+	if (tool === "Glob") return qaFindProblem(root, cwd, input);
+	if (tool === "Bash") {
+		const command = String(input.command ?? "");
+		if (namesApprovalChannel(command, cwd)) return "the approval channel is not called through Bash";
+		return qaBashProblem(root, cwd, rounds, command);
+	}
+	if (!tool.startsWith("mcp__")) return `${tool || "this tool"} is not one of its tools`;
+	const found = qaDriver(root, rounds);
+	if (found.problem) return found.problem;
+	if (!found.driver.browser_tools.includes(tool)) return `the approved plan does not name ${tool}`;
+	return qaArgumentProblem(input, found.driver.hosts);
+}
+
+function decideQa(payload, { root }) {
+	// R1.14: the one exception, compared exactly and decided before any state
+	// is read. It only sends text to the session that started the agent.
+	if (payload.tool_name === "SubagentHandback") return null;
+	try {
+		const problem = qaProblem(payload, root);
+		return problem ? deny(`qa: ${problem}`) : null;
+	} catch (error) {
+		// SEC-0032-P2: a call the guard cannot decide is refused.
+		return deny(`qa: the guard cannot decide: ${error.message}`);
+	}
+}
+
 // --- Decision ---------------------------------------------------------------
 
 export function decide(payload, { root }) {
+	// Before anything else: its rule does not depend on a running task.
+	if (payload.agent_type === QA_AGENT) return decideQa(payload, { root });
+	// For anyone else, a tool outside the matcher of the first entry is not
+	// judged, and no state is read.
+	if (!GUARDED_TOOLS.test(payload.tool_name ?? "")) return null;
 	// A Monitor command is a Bash command to every rule (spec 0002, R2.12).
 	const call =
 		payload.tool_name === "Monitor" && typeof payload.tool_input?.command === "string"
@@ -1436,7 +1789,9 @@ function runHook() {
 		// Nor does a failed check let a subagent publish (spec 0002, R4.1).
 		const publishes = payload.agent_id && /\b(git|gh|aria)\b/.test(String(payload.tool_input?.command ?? ""));
 		result =
-			running || publishes || WRITE_TOOLS.includes(payload.tool_name) ? deny(`internal error: ${error.message}`) : null;
+			running || publishes || WRITE_TOOLS.includes(payload.tool_name) || payload.agent_type === QA_AGENT
+				? deny(`internal error: ${error.message}`)
+				: null;
 	}
 	if (result) process.stdout.write(JSON.stringify(result));
 }

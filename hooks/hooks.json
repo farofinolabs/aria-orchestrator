@@ -1,5 +1,6 @@
 {
   "description": "ARIA guards: approval channel, tool territory, push gate.",
+  "modules": ["./conversation-rows.mjs"],
   "hooks": {
     "UserPromptSubmit": [
       {
@@ -40,6 +41,16 @@
             "type": "command",
             "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/question-hook.mjs\" || exit 2",
             "timeout": 10
+          }
+        ]
+      },
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/tool-guard.mjs\" || exit 2",
+            "timeout": 15
           }
         ]
       }

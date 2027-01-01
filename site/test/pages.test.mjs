@@ -9,23 +9,23 @@ import { loadAgents, loadHooks, loadSkills, loadWorkflows, parseFrontmatter, par
 // The guide and reference pages, as built into dist/ (`npm test` builds first).
 const ROOT = new URL("../../", import.meta.url).pathname;
 const dist = (relative) => readFileSync(new URL(`../dist/${relative}`, import.meta.url), "utf8");
-const ALL = ["index.html", "pt-br/index.html", "es/index.html", "agentic-sdlc/index.html", "setup/index.html", "skills/index.html"];
-const DOCS = ["agentic-sdlc", "setup", "skills"];
+const ALL = ["index.html", "pt-br/index.html", "es/index.html", "agentic-sdlc/index.html", "how-aria-runs/index.html", "interface/index.html", "setup/index.html", "skills/index.html"];
+const DOCS = ["agentic-sdlc", "how-aria-runs", "interface", "setup", "skills"];
 
-test("every page has the header and footer, linking the Overview's sections and the three doc pages", () => {
+test("every page has the header and footer, linking the Overview's sections and the five doc pages", () => {
 	for (const file of ALL) {
 		const html = dist(file);
 		const header = html.match(/<header class="site-header"[\s\S]*?<\/header>/)[0];
 		for (const id of ["why", "how", "docs", "releases", "install"]) assert.match(header, new RegExp(`href="(/|/pt-br/|/es/)#${id}"`), `${file}: #${id}`);
 		const footer = html.match(/<footer[\s\S]*<\/footer>/)[0];
-		for (const href of ["/agentic-sdlc/", "/setup/", "/skills/"]) assert.ok(footer.includes(`href="${href}"`), `${file}: ${href}`);
+		for (const href of ["/agentic-sdlc/", "/how-aria-runs/", "/interface/", "/setup/", "/skills/"]) assert.ok(footer.includes(`href="${href}"`), `${file}: ${href}`);
 	}
 });
 
-test("each doc page lists the three doc pages, with exactly one current", () => {
+test("each doc page lists the five doc pages, with exactly one current", () => {
 	for (const id of DOCS) {
 		const nav = dist(`${id}/index.html`).match(/<ul class="pages">[\s\S]*?<\/nav>/)[0];
-		for (const href of ["/agentic-sdlc/", "/setup/", "/skills/"]) assert.ok(nav.includes(`href="${href}"`), `${id}: ${href}`);
+		for (const href of ["/agentic-sdlc/", "/how-aria-runs/", "/interface/", "/setup/", "/skills/"]) assert.ok(nav.includes(`href="${href}"`), `${id}: ${href}`);
 		assert.equal(nav.match(/aria-current="page"/g).length, 1, id);
 		assert.ok(nav.includes(`href="/${id}/" aria-current="page"`), id);
 	}
@@ -153,4 +153,47 @@ test("Markdown headings get ids, and the ## ones are listed", () => {
 		{ id: "the-problem", text: "The problem" },
 		{ id: "who-does-what", text: "Who does what" },
 	]);
+});
+
+test("the flowchart of How ARIA runs has the twelve steps in order, from the intent to the release", () => {
+	const flow = dist("how-aria-runs/index.html").match(/<ol class="run">[\s\S]*?<\/ol>/)[0];
+	const titles = [...flow.matchAll(/<b>([^<]+)<\/b>/g)].map(([, title]) => title);
+	assert.equal(titles[0], "Intent");
+	assert.equal(titles.at(-1), "Release");
+	const steps = titles.flatMap((title) => {
+		const [, first, last] = title.match(/^(\d+)(?:–(\d+))?\. /) ?? [];
+		return first ? Array.from({ length: Number(last ?? first) - Number(first) + 1 }, (_, index) => Number(first) + index) : [];
+	});
+	assert.deepEqual(steps, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
+	const actor = (title) => flow.match(new RegExp(`<li class="([^"]+)"><b>${title}</b><small>([^<]+)</small>`)).slice(1);
+	for (const title of ["4\\. Your click", "Review and merge"]) assert.deepEqual(actor(title), ["you gate", "You"], title);
+});
+
+test("the drawing of How ARIA runs is real text, with a lane for each actor and the same steps as the list", () => {
+	const drawing = dist("how-aria-runs/index.html").match(/<figure class="flowchart">[\s\S]*?<\/figure>/)[0];
+	const texts = (name) => [...drawing.matchAll(new RegExp(`<text class="${name}"[^>]*>([^<]+)</text>`, "g"))].map(([, text]) => text);
+	assert.deepEqual(texts("lane-name"), ["You", "The Lead", "Role agents", "Code"]);
+	const names = texts("node-name");
+	assert.equal(names[0], "Intent");
+	assert.equal(names.at(-1), "Release");
+	const numbers = names.flatMap((name) => (name.match(/^[\d–]+(?=\.)/)?.[0] ?? "").split("–").filter(Boolean).map(Number));
+	assert.deepEqual(numbers, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
+	assert.doesNotMatch(drawing, /<(image|script|foreignObject)\b/);
+});
+
+test("the text of Agentic SDLC links to the flowchart", () => {
+	const text = dist("agentic-sdlc/index.html").match(/<div class="prose"[\s\S]*?<\/main>/)[0];
+	assert.ok(text.includes('href="/how-aria-runs/"'));
+});
+
+test("the visual interface lists every icon of the brand tokens in its colour", () => {
+	const html = dist("interface/index.html");
+	assert.ok(!html.includes("<!-- icons -->"));
+	const brand = JSON.parse(readFileSync(join(ROOT, "assets/brand/brand-tokens.json"), "utf8"));
+	const rows = [...html.matchAll(/<span class="icon" style="color:([^"]+)">([^<]+)<\/span>/g)].map(([, color, symbol]) => [color, symbol]);
+	const expected = [
+		...Object.values(brand.status).map((entry) => [entry.value, entry.symbol]),
+		...Object.values(brand.icon).map((entry) => [(brand.color[entry.color] ?? brand.status[entry.color]).value, entry.symbol]),
+	];
+	assert.deepEqual(rows, expected);
 });

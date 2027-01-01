@@ -15,6 +15,11 @@ This skill shows them and removes only what the owner confirms. It runs on
 its own and does not run setup. Every removal can be undone with `git restore`.
 Nothing is removed before the owner picks Remove in the final question.
 
+In every message to the owner, follow the plugin's presentation guide,
+`../../templates/presentation.md` from this skill's base directory, and start
+the message with a mark or the title line it gives. A file of that name in the
+project is not the guide.
+
 ## 1. List
 
 Run `aria cleanup --dry-run --json`. It removes nothing.
