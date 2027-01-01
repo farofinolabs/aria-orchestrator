@@ -6,18 +6,42 @@
 ## 1. Approach
 
 ```text
-hooks/tool-guard.mjs           ── R1 to R4  one check for `sort`, bounded work,
-                                            more spellings of the same paths
-lib/workflow-check.mjs         ── R5.1      the time limit of `meta`
-lib/run-evidence.mjs           ── R5.2      the time limit of `git`
-test/release-gate.test.mjs     ── R5.3      the two copies in `project()`
+hooks/tool-guard.mjs           ── R1 to R4    one check for `sort`, bounded
+                                              work, more spellings of the same
+                                              paths
+lib/shell-tokens.mjs           ── R2.1        the heredoc reader in linear time
+lib/push-gate.mjs              ── R2.1        the brace test in linear time
+lib/git-time.mjs (new)         ── R2.4, R5.2  the time limit of `git`
+lib/run-evidence.mjs           ── R5.2        uses it
+lib/approval-registry.mjs      ── R2.4, R5.2  uses it
+lib/run-state.mjs              ── R5.4        a timeout is not "no worktree"
+lib/workflow-check.mjs         ── R5.1        the time limit of `meta`
+test/release-gate.test.mjs     ── R5.3        the two copies in `project()`
 ```
+
+T3 (the time limits) comes before T2 (the guard), because the guard uses
+`lib/git-time.mjs`.
 
 ## 2. Read-only `sort` (R1)
 
-`SORT_WRITES` moves from `onlyReads` into `auditorSegmentProblem`, and
-`onlyReads` becomes that check alone. The words after `--` are operands, not
-options, so `sort -- -o` reads a file named `-o`.
+One check replaces `SORT_WRITES` in `onlyReads` and the `-o` test of
+`PLAIN_READ` for `sort`. `auditorSegmentProblem` calls it, and `onlyReads`
+becomes `auditorSegmentProblem` alone.
+
+It is an allow list, so an option it does not know is denied:
+
+- flags without a value, alone or in a cluster: `b d f g h i M n R r s u V c C
+  m z`, and their full long names;
+- `-k`, `-t` and `-S`, with the value attached or in the next word, and
+  `--key=`, `--field-separator=` and `--buffer-size=` with the value attached.
+  A separate value that starts with `-` is denied, so a `--` is never taken as
+  a value and as the end of the options at once (R1.4);
+- after a `--` that is not a value, every word is an operand, so `sort -- -o`
+  reads a file named `-o`. Before it, an option after an operand still counts.
+
+`shellTokens` drops the outer quotes and splits `"-"o` in two, so the text of
+the segment is checked as well: a brace expansion, a `$`, a backslash or a
+quote inside a word is denied (R1.5).
 
 ## 3. Bounded work (R2)
 
@@ -25,19 +49,36 @@ options, so `sort -- -o` reads a file named `-o`.
   which backtracks for ever on many `*`. `namesApprovalChannel` uses
   `globMatches` of spec 0030 instead, which keeps a set of positions and does
   not backtrack. Neighbouring `*` become one first.
+- `globMatches` reads a bracket class literally, and `componentPattern` did
+  not. To deny what is denied today (R2.3), every expansion is normalised
+  before the match: a variable, a brace or a `*` becomes `*`, and a `?` or any
+  bracket class becomes `?`.
+- Two regular expressions outside the hook take quadratic time: `INTERPRETER`
+  in `lib/shell-tokens.mjs` and the brace test of `lexShell` in
+  `lib/push-gate.mjs`. T2 makes both linear with the same answers. Any other
+  one that the 100 KB examples show is fixed in the same three files.
 - One counter for the whole call covers the words that braces expand to, the
   directories read and the paths resolved. Repeated words and directories are
-  read once. Past the limit the guard denies the call (R2.2).
+  read once, and the git common dir is asked for once per root.
 - The length is checked before anything else is read.
+- Past the limit `decide` **returns** a denial (R2.2). It does not throw: the
+  `catch` of `runHook` lets some calls through while no task runs.
+- The hook sets the limit of `lib/git-time.mjs` to 5 seconds for all its `git`
+  commands together, because Claude Code stops it at 15. A timeout always
+  denies, also in the `catch` of `runHook`, which then asks `git` nothing more
+  (R2.4).
 
 ## 4. More spellings (R3, R4)
 
 - **R3.1:** each component of an operand that holds a glob is held against
   `.git` with `globMatches`, only when it starts with a literal dot or a class
   that has one, as a shell does by default. No directory is read.
-- **R3.2, R3.3:** `operandPaths` also returns the text after `=`. The shell
-  reader of spec 0030 (R3) already hands over the string of `bash -c`;
-  `gitDirProblem` reads those commands too.
+- **R3.2:** `operandPaths` also returns the text after `=`.
+- **R3.3:** new work. `simpleCommands`, which `gitDirProblem` reads, does not
+  open the string of `bash -c`; only `invocationsOf` of `lib/push-gate.mjs`
+  does, for `git` and `gh` calls. The hook opens the string itself, as
+  `ariaSubcommands` does, past the wrappers it already knows and with a fixed
+  depth. Deeper than that is denied.
 - **R3.4:** literal assignments of the same call are kept in a map and put in
   place of the variable before the operand is resolved.
 - **R4.1:** a group or a `^`/`~` operator makes the component unknown: it is
@@ -48,18 +89,34 @@ options, so `sort -- -o` reads a file named `-o`.
 
 ## 5. Time limits (R5)
 
-`hardenedGit` passes `timeout: 120_000` to `execFileSync`; its error is
-rewritten to name the command. The two `git archive` calls of
-`lib/run-evidence.mjs` do not go through `hardenedGit`, and get the same limit
-and the same error. A caller of `hardenedGit` can ask for a shorter `timeout`:
-the tool guard asks for 5 seconds, because its hook is stopped at 15, and a
-failure there denies the call. T2 passes that value; T3 makes `hardenedGit`
-honour it. The plain `git` calls of `lib/release.mjs`, `lib/push-gate.mjs` and
-`bin/aria.mjs` take no part in the checks of `accept` and stay as they are.
+`lib/git-time.mjs` holds the limit of the process, 120 seconds for each `git`
+command by default, and a way to replace it with one total for all of them,
+which the tool guard and the tests use. It has no dependency on another module
+of `lib/`. Three callers use it:
 
-A verification command has its own limit and does not go through it. The hang of R5.2 was not reproduced: the call is the
-same as before spec 0030, and its cause is unknown. The limit turns a hang
-into an error; it does not fix the cause.
+- `hardenedGit` in `lib/run-evidence.mjs`;
+- the two `git archive` calls of the same file, which do not go through
+  `hardenedGit`;
+- `resolveCommonDir` in `lib/approval-registry.mjs`. It returns `null` on a
+  failure, and the guard skips its registry check on `null`, so a timeout
+  throws instead. Every other failure still returns `null`.
+
+A command past its limit is stopped with `SIGKILL`, since a `git` that hangs
+may ignore `SIGTERM`. Only that error is rewritten to name the command, and it
+keeps `code`, `status` and `stderr`: `lib/release.mjs`, `lib/cleanup.mjs`,
+`lib/spec-worktree.mjs` and `lib/impact.mjs` read them on other failures.
+
+`worktreeRoots` in `lib/run-state.mjs` answers a failure with the current
+worktree only. It throws a timeout on, so that a cleanup does not miss a run of
+another worktree (R5.4).
+
+The plain `git` calls of `lib/release.mjs`, `lib/push-gate.mjs` and
+`bin/aria.mjs` take no part in the checks of `accept` and stay as they are. A
+verification command has its own limit.
+
+The hang of R5.2 was not reproduced: the call is the same as before spec 0030,
+and its cause is unknown. The limit turns a hang into an error; it does not fix
+the cause.
 
 ## 6. Risks and alternatives considered
 
@@ -67,10 +124,17 @@ into an error; it does not fix the cause.
   slows every honest call that meets it.
 - **Refuse every glob of a subagent:** rejected. It would refuse ordinary
   work, such as `ls test/*.mjs`.
+- **A fixed 5 seconds for `resolveCommonDir` everywhere:** rejected. A busy
+  machine would refuse a correct task, against R5.1.
+- **T1 edits a test that verifies it** (SEC-0035-P9): accepted. The final
+  `security` review reads the change to `test/release-gate.test.mjs` and
+  confirms that only the two copies of `project()` and their helper changed,
+  with the same number of tests.
 - **Known limits kept:** a program or a script that builds the path itself, a
   variable set outside the call, and a symbolic link to a channel file.
-- **New false refusals:** `find hooks -name '*.mjs' -exec wc -l {} +` and an
-  operand such as `.g*`.
+- **New false refusals:** `find hooks -name '*.mjs' -exec wc -l {} +`, an
+  operand such as `.g*`, and for a read-only agent a `sort` with a less common
+  option (`--parallel=4`) or a `$` (`sort -t $'\t' a`).
 
 ## 7. Migrations and rollout
 
@@ -80,5 +144,6 @@ No stored data. Rollback: revert the commit.
 
 The tests of T1 run the hook with crafted input. R2 measures the time of each
 example and allows 2 seconds; R2.3 replays the denied commands of the existing
-guard tests. R5.2 is proven with a stand-in `git` that never ends and a short
-limit given by the test.
+guard tests, with the bracket forms added. R2.4, R5.2 and R5.4 are proven with
+a stand-in `git` that never ends and ignores `SIGTERM`, and a short limit given
+by the test.

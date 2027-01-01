@@ -28,6 +28,9 @@ closes both groups.
 - SEC-0002-P57, P58, P60 and P61, which stay known risks.
 - SEC-0030-F11 and F12, documented limits of spec 0030.
 - #107 (Windows path aliases).
+- A brace expansion that hides an option of `git` or `rg` from the read-only
+  check (`{--output=x,--stat}`). The pre-review read this in the code and did
+  not run it; it needs its own check.
 
 ## 4. User stories and acceptance criteria
 
@@ -42,18 +45,30 @@ closes both groups.
   `sort -- -o` SHALL stay allowed to a read-only agent.
 - **R1.3** The exemption of spec 0030 R4.2 for commands that only read SHALL
   use the same check, so that the two never differ.
+- **R1.4** A `--` that is the value of the option before it SHALL NOT end the
+  options: `sort --random-source -- -o out a` is denied (SEC-0035-P1).
+- **R1.5** IF a word of a read-only agent's `sort` holds a brace expansion, a
+  `$`, a backslash, or a quote inside the word (`sort {-o,out} a`,
+  `sort -{o,r} a`, `sort $F a`, `sort \-o out a`, `sort "-"o out a`), THEN the
+  guard SHALL deny the call (SEC-0035-P2).
 
 ### R2. As the owner, I want the guard to answer in time, so that no input makes it give no decision
 
 - **R2.1** The tool guard SHALL decide in under 2 seconds on any Bash command
   of up to 100 KB, on a machine that is not overloaded. Examples: `ls` with a
   word of 24 `*`, 150 words `/usr/bin/q*{,,,}`, 200 option clusters with
-  braces and 5,000 plain operands (SEC-0030-F4, F5).
+  braces and 5,000 plain operands (SEC-0030-F4, F5), and at 100 KB `cat <<E`
+  followed by `;` and `ls {` followed by `,` (SEC-0035-P3). This holds for the
+  main session and for a subagent.
 - **R2.2** IF a command needs more work than a fixed limit, or is longer than
   100 KB, THEN the guard SHALL deny it and say that it is too long or too
-  complex to check.
+  complex to check, for every actor and also while no task runs.
 - **R2.3** For every command within the limit, the guard SHALL deny what it
-  denies today.
+  denies today. This includes a channel file name with a letter written as a
+  bracket class, such as `[$x]` or `[xyz]` (SEC-0035-P4).
+- **R2.4** IF the `git` commands that the tool guard runs for one call do not
+  end within 5 seconds in total, THEN the guard SHALL deny the call
+  (SEC-0035-P5).
 
 ### R3. As the owner, I want a path into `.git` seen however it is written, so that a task does not change the repository's own files
 
@@ -65,7 +80,9 @@ closes both groups.
 - **R3.2** The value of a `key=value` operand SHALL be judged as an operand:
   `make OUT=.git/x`, `/bin/dd of=.git/x` and `command dd of=.git/x` are denied.
 - **R3.3** The command string of a shell called with `-c` in any cluster of
-  options (`bash -lc 'cp a .git/x'`) SHALL be judged as a command.
+  options (`bash -lc 'cp a .git/x'`) SHALL be judged as a command, also behind
+  a wrapper (`env bash -lc '...'`) and in a shell inside a shell. Nesting
+  deeper than a fixed limit SHALL be denied.
 - **R3.4** IF such an operand holds a variable assigned a literal value in the
   same call (`F=.git/x; tool $F`), or a substitution whose text names `.git`,
   THEN the guard SHALL deny the call.
@@ -88,15 +105,19 @@ closes both groups.
 - **R5.1** Reading the `meta` of a workflow SHALL NOT fail because the machine
   is slow: the limit of 50 ms in `lib/workflow-check.mjs` becomes 5 seconds. A
   `meta` that never ends SHALL still be refused.
-- **R5.2** IF a `git` command run by the controller does not end within 2
-  minutes, THEN the controller SHALL stop it and fail with an error that names
-  the command. `aria run accept` then accepts nothing and writes no evidence
-  for that check. (Seen once: `git add --pathspec-from-file=-` waited on its
-  input for 80 minutes.)
+- **R5.2** IF a `git` command that the checks of `aria run accept` depend on
+  does not end within 2 minutes, THEN the controller SHALL stop it and fail
+  with an error that names the command. `aria run accept` then accepts nothing
+  and writes no evidence for that check. Any other failure of `git` SHALL be
+  reported as it is today. (Seen once: `git add --pathspec-from-file=-` waited
+  on its input for 80 minutes.)
 - **R5.3** The two fixture copies in `project()` of
   `test/release-gate.test.mjs` SHALL NOT fail when git removes a file of
   `.git/objects` while it is copied. (The copy that failed in #143, in
   `buildTemplate`, was removed by commit db233f9 in 3.0.0.)
+- **R5.4** IF listing the worktrees of the repository passes the time limit,
+  THEN the command SHALL fail instead of continuing as if there were no other
+  worktree (SEC-0035-P7).
 
 ## 5. Constraints and assumptions
 
@@ -115,3 +136,6 @@ Taken by the owner on 2027-01-01, after the reality check against 3.0.0:
    that use a variable.
 2. The limit of R5.2 is 2 minutes.
 3. R5.3 covers only the two copies left in `project()`.
+4. The spec takes in the findings SEC-0035-P1 to P9 of the `security`
+   pre-review, and R5.2 covers only the `git` commands that `accept` and the
+   tool guard depend on.

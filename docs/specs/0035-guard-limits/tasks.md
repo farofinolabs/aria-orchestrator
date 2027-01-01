@@ -8,12 +8,16 @@
 
 ## Tasks
 
-- [ ] **T1** Write the failing tests and mend the fixture copy (`test`) → R1.1, R1.2, R1.3, R2.1, R2.2, R2.3, R3.1, R3.2, R3.3, R3.4, R4.1, R4.2, R4.3, R5.1, R5.2, R5.3
+- [ ] **T1** Write the failing tests and mend the fixture copy (`test`) → R1.1, R1.2, R1.3, R1.4, R1.5, R2.1, R2.2, R2.3, R2.4, R3.1, R3.2, R3.3, R3.4, R4.1, R4.2, R4.3, R5.1, R5.2, R5.3, R5.4
 
   - `test/guard-limits.test.mjs` (R1 to R4): both sides of each criterion,
-    with every example of the text.
-  - `test/controller-limits.test.mjs` (R5.1, R5.2): R5.2 also for the two
-    `git archive` calls, and for the shorter limit a caller asks for.
+    with every example of the text. R2.1 as the main session and as a
+    subagent; R2.2 also with no run.
+  - `test/controller-limits.test.mjs` (R5.1, R5.2, R5.4): R5.2 for
+    `hardenedGit`, the two `git archive` calls and `resolveCommonDir`, and for
+    a failure that is not a timeout, which keeps its `status` and `stderr`. The
+    limits come from `lib/git-time.mjs` (design.md section 5). This file does
+    not use the tool guard: T3 is verified before T2.
   - `test/release-gate.test.mjs` (R5.3): only how `project()` copies the
     fixture may change. Every case keeps its assertions.
 
@@ -33,39 +37,48 @@
     - node --test test/release-gate.test.mjs
   ```
 
-- [ ] **T2** Bound the guard's work and close the gaps (`engine`) → R1.1, R1.2, R1.3, R2.1, R2.2, R2.3, R3.1, R3.2, R3.3, R3.4, R4.1, R4.2, R4.3
+- [ ] **T2** Bound the guard's work and close the gaps (`engine`) → R1.1, R1.2, R1.3, R1.4, R1.5, R2.1, R2.2, R2.3, R2.4, R3.1, R3.2, R3.3, R3.4, R4.1, R4.2, R4.3
 
-  As in design.md sections 2 to 4.
+  As in design.md sections 2 to 4. In `lib/shell-tokens.mjs` and
+  `lib/push-gate.mjs` only the slow expressions change, with the same answers.
 
   ```yaml task-meta
   id: T2
-  depends_on: [T1]
+  depends_on: [T1, T3]
   allowed_paths:
     - hooks/tool-guard.mjs
+    - lib/shell-tokens.mjs
+    - lib/push-gate.mjs
   verification:
     - node --test test/guard-limits.test.mjs
     - node --test test/guard-followups.test.mjs
     - node --test test/tool-guard.test.mjs
+    - node --test test/push-gate.test.mjs
   ```
 
-- [ ] **T3** Put time limits where a check can hang (`engine`) → R5.1, R5.2
+- [ ] **T3** Put time limits where a check can hang (`engine`) → R5.1, R5.2, R5.4
 
-  As in design.md section 5.
+  As in design.md section 5. Runs before T2, which uses `lib/git-time.mjs`.
 
   ```yaml task-meta
   id: T3
-  depends_on: [T2]
+  depends_on: [T1]
   allowed_paths:
+    - lib/git-time.mjs
     - lib/workflow-check.mjs
     - lib/run-evidence.mjs
+    - lib/approval-registry.mjs
+    - lib/run-state.mjs
   verification:
     - node --test test/controller-limits.test.mjs
     - node --test test/run-evidence.test.mjs
+    - node --test test/run-state.test.mjs
+    - node --test test/question-hook.test.mjs
     - node --test test/workflow-throws.test.mjs
     - node bin/aria.mjs validate workflows
   ```
 
-- [ ] **T4** Describe the changes and the new refusals (`content`) → R1.1, R2.2, R3.1, R4.3, R5.2
+- [ ] **T4** Describe the changes and the new refusals (`content`) → R1.1, R1.5, R2.2, R2.4, R3.1, R4.3, R5.2
 
   Entries under `## Unreleased` in `CHANGELOG.md`, with the false refusals of
   design.md section 6. The README changes only where it describes these
@@ -81,7 +94,7 @@
     - node bin/aria.mjs validate contracts
   ```
 
-- [ ] **T5** Run the full suite on the integrated change (`test`) → R1.1, R2.1, R2.3, R3.1, R4.1, R5.1, R5.2, R5.3
+- [ ] **T5** Run the full suite on the integrated change (`test`) → R1.1, R2.1, R2.3, R2.4, R3.1, R4.1, R5.1, R5.2, R5.3, R5.4
 
   Writes nothing.
 
@@ -97,5 +110,6 @@
 ## Done criteria
 
 - [ ] Every R#.# verified, or listed as unverified with the reason.
-- [ ] No open Critical or High finding in the final `security` review.
+- [ ] No open Critical or High finding in the final `security` review, which
+      also reads the change to `test/release-gate.test.mjs` (SEC-0035-P9).
 - [ ] `Status:` updated in the three files at close-out, by the Lead.
