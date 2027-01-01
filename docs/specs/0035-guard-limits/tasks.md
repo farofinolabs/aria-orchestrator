@@ -14,9 +14,10 @@
     with every example of the text. R2.1 as the main session and as a
     subagent; R2.2 also with no run.
   - `test/controller-limits.test.mjs` (R5.1, R5.2, R5.4): R5.2 for
-    `hardenedGit`, the two `git archive` calls and `resolveCommonDir`, and for
-    a failure that is not a timeout, which keeps its `status` and `stderr`. The
-    limits come from `lib/git-time.mjs` (design.md section 5). This file does
+    `hardenedGit`, the two `git archive` calls, `resolveCommonDir`,
+    `ownBranches` and `defaultBase`; for `worktree add`, which has no limit;
+    and for a failure that is not a timeout, which keeps its `status` and
+    `stderr`. The limits come from `lib/git-time.mjs` (design.md section 5). This file does
     not use the tool guard: T3 is verified before T2.
   - `test/release-gate.test.mjs` (R5.3): only how `project()` copies the
     fixture may change. Every case keeps its assertions.
@@ -41,6 +42,7 @@
 
   As in design.md sections 2 to 4. In `lib/shell-tokens.mjs` and
   `lib/push-gate.mjs` only the slow expressions change, with the same answers.
+  The handoff lists every expression that was checked (SEC-0035-D1).
 
   ```yaml task-meta
   id: T2
@@ -53,12 +55,15 @@
     - node --test test/guard-limits.test.mjs
     - node --test test/guard-followups.test.mjs
     - node --test test/tool-guard.test.mjs
+    - node --test test/qa-guard.test.mjs
+    - node --test test/spec-worktree-guard.test.mjs
     - node --test test/push-gate.test.mjs
   ```
 
 - [ ] **T3** Put time limits where a check can hang (`engine`) → R5.1, R5.2, R5.4
 
-  As in design.md section 5. Runs before T2, which uses `lib/git-time.mjs`.
+  As in design.md section 5. Runs before T2, which uses `lib/git-time.mjs`. In
+  `lib/push-gate.mjs` only `defaultBase` changes.
 
   ```yaml task-meta
   id: T3
@@ -69,11 +74,15 @@
     - lib/run-evidence.mjs
     - lib/approval-registry.mjs
     - lib/run-state.mjs
+    - lib/push-gate.mjs
+    - lib/spec-worktree.mjs
   verification:
     - node --test test/controller-limits.test.mjs
     - node --test test/run-evidence.test.mjs
     - node --test test/run-state.test.mjs
     - node --test test/question-hook.test.mjs
+    - node --test test/push-gate.test.mjs
+    - node --test test/spec-worktree-cli.test.mjs
     - node --test test/workflow-throws.test.mjs
     - node bin/aria.mjs validate workflows
   ```

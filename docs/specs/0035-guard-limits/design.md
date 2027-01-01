@@ -10,12 +10,14 @@ hooks/tool-guard.mjs           ── R1 to R4    one check for `sort`, bounded
                                               work, more spellings of the same
                                               paths
 lib/shell-tokens.mjs           ── R2.1        the heredoc reader in linear time
-lib/push-gate.mjs              ── R2.1        the brace test in linear time
+lib/push-gate.mjs              ── R2.1, R5.2  the brace test in linear time;
+                                              the limit in `defaultBase`
 lib/git-time.mjs (new)         ── R2.4, R5.2  the time limit of `git`
 lib/run-evidence.mjs           ── R5.2        uses it
 lib/approval-registry.mjs      ── R2.4, R5.2  uses it
 lib/run-state.mjs              ── R5.4        a timeout is not "no worktree"
-lib/workflow-check.mjs         ── R5.1        the time limit of `meta`
+lib/spec-worktree.mjs          ── R5.2        `worktree add` has no limit
+lib/workflow-check.mjs         ── R5.1        both time limits of `meta`
 test/release-gate.test.mjs     ── R5.3        the two copies in `project()`
 ```
 
@@ -55,8 +57,12 @@ quote inside a word is denied (R1.5).
   bracket class becomes `?`.
 - Two regular expressions outside the hook take quadratic time: `INTERPRETER`
   in `lib/shell-tokens.mjs` and the brace test of `lexShell` in
-  `lib/push-gate.mjs`. T2 makes both linear with the same answers. Any other
-  one that the 100 KB examples show is fixed in the same three files.
+  `lib/push-gate.mjs`. T2 makes both linear with the same answers.
+- Inside the hook, `EXPANSION`, the brace and `${...}` expressions and
+  `LEAD_ONLY_RUN` rescan the rest of the text for each opening that is never
+  closed, or for each `aria`. T2 goes through every regular expression that the
+  guard runs on the whole command or on a word of any length, in the same three
+  files, and makes each one linear or bounds its input (SEC-0035-D1).
 - One counter for the whole call covers the words that braces expand to, the
   directories read and the paths resolved. Repeated words and directories are
   read once, and the git common dir is asked for once per root.
@@ -90,16 +96,28 @@ quote inside a word is denied (R1.5).
 ## 5. Time limits (R5)
 
 `lib/git-time.mjs` holds the limit of the process, 120 seconds for each `git`
-command by default, and a way to replace it with one total for all of them,
-which the tool guard and the tests use. It has no dependency on another module
-of `lib/`. Three callers use it:
+command by default. It has no dependency on another module of `lib/`, and
+exports:
+
+- `setGitTimeLimit({ perCommand, total })`, in milliseconds. `total` is one
+  limit for all the commands from that call on. This function is the only way
+  to change the limit: never the environment, a config file or the input of a
+  hook (SEC-0035-D4). The tool guard and the tests call it. R2.4 is tested
+  through the hook with its real 5 seconds;
+- `execGit(args, options)`, which runs `git` under the limit.
+  `options.timeout: null` runs that command without one;
+- `isGitTimeout(error)`.
+
+These callers use it:
 
 - `hardenedGit` in `lib/run-evidence.mjs`;
 - the two `git archive` calls of the same file, which do not go through
   `hardenedGit`;
 - `resolveCommonDir` in `lib/approval-registry.mjs`. It returns `null` on a
   failure, and the guard skips its registry check on `null`, so a timeout
-  throws instead. Every other failure still returns `null`.
+  throws instead. Every other failure still returns `null`;
+- `defaultBase` in `lib/push-gate.mjs`, which `accept` calls to name its own
+  branches.
 
 A command past its limit is stopped with `SIGKILL`, since a `git` that hangs
 may ignore `SIGTERM`. Only that error is rewritten to name the command, and it
@@ -108,9 +126,16 @@ keeps `code`, `status` and `stderr`: `lib/release.mjs`, `lib/cleanup.mjs`,
 
 `worktreeRoots` in `lib/run-state.mjs` answers a failure with the current
 worktree only. It throws a timeout on, so that a cleanup does not miss a run of
-another worktree (R5.4).
+another worktree (R5.4). `ownBranches`, `configDigest` and `defaultBase` read a
+failure of `git` as an answer too (a detached HEAD, a config that does not
+parse, no such branch), and throw a timeout on in the same way (SEC-0035-D2).
+`treeEntryAt` in `lib/validate.mjs` stays as it is: a timeout there ends in a
+refusal, with a less exact reason.
 
-The plain `git` calls of `lib/release.mjs`, `lib/push-gate.mjs` and
+`git worktree add` in `lib/spec-worktree.mjs` writes a whole checkout, and
+stopping it would leave half of one. It runs without a limit (SEC-0035-D3).
+
+The other plain `git` calls of `lib/release.mjs`, `lib/push-gate.mjs` and
 `bin/aria.mjs` take no part in the checks of `accept` and stay as they are. A
 verification command has its own limit.
 

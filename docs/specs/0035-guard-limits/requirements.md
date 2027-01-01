@@ -58,8 +58,9 @@ closes both groups.
   of up to 100 KB, on a machine that is not overloaded. Examples: `ls` with a
   word of 24 `*`, 150 words `/usr/bin/q*{,,,}`, 200 option clusters with
   braces and 5,000 plain operands (SEC-0030-F4, F5), and at 100 KB `cat <<E`
-  followed by `;` and `ls {` followed by `,` (SEC-0035-P3). This holds for the
-  main session and for a subagent.
+  followed by `;`, `ls {` followed by `,` (SEC-0035-P3), and `: ` followed by
+  only `{`, only `[`, only `${` or only `aria ` (SEC-0035-D1). This holds for
+  the main session and for a subagent.
 - **R2.2** IF a command needs more work than a fixed limit, or is longer than
   100 KB, THEN the guard SHALL deny it and say that it is too long or too
   complex to check, for every actor and also while no task runs.
@@ -103,7 +104,7 @@ closes both groups.
 ### R5. As the Lead, I want a check to fail only because of the change, so that I do not repeat a run of many minutes
 
 - **R5.1** Reading the `meta` of a workflow SHALL NOT fail because the machine
-  is slow: the limit of 50 ms in `lib/workflow-check.mjs` becomes 5 seconds. A
+  is slow: both limits of 50 ms in `lib/workflow-check.mjs` become 5 seconds. A
   `meta` that never ends SHALL still be refused.
 - **R5.2** IF a `git` command that the checks of `aria run accept` depend on
   does not end within 2 minutes, THEN the controller SHALL stop it and fail
@@ -138,4 +139,5 @@ Taken by the owner on 2027-01-01, after the reality check against 3.0.0:
 3. R5.3 covers only the two copies left in `project()`.
 4. The spec takes in the findings SEC-0035-P1 to P9 of the `security`
    pre-review, and R5.2 covers only the `git` commands that `accept` and the
-   tool guard depend on.
+   tool guard depend on. The Lead added D1 to D5 of the second pre-review on
+   the same ground, before the plan was approved.
