@@ -12,6 +12,7 @@ hooks/tool-guard.mjs           ── R1 to R4    one check for `sort`, bounded
 lib/shell-tokens.mjs           ── R2.1        the heredoc reader in linear time
 lib/push-gate.mjs              ── R2.1, R5.2  the brace test in linear time;
                                               the limit in `defaultBase`
+lib/run-controller.mjs         ── R5.2        a timeout is not an answer
 lib/git-time.mjs (new)         ── R2.4, R5.2  the time limit of `git`
 lib/run-evidence.mjs           ── R5.2        uses it
 lib/approval-registry.mjs      ── R2.4, R5.2  uses it
@@ -66,7 +67,15 @@ quote inside a word is denied (R1.5).
 - One counter for the whole call covers the words that braces expand to, the
   directories read and the paths resolved. Repeated words and directories are
   read once, and the git common dir is asked for once per root.
-- The length is checked before anything else is read.
+- Loops count as well as expressions (SEC-0035-E1). `lexShell` reads the whole
+  line again for each heredoc on it, and its `bodies` reads the rest of the
+  text again for each heredoc with no end. T2 reads a line once and counts this
+  work in the counter above. The redirection expression with `\d*` in the hook
+  is quadratic on digits.
+- The length, 16 KB, is checked before anything else is read. It is the main
+  defence: at that length the slowest input measured, 39.8 seconds at 100 KB,
+  would take about 1 second by the square of the length, with no code fixed.
+  The fixes above give the margin.
 - Past the limit `decide` **returns** a denial (R2.2). It does not throw: the
   `catch` of `runHook` lets some calls through while no task runs.
 - The hook sets the limit of `lib/git-time.mjs` to 5 seconds for all its `git`
@@ -129,6 +138,16 @@ worktree only. It throws a timeout on, so that a cleanup does not miss a run of
 another worktree (R5.4). `ownBranches`, `configDigest` and `defaultBase` read a
 failure of `git` as an answer too (a detached HEAD, a config that does not
 parse, no such branch), and throw a timeout on in the same way (SEC-0035-D2).
+So do:
+
+- `runVerification` in `lib/run-evidence.mjs`, which records any failure to
+  make the snapshot as `snapshot_unavailable`. On a timeout it throws, so that
+  no evidence is written (SEC-0035-E2);
+- `differentialCheck`, `isTreeId` and `deltaHolds` in `lib/run-controller.mjs`
+  (SEC-0035-E2);
+- `pushConfigProblem` in `lib/push-gate.mjs`, which would take a timeout for a
+  detached HEAD and skip the check of `branch.<name>.merge` (SEC-0035-E3).
+
 `treeEntryAt` in `lib/validate.mjs` stays as it is: a timeout there ends in a
 refusal, with a less exact reason.
 
@@ -155,9 +174,12 @@ the cause.
   `security` review reads the change to `test/release-gate.test.mjs` and
   confirms that only the two copies of `project()` and their helper changed,
   with the same number of tests.
+- **A limit of 100 KB:** rejected by the owner. It depends on finding every
+  slow loop and expression.
 - **Known limits kept:** a program or a script that builds the path itself, a
   variable set outside the call, and a symbolic link to a channel file.
-- **New false refusals:** `find hooks -name '*.mjs' -exec wc -l {} +`, an
+- **New false refusals:** any Bash command over 16 KB, such as a large file
+  written with a heredoc (use the Write tool), `find hooks -name '*.mjs' -exec wc -l {} +`, an
   operand such as `.g*`, and for a read-only agent a `sort` with a less common
   option (`--parallel=4`) or a `$` (`sort -t $'\t' a`).
 

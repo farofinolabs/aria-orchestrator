@@ -15,7 +15,9 @@
     subagent; R2.2 also with no run.
   - `test/controller-limits.test.mjs` (R5.1, R5.2, R5.4): R5.2 for
     `hardenedGit`, the two `git archive` calls, `resolveCommonDir`,
-    `ownBranches` and `defaultBase`; for `worktree add`, which has no limit;
+    `ownBranches`, `defaultBase` and `pushConfigProblem`; for `git archive`
+    through `aria run accept`, which writes no evidence; for `worktree add`,
+    which has no limit;
     and for a failure that is not a timeout, which keeps its `status` and
     `stderr`. The limits come from `lib/git-time.mjs` (design.md section 5). This file does
     not use the tool guard: T3 is verified before T2.
@@ -41,8 +43,9 @@
 - [ ] **T2** Bound the guard's work and close the gaps (`engine`) → R1.1, R1.2, R1.3, R1.4, R1.5, R2.1, R2.2, R2.3, R2.4, R3.1, R3.2, R3.3, R3.4, R4.1, R4.2, R4.3
 
   As in design.md sections 2 to 4. In `lib/shell-tokens.mjs` and
-  `lib/push-gate.mjs` only the slow expressions change, with the same answers.
-  The handoff lists every expression that was checked (SEC-0035-D1).
+  `lib/push-gate.mjs` only the slow expressions and the repeated scans change,
+  with the same answers. The handoff lists every expression and loop that was
+  checked (SEC-0035-D1, E1).
 
   ```yaml task-meta
   id: T2
@@ -63,7 +66,7 @@
 - [ ] **T3** Put time limits where a check can hang (`engine`) → R5.1, R5.2, R5.4
 
   As in design.md section 5. Runs before T2, which uses `lib/git-time.mjs`. In
-  `lib/push-gate.mjs` only `defaultBase` changes.
+  `lib/push-gate.mjs` only `defaultBase` and `pushConfigProblem` change.
 
   ```yaml task-meta
   id: T3
@@ -74,12 +77,14 @@
     - lib/run-evidence.mjs
     - lib/approval-registry.mjs
     - lib/run-state.mjs
+    - lib/run-controller.mjs
     - lib/push-gate.mjs
     - lib/spec-worktree.mjs
   verification:
     - node --test test/controller-limits.test.mjs
     - node --test test/run-evidence.test.mjs
     - node --test test/run-state.test.mjs
+    - node --test test/run-cli.test.mjs
     - node --test test/question-hook.test.mjs
     - node --test test/push-gate.test.mjs
     - node --test test/spec-worktree-cli.test.mjs

@@ -55,15 +55,17 @@ closes both groups.
 ### R2. As the owner, I want the guard to answer in time, so that no input makes it give no decision
 
 - **R2.1** The tool guard SHALL decide in under 2 seconds on any Bash command
-  of up to 100 KB, on a machine that is not overloaded. Examples: `ls` with a
+  of up to 16 KB (16,384 bytes), on a machine that is not overloaded. Examples: `ls` with a
   word of 24 `*`, 150 words `/usr/bin/q*{,,,}`, 200 option clusters with
-  braces and 5,000 plain operands (SEC-0030-F4, F5), and at 100 KB `cat <<E`
+  braces and 5,000 plain operands (SEC-0030-F4, F5), and at 16 KB `cat <<E`
   followed by `;`, `ls {` followed by `,` (SEC-0035-P3), and `: ` followed by
-  only `{`, only `[`, only `${` or only `aria ` (SEC-0035-D1). This holds for
+  only `{`, only `[`, only `${`, only `aria ` (SEC-0035-D1), only `<<A `, only
+  `<<A` and a line break, only `1` or only `>a ` (SEC-0035-E1). This holds for
   the main session and for a subagent.
 - **R2.2** IF a command needs more work than a fixed limit, or is longer than
-  100 KB, THEN the guard SHALL deny it and say that it is too long or too
-  complex to check, for every actor and also while no task runs.
+  16 KB, THEN the guard SHALL deny it and say that it is too long or too
+  complex to check, for every actor and also while no task runs. For a command
+  that is too long, the message SHALL point to the Write tool.
 - **R2.3** For every command within the limit, the guard SHALL deny what it
   denies today. This includes a channel file name with a letter written as a
   bracket class, such as `[$x]` or `[xyz]` (SEC-0035-P4).
@@ -141,3 +143,6 @@ Taken by the owner on 2027-01-01, after the reality check against 3.0.0:
    pre-review, and R5.2 covers only the `git` commands that `accept` and the
    tool guard depend on. The Lead added D1 to D5 of the second pre-review on
    the same ground, before the plan was approved.
+5. The longest command the guard reads is 16 KB, not 100 KB, because each
+   pre-review found more inputs that take quadratic time. Large files go
+   through the Write tool. The findings SEC-0035-E1 to E3 are taken in.
